@@ -130,7 +130,46 @@ ${textB}
 Provide your analysis in the specified JSON format. Be exhaustive in identifying all intertextual relationships.`;
 };
 
-const parseAIResponse = (raw: string, provider: AIProvider, model: string): AIAnalysisResult => {
+// Close any unterminated strings/brackets in a truncated JSON string
+const closeBrackets = (s: string): string => {
+  let inString = false;
+  let escape = false;
+  const stack: string[] = [];
+  for (const ch of s) {
+    if (escape) { escape = false; continue; }
+    if (inString && ch === '\\') { escape = true; continue; }
+    if (ch === '"') { inString = !inString; continue; }
+    if (!inString) {
+      if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') stack.pop();
+    }
+  }
+  let out = s;
+  if (inString) out += '"';
+  while (stack.length) out += stack.pop() === '{' ? '}' : ']';
+  return out;
+};
+
+// Attempt to parse truncated JSON by progressively trimming the tail
+const tryRepairParse = (s: string): any | null => {
+  let end = s.length;
+  for (let attempts = 0; attempts < 30 && end > 0; attempts++) {
+    try {
+      return JSON.parse(closeBrackets(s.slice(0, end)));
+    } catch {
+      const cut = Math.max(
+        s.lastIndexOf(',', end - 2),
+        s.lastIndexOf('}', end - 2),
+        s.lastIndexOf(']', end - 2)
+      );
+      if (cut <= 0) return null;
+      end = cut;
+    }
+  }
+  return null;
+};
+
+const parseAIResponse = (raw: string, provider: AIProvider, model: string, truncated = false): AIAnalysisResult => {
   try {
     // Extract JSON from the response (handle markdown code blocks)
     let jsonStr = raw;
@@ -138,14 +177,23 @@ const parseAIResponse = (raw: string, provider: AIProvider, model: string): AIAn
     if (jsonMatch) {
       jsonStr = jsonMatch[1].trim();
     } else {
-      // Try to find raw JSON object
-      const braceMatch = raw.match(/\{[\s\S]*\}/);
-      if (braceMatch) {
-        jsonStr = braceMatch[0];
+      // Try to find raw JSON object (tolerate a truncated, unclosed object)
+      const braceStart = raw.indexOf('{');
+      if (braceStart !== -1) {
+        const braceEnd = raw.lastIndexOf('}');
+        jsonStr = braceEnd > braceStart ? raw.slice(braceStart, braceEnd + 1) : raw.slice(braceStart);
       }
     }
 
-    const parsed = JSON.parse(jsonStr);
+    let parsed: any;
+    try {
+      parsed = JSON.parse(jsonStr);
+    } catch (parseError) {
+      // Fallback: repair truncated JSON (e.g., response cut off at max_tokens)
+      parsed = tryRepairParse(jsonStr);
+      if (parsed === null) throw parseError;
+      truncated = true;
+    }
     const matches: AIIntertextualityMatch[] = (parsed.matches || []).map((m: any, idx: number) => ({
       id: `${provider}-${idx}`,
       category: INTERTEXTUALITY_CATEGORIES[m.category] || INTERTEXTUALITY_CATEGORIES['other'],
@@ -162,7 +210,8 @@ const parseAIResponse = (raw: string, provider: AIProvider, model: string): AIAn
       summary: parsed.summary || '',
       matches,
       overallAssessment: parsed.overall_assessment || '',
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      ...(truncated ? { error: `Warning: ${provider} response was truncated (max_tokens reached); showing partial results (${matches.length} matches recovered)` } : {})
     };
   } catch (e) {
     return {
@@ -212,7 +261,7 @@ async function callClaude(apiKey: string, textA: string, textB: string, model?: 
     },
     body: JSON.stringify({
       model: selectedModel,
-      max_tokens: 4096,
+      max_tokens: 16384,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildUserPrompt(textA, textB) }]
     })
@@ -224,8 +273,14 @@ async function callClaude(apiKey: string, textA: string, textB: string, model?: 
   }
 
   const data = await response.json();
-  const content = data.content?.[0]?.text || '';
-  return parseAIResponse(content, 'claude', selectedModel);
+  const content = (data.content || [])
+    .filter((block: any) => block.type === 'text')
+    .map((block: any) => block.text)
+    .join('') || '';
+  if (!content) {
+    throw new Error(`Claude API returned no text content (stop_reason: ${data.stop_reason || 'unknown'})`);
+  }
+  return parseAIResponse(content, 'claude', selectedModel, data.stop_reason === 'max_tokens');
 }
 
 // ─── Gemini (Google) API ───
