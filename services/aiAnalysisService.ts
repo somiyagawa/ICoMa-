@@ -199,7 +199,7 @@ function getBaseUrl(provider: 'anthropic' | 'openai' | 'gemini'): { url: string;
 
 // ─── Claude (Anthropic) API ───
 async function callClaude(apiKey: string, textA: string, textB: string, model?: string): Promise<AIAnalysisResult> {
-  const selectedModel = model || 'claude-sonnet-4-20250514';
+  const selectedModel = model || 'claude-sonnet-5';
   const { url } = getBaseUrl('anthropic');
 
   const response = await fetch(url, {

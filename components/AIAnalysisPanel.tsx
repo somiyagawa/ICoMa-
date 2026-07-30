@@ -26,10 +26,9 @@ const PROVIDER_INFO: Record<AIProvider, { label: string; color: string; bgColor:
     bgColor: 'bg-orange-50',
     borderColor: 'border-orange-200',
     models: [
-      { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
-      { value: 'claude-opus-4-20250514', label: 'Claude Opus 4' },
-      { value: 'claude-haiku-4-20250514', label: 'Claude Haiku 4' },
-      { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' }
+      { value: 'claude-sonnet-5', label: 'Claude Sonnet 5' },
+      { value: 'claude-opus-5', label: 'Claude Opus 5' },
+      { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' }
     ]
   },
   gemini: {
@@ -366,7 +365,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
     chatgpt: ''
   });
   const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>({
-    claude: 'claude-sonnet-4-20250514',
+    claude: 'claude-sonnet-5',
     gemini: 'gemini-2.0-flash',
     chatgpt: 'gpt-4o-mini'
   });
