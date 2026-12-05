@@ -68,7 +68,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
 
     d3.select(containerRef.current).selectAll('*').remove();
 
-    const margin = { top: 14, right: 20, bottom: 32, left: 46 };
+    const margin = { top: 34, right: 36, bottom: 32, left: 46 };
     const width = Math.max(120, dims.width - margin.left - margin.right);
     const height = Math.max(180, dims.height - margin.top - margin.bottom);
 
@@ -92,6 +92,51 @@ const Heatmap: React.FC<HeatmapProps> = ({
 
     const x = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
     const y = d3.scaleLinear().domain([0, targetLength]).range([0, height]);
+
+    // Marginal density histograms (Top = Source density, Right = Target density)
+    const mBins = 24;
+    const histX = new Array(mBins).fill(0);
+    const histY = new Array(mBins).fill(0);
+    matches.forEach(m => {
+      const bx = Math.min(mBins - 1, Math.floor((m.sourcePosition / Math.max(1, sourceLength)) * mBins));
+      const by = Math.min(mBins - 1, Math.floor((m.targetPosition / Math.max(1, targetLength)) * mBins));
+      histX[bx]++;
+      histY[by]++;
+    });
+    const maxHX = Math.max(1, ...histX);
+    const maxHY = Math.max(1, ...histY);
+
+    const topStripH = 22;
+    const rightStripW = 22;
+    const topG = rootG.append('g').attr('transform', `translate(0, ${-topStripH - 4})`);
+    histX.forEach((cnt, i) => {
+      if (cnt === 0) return;
+      const bw = width / mBins;
+      const bh = (cnt / maxHX) * topStripH;
+      topG.append('rect')
+        .attr('x', i * bw + 0.5)
+        .attr('y', topStripH - bh)
+        .attr('width', Math.max(1, bw - 1))
+        .attr('height', bh)
+        .attr('rx', 1)
+        .attr('fill', '#2563eb')
+        .attr('opacity', 0.45);
+    });
+
+    const rightG = rootG.append('g').attr('transform', `translate(${width + 4}, 0)`);
+    histY.forEach((cnt, i) => {
+      if (cnt === 0) return;
+      const bh = height / mBins;
+      const bw = (cnt / maxHY) * rightStripW;
+      rightG.append('rect')
+        .attr('x', 0)
+        .attr('y', i * bh + 0.5)
+        .attr('width', bw)
+        .attr('height', Math.max(1, bh - 1))
+        .attr('rx', 1)
+        .attr('fill', '#d97706')
+        .attr('opacity', 0.45);
+    });
 
     // Subtle background & grid
     rootG

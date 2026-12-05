@@ -7,8 +7,10 @@ import {
   ConnectionTestResult,
   DEFAULT_MODELS,
   INTERTEXTUALITY_CATEGORIES,
+  detectKeyProviderMismatch,
   runAIAnalysis,
   runMultiProviderAnalysis,
+  sanitizeApiKey,
   testProviderConnection
 } from '../services/aiAnalysisService';
 import { Language, t } from '../services/i18n';
@@ -511,7 +513,23 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
       apiKey: apiKeys[provider],
       model: getEffectiveModel(provider)
     });
+    if (res.ok && res.resolvedModel) {
+      const known = PROVIDER_INFO[provider].models.some(m => m.value === res.resolvedModel);
+      if (known) {
+        setSelectedModels(prev => ({ ...prev, [provider]: res.resolvedModel! }));
+      } else {
+        setSelectedModels(prev => ({ ...prev, [provider]: CUSTOM_MODEL_SENTINEL }));
+        setCustomModels(prev => ({ ...prev, [provider]: res.resolvedModel! }));
+      }
+    }
     setTestStatus(prev => ({ ...prev, [provider]: { loading: false, result: res } }));
+  };
+
+  const handleMoveKey = (from: AIProvider, to: AIProvider) => {
+    const key = sanitizeApiKey(apiKeys[from]);
+    setApiKeys(prev => ({ ...prev, [from]: '', [to]: key }));
+    setEnabledProviders(prev => ({ ...prev, [from]: false, [to]: true }));
+    setTestStatus(prev => ({ ...prev, [from]: { loading: false }, [to]: { loading: false } }));
   };
 
   const handleCancel = () => {
@@ -721,6 +739,23 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                         />
                       )}
                     </div>
+
+                    {(() => {
+                      const suggested = detectKeyProviderMismatch(provider, apiKeys[provider]);
+                      if (!suggested) return null;
+                      return (
+                        <div className="text-[10px] p-2 rounded border bg-amber-50 border-amber-300 text-amber-800 flex items-center justify-between gap-2">
+                          <span>このキーは <strong>{PROVIDER_INFO[suggested].label}</strong> 用のようです。</span>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveKey(provider, suggested)}
+                            className="px-2 py-0.5 rounded bg-amber-600 text-white font-bold shrink-0 hover:bg-amber-700"
+                          >
+                            移動する
+                          </button>
+                        </div>
+                      );
+                    })()}
 
                     {status.result && (
                       <div

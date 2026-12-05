@@ -18,6 +18,9 @@ import { runOnnxAnalysis, OnnxAnalysisProgress } from './services/onnxAnalysis';
 import { downloadReport, ReportData, captureChartFromRef, ChartImage } from './services/reportGenerator';
 import OnboardingGuide from './components/OnboardingGuide';
 import MatchDetailModal from './components/MatchDetailModal';
+import CircularArcDiagram from './components/CircularArcDiagram';
+import ReuseDensityLandscape from './components/ReuseDensityLandscape';
+import CollationExplorer from './components/CollationExplorer';
 
 const EXAMPLES = {
   english_long: {
@@ -275,6 +278,9 @@ const App: React.FC = () => {
   const networkRef = useRef<HTMLDivElement>(null);
   const dispersionRef = useRef<HTMLDivElement>(null);
   const heatmapRef = useRef<HTMLDivElement>(null);
+  const circularArcRef = useRef<HTMLDivElement>(null);
+  const densityLandscapeRef = useRef<HTMLDivElement>(null);
+  const collationExplorerRef = useRef<HTMLDivElement>(null);
   const matchGalleryScrollRef = useRef<HTMLDivElement>(null);
   const matchGalleryContainerRef = useRef<HTMLDivElement>(null);
   const [galleryFullscreen, setGalleryFullscreen] = useState(false);
@@ -397,7 +403,10 @@ const App: React.FC = () => {
     const chartImages: ChartImage[] = [];
     const chartRefs: { ref: React.RefObject<HTMLDivElement | null>; label: string }[] = [
       { ref: alignmentFlowRef, label: 'Macro-Level Alignment Flow' },
+      { ref: circularArcRef, label: 'Circular Intertextuality Chord Diagram' },
       { ref: heatmapRef, label: 'Position Correspondence (Heatmap)' },
+      { ref: densityLandscapeRef, label: 'Reuse Density & Structural Landscape' },
+      { ref: collationExplorerRef, label: 'Length vs. Similarity & Drift Explorer' },
       { ref: histogramRef, label: 'Similarity Distribution' },
       { ref: networkRef, label: 'Cluster View (Network Graph)' },
       { ref: dispersionRef, label: 'Witness Dispersion' },
@@ -1266,10 +1275,30 @@ const App: React.FC = () => {
               </div>
             )}
 
-            {/* Roomy Visual Analytics Grid (Heatmap + Network + Histogram + Dispersion) */}
+            {/* Roomy Visual Analytics Grid (Circos + Heatmap + Landscape + Explorer + Network + Histogram + Dispersion) */}
             {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'charts') && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Heatmap (Position Correspondence) */}
+                {/* Circular Intertextuality Chord Diagram (Circos) */}
+                <div ref={circularArcRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <span>Circos Intertextuality Diagram</span>
+                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">NEW</span>
+                    </span>
+                    <ChartToolbar containerRef={circularArcRef} filename="icoma-circos-diagram" />
+                  </h3>
+                  <CircularArcDiagram
+                    matches={sortedMatches}
+                    sourceLength={result.tokensA.length}
+                    targetLength={result.tokensB.length}
+                    onSelectMatch={setSelectedMatch}
+                    selectedMatch={selectedMatch}
+                    witnessAlphaName={witnessAlphaName}
+                    witnessBetaName={witnessBetaName}
+                  />
+                </div>
+
+                {/* Heatmap (Position Correspondence + Marginal Density) */}
                 <div ref={heatmapRef} className="min-h-[380px]">
                   <Heatmap
                     matches={sortedMatches}
@@ -1279,6 +1308,46 @@ const App: React.FC = () => {
                     selectedMatch={selectedMatch}
                     onHelpClick={setActiveHelpModal}
                     lang={lang}
+                    witnessAlphaName={witnessAlphaName}
+                    witnessBetaName={witnessBetaName}
+                  />
+                </div>
+
+                {/* Reuse Density & Structural Landscape */}
+                <div ref={densityLandscapeRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <span>Reuse Density &amp; Structural Landscape</span>
+                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">NEW</span>
+                    </span>
+                    <ChartToolbar containerRef={densityLandscapeRef} filename="icoma-density-landscape" />
+                  </h3>
+                  <ReuseDensityLandscape
+                    matches={sortedMatches}
+                    sourceLength={result.tokensA.length}
+                    targetLength={result.tokensB.length}
+                    onSelectMatch={setSelectedMatch}
+                    selectedMatch={selectedMatch}
+                    witnessAlphaName={witnessAlphaName}
+                    witnessBetaName={witnessBetaName}
+                  />
+                </div>
+
+                {/* Length vs. Similarity & Transposition Drift Explorer */}
+                <div ref={collationExplorerRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <span>Quadrant &amp; Transposition Drift Explorer</span>
+                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">NEW</span>
+                    </span>
+                    <ChartToolbar containerRef={collationExplorerRef} filename="icoma-quadrant-drift" />
+                  </h3>
+                  <CollationExplorer
+                    matches={sortedMatches}
+                    sourceLength={result.tokensA.length}
+                    targetLength={result.tokensB.length}
+                    onSelectMatch={setSelectedMatch}
+                    selectedMatch={selectedMatch}
                     witnessAlphaName={witnessAlphaName}
                     witnessBetaName={witnessBetaName}
                   />

@@ -1,5 +1,7 @@
 // AI Intertextuality Analysis Service
 // Supports Claude (Anthropic), Gemini (Google), and ChatGPT (OpenAI) APIs
+// Features: Server-to-server proxy (/api/ai) + dev proxy + direct fallback,
+// automatic model & parameter fallback, key sanitization, and robust JSON recovery.
 
 export type AIProvider = 'claude' | 'gemini' | 'chatgpt';
 
@@ -23,7 +25,7 @@ export interface AIIntertextualityMatch {
   targetPassage: string;
   confidence: number; // 0-100
   explanation: string;
-  possibleSource?: string; // External source if identified
+  possibleSource?: string;
 }
 
 export interface AIAnalysisResult {
@@ -41,6 +43,7 @@ export interface ConnectionTestResult {
   ok: boolean;
   message: string;
   latencyMs: number;
+  resolvedModel?: string;
 }
 
 const INTERTEXTUALITY_CATEGORIES: Record<string, IntertextualityCategory> = {
@@ -94,6 +97,29 @@ export const DEFAULT_MODELS: Record<AIProvider, string> = {
   chatgpt: 'gpt-4o-mini',
 };
 
+const FALLBACK_MODELS: Record<AIProvider, string[]> = {
+  claude: [
+    'claude-sonnet-4-5-20250929',
+    'claude-sonnet-4-20250514',
+    'claude-haiku-4-5-20251001',
+    'claude-3-7-sonnet-20250219',
+    'claude-3-5-sonnet-20241022',
+    'claude-3-5-haiku-20241022',
+  ],
+  gemini: [
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-1.5-flash',
+  ],
+  chatgpt: [
+    'gpt-4o-mini',
+    'gpt-4o',
+    'gpt-4.1-mini',
+    'gpt-4.1',
+  ],
+};
+
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'English',
   ja: 'Japanese (日本語)',
@@ -103,6 +129,26 @@ const LANGUAGE_NAMES: Record<string, string> = {
   la: 'Latin',
   it: 'Italian (Italiano)',
 };
+
+const MAX_INPUT_CHARS = 30000;
+
+export function sanitizeApiKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^Bearer\s+/i, '')
+    .replace(/^["'`]|["'`]$/g, '')
+    .replace(/[\r\n\t]+/g, '')
+    .trim();
+}
+
+export function detectKeyProviderMismatch(provider: AIProvider, rawKey: string): AIProvider | null {
+  const k = sanitizeApiKey(rawKey);
+  if (!k) return null;
+  if (k.startsWith('sk-ant-') && provider !== 'claude') return 'claude';
+  if (k.startsWith('AIza') && provider !== 'gemini') return 'gemini';
+  if ((k.startsWith('sk-proj-') || (k.startsWith('sk-') && !k.startsWith('sk-ant-'))) && provider !== 'chatgpt') return 'chatgpt';
+  return null;
+}
 
 const buildSystemPrompt = (responseLanguage?: string): string => {
   const langName = responseLanguage && LANGUAGE_NAMES[responseLanguage] ? LANGUAGE_NAMES[responseLanguage] : 'English';
@@ -148,18 +194,19 @@ Support all texts and scripts including Coptic, Greek, Latin, Arabic, Syriac, Sa
 };
 
 const buildUserPrompt = (textA: string, textB: string): string => {
+  const safeA = textA.length > MAX_INPUT_CHARS ? textA.slice(0, MAX_INPUT_CHARS) + '\n[...truncated for API limit...]' : textA;
+  const safeB = textB.length > MAX_INPUT_CHARS ? textB.slice(0, MAX_INPUT_CHARS) + '\n[...truncated for API limit...]' : textB;
   return `Analyze the following two texts for all forms of intertextuality.
 
 === SOURCE TEXT (Primary Text) ===
-${textA}
+${safeA}
 
 === TARGET TEXT (Comparandum) ===
-${textB}
+${safeB}
 
 Respond strictly in the specified JSON format.`;
 };
 
-// Close any unterminated strings/brackets in a truncated JSON string
 const closeBrackets = (s: string): string => {
   let inString = false;
   let escape = false;
@@ -179,7 +226,6 @@ const closeBrackets = (s: string): string => {
   return out;
 };
 
-// Attempt to parse truncated JSON by progressively trimming the tail
 const tryRepairParse = (s: string): any | null => {
   let end = s.length;
   for (let attempts = 0; attempts < 40 && end > 0; attempts++) {
@@ -206,7 +252,13 @@ const normalizeCategory = (rawCat: any): IntertextualityCategory => {
   return INTERTEXTUALITY_CATEGORIES.other;
 };
 
-const parseAIResponse = (raw: string, provider: AIProvider, model: string, truncated = false): AIAnalysisResult => {
+const parseAIResponse = (
+  raw: string,
+  provider: AIProvider,
+  model: string,
+  truncated = false,
+  fallbackNote?: string
+): AIAnalysisResult => {
   try {
     let jsonStr = raw.trim();
     const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -240,6 +292,10 @@ const parseAIResponse = (raw: string, provider: AIProvider, model: string, trunc
       possibleSource: m.possible_source || m.possibleSource || undefined
     }));
 
+    const warnings: string[] = [];
+    if (fallbackNote) warnings.push(fallbackNote);
+    if (truncated) warnings.push(`Response was truncated (max tokens reached); recovered ${matches.length} matches.`);
+
     return {
       provider,
       model,
@@ -247,9 +303,7 @@ const parseAIResponse = (raw: string, provider: AIProvider, model: string, trunc
       matches,
       overallAssessment: String(parsed.overall_assessment || parsed.overallAssessment || ''),
       timestamp: Date.now(),
-      ...(truncated
-        ? { warning: `Response was truncated (max tokens reached); recovered ${matches.length} matches.` }
-        : {})
+      ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {})
     };
   } catch (e) {
     return {
@@ -264,7 +318,6 @@ const parseAIResponse = (raw: string, provider: AIProvider, model: string, trunc
   }
 };
 
-// ─── Human-friendly error formatting ───
 function formatApiError(providerLabel: string, status: number, rawBody: string, model: string): string {
   let detail = rawBody;
   try {
@@ -272,75 +325,130 @@ function formatApiError(providerLabel: string, status: number, rawBody: string, 
     detail = parsed?.error?.message || parsed?.message || rawBody;
   } catch {
     if (rawBody.trim().startsWith('<!DOCTYPE') || rawBody.trim().startsWith('<html')) {
-      detail = 'Proxy returned HTML instead of JSON (endpoint rewrite not active on this host).';
+      detail = 'Proxy returned HTML instead of JSON.';
     }
   }
 
   if (status === 401 || status === 403) {
-    return `${providerLabel} Authentication Error (${status}): APIキーが無効か権限がありません。キーの前後の空白や有効期限を確認してください。 (${detail})`;
+    return `${providerLabel} 認証エラー (${status}): APIキーが無効か権限がありません。キーの種別・有効期限・課金設定を確認してください。 (${detail})`;
   }
   if (status === 404) {
-    return `${providerLabel} Model Not Found (404): モデル "${model}" が見つかりません。別のモデルを選択してください。 (${detail})`;
+    return `${providerLabel} モデルエラー (404): モデル "${model}" がこのAPIキーでは利用できません。 (${detail})`;
   }
   if (status === 429) {
-    return `${providerLabel} Rate Limit / Quota (429): リクエスト制限またはクレジット上限に達しました。しばらく待つか課金設定を確認してください。 (${detail})`;
+    return `${providerLabel} レート制限 / 残高不足 (429): 利用上限に達しました。しばらく待つか課金・クレジット設定を確認してください。 (${detail})`;
   }
   if (status === 400) {
-    return `${providerLabel} Bad Request (400): リクエストパラメータまたはモデル "${model}" の設定エラー。 (${detail})`;
+    return `${providerLabel} リクエストエラー (400): パラメータまたはモデル "${model}" の設定エラー。 (${detail})`;
   }
   return `${providerLabel} API Error (${status}): ${detail}`;
 }
 
-// ─── Smart fetch with automatic Proxy → Direct fallback ───
-// Uses same-origin /api/<provider> proxy first (works in Vite dev & Vercel to avoid CORS),
-// and falls back to direct API URL if the proxy is unavailable (e.g. static hosting).
-async function fetchWithFallback(
-  proxyUrl: string,
-  directUrl: string,
-  init: RequestInit,
-  timeoutMs = 90000
-): Promise<Response> {
+function isModelUnavailableError(status: number, body: string): boolean {
+  if (status === 404) return true;
+  if (status === 400) {
+    const low = body.toLowerCase();
+    return low.includes('model') && (low.includes('not found') || low.includes('does not exist') || low.includes('not supported') || low.includes('deprecated') || low.includes('invalid'));
+  }
+  return false;
+}
+
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+// ─── Unified Transport: Serverless (/api/ai) → Dev/Rewrite Proxy → Direct Fetch ───
+async function sendProviderRequest(params: {
+  provider: AIProvider;
+  apiKey: string;
+  model: string;
+  payload: Record<string, any>;
+  proxyUrl: string;
+  directUrl: string;
+  directHeaders: Record<string, string>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<Response> {
+  const { provider, apiKey, model, payload, proxyUrl, directUrl, directHeaders, signal, timeoutMs = 90000 } = params;
+
   const controller = new AbortController();
-  const externalSignal = init.signal;
   const onExternalAbort = () => controller.abort();
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort();
-    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
   }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const reqInit: RequestInit = { ...init, signal: controller.signal };
+  const isHttp = typeof window !== 'undefined' && window.location.protocol.startsWith('http');
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
   try {
-    // Try proxy first when running over http/https
-    if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+    // 1. On deployed Vercel (non-localhost), prefer our Node.js Serverless Function (/api/ai)
+    //    Zero CORS, zero Origin issues, 60s maxDuration.
+    if (isHttp && !isLocal) {
       try {
-        const res = await fetch(proxyUrl, reqInit);
-        const contentType = res.headers.get('content-type') || '';
-        // If static host rewrote /api/... to index.html or returned 404/405 for missing proxy, fall back to direct
-        const isHtmlFallback = contentType.includes('text/html');
-        if (!isHtmlFallback && res.status !== 405) {
+        const res = await fetch('/api/ai', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider, apiKey, model, payload }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('text/html') && res.status !== 404 && res.status !== 405) {
           return res;
         }
-      } catch (proxyErr: any) {
-        if (proxyErr?.name === 'AbortError') throw proxyErr;
-        // Network error on proxy -> try direct below
+      } catch (err: any) {
+        if (err?.name === 'AbortError') throw err;
+        // Fall through to rewrite proxy / direct
       }
     }
 
-    return await fetch(directUrl, reqInit);
+    // 2. Try same-origin rewrite/Vite dev proxy (/api/anthropic, /api/openai, /api/gemini)
+    if (isHttp) {
+      try {
+        const res = await fetch(proxyUrl, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: directHeaders,
+          body: JSON.stringify(payload),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('text/html') && res.status !== 405) {
+          return res;
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError') throw err;
+      }
+    }
+
+    // 3. Direct browser fetch fallback
+    return await fetch(directUrl, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: directHeaders,
+      body: JSON.stringify(payload),
+    });
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      throw new Error(externalSignal?.aborted ? 'Analysis cancelled by user.' : `Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+      throw new Error(signal?.aborted ? '分析をキャンセルしました。' : `リクエストがタイムアウトしました (${Math.round(timeoutMs / 1000)}秒)。`);
     }
-    throw new Error(`Network / CORS error: ${err?.message || String(err)}. Check your internet connection or API endpoint access.`);
+    throw new Error(`通信/CORSエラー: ${err?.message || String(err)}`);
   } finally {
     clearTimeout(timer);
-    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+    if (signal) signal.removeEventListener('abort', onExternalAbort);
   }
 }
 
-// ─── Claude (Anthropic) API ───
+function buildModelCandidates(provider: AIProvider, requested?: string): string[] {
+  const first = (requested || DEFAULT_MODELS[provider]).trim();
+  const list = [first, ...FALLBACK_MODELS[provider]];
+  return Array.from(new Set(list.filter(Boolean)));
+}
+
+function isOpenAIReasoningModel(model: string): boolean {
+  const m = model.toLowerCase();
+  return /^o[1-9]/.test(m) || m.startsWith('gpt-5');
+}
+
+// ─── Claude (Anthropic) API with automatic fallback ───
 async function callClaude(
   apiKey: string,
   textA: string,
@@ -349,49 +457,82 @@ async function callClaude(
   responseLanguage?: string,
   signal?: AbortSignal
 ): Promise<AIAnalysisResult> {
-  const cleanKey = apiKey.trim();
-  const selectedModel = (model || DEFAULT_MODELS.claude).trim();
+  const cleanKey = sanitizeApiKey(apiKey);
+  const candidates = buildModelCandidates('claude', model);
+  let lastError = '';
 
-  const response = await fetchWithFallback(
-    '/api/anthropic/v1/messages',
-    'https://api.anthropic.com/v1/messages',
-    {
-      method: 'POST',
-      signal,
-      headers: {
+  for (let i = 0; i < candidates.length; i++) {
+    const selectedModel = candidates[i];
+    const payload = {
+      model: selectedModel,
+      max_tokens: 8192,
+      temperature: 0.2,
+      system: buildSystemPrompt(responseLanguage),
+      messages: [{ role: 'user', content: buildUserPrompt(textA, textB) }],
+    };
+
+    let response = await sendProviderRequest({
+      provider: 'claude',
+      apiKey: cleanKey,
+      model: selectedModel,
+      payload,
+      proxyUrl: '/api/anthropic/v1/messages',
+      directUrl: 'https://api.anthropic.com/v1/messages',
+      directHeaders: {
         'Content-Type': 'application/json',
         'x-api-key': cleanKey,
         'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
+        'anthropic-dangerous-direct-browser-access': 'true',
       },
-      body: JSON.stringify({
+      signal,
+    });
+
+    // Retry once on transient overload (529 / 503)
+    if (response.status === 529 || response.status === 503) {
+      await delay(1500);
+      response = await sendProviderRequest({
+        provider: 'claude',
+        apiKey: cleanKey,
         model: selectedModel,
-        max_tokens: 8192,
-        temperature: 0.2,
-        system: buildSystemPrompt(responseLanguage),
-        messages: [{ role: 'user', content: buildUserPrompt(textA, textB) }]
-      })
+        payload,
+        proxyUrl: '/api/anthropic/v1/messages',
+        directUrl: 'https://api.anthropic.com/v1/messages',
+        directHeaders: {
+          'Content-Type': 'application/json',
+          'x-api-key': cleanKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        signal,
+      });
     }
-  );
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(formatApiError('Claude', response.status, errorBody, selectedModel));
+    if (!response.ok) {
+      const errorBody = await response.text();
+      lastError = formatApiError('Claude', response.status, errorBody, selectedModel);
+      if (isModelUnavailableError(response.status, errorBody) && i < candidates.length - 1) {
+        continue;
+      }
+      throw new Error(lastError);
+    }
+
+    const data = await response.json();
+    const content = (data.content || [])
+      .filter((block: any) => block.type === 'text')
+      .map((block: any) => block.text)
+      .join('') || '';
+
+    if (!content) {
+      throw new Error(`Claude API returned no text content (stop_reason: ${data.stop_reason || 'unknown'})`);
+    }
+    const fallbackNote = i > 0 ? `Auto-switched to ${selectedModel} (requested model unavailable).` : undefined;
+    return parseAIResponse(content, 'claude', selectedModel, data.stop_reason === 'max_tokens', fallbackNote);
   }
 
-  const data = await response.json();
-  const content = (data.content || [])
-    .filter((block: any) => block.type === 'text')
-    .map((block: any) => block.text)
-    .join('') || '';
-
-  if (!content) {
-    throw new Error(`Claude API returned no text content (stop_reason: ${data.stop_reason || 'unknown'})`);
-  }
-  return parseAIResponse(content, 'claude', selectedModel, data.stop_reason === 'max_tokens');
+  throw new Error(lastError || 'Claude API failed across all fallback models.');
 }
 
-// ─── Gemini (Google) API ───
+// ─── Gemini (Google) API with automatic fallback ───
 async function callGemini(
   apiKey: string,
   textA: string,
@@ -400,57 +541,85 @@ async function callGemini(
   responseLanguage?: string,
   signal?: AbortSignal
 ): Promise<AIAnalysisResult> {
-  const cleanKey = apiKey.trim();
-  const selectedModel = (model || DEFAULT_MODELS.gemini).trim();
-  const path = `/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  const cleanKey = sanitizeApiKey(apiKey);
+  const candidates = buildModelCandidates('gemini', model);
+  let lastError = '';
 
-  const response = await fetchWithFallback(
-    `/api/gemini${path}`,
-    `https://generativelanguage.googleapis.com${path}`,
-    {
-      method: 'POST',
+  for (let i = 0; i < candidates.length; i++) {
+    const selectedModel = candidates[i];
+    const path = `/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+    const makePayload = (useJsonMime: boolean) => ({
+      systemInstruction: { parts: [{ text: buildSystemPrompt(responseLanguage) }] },
+      contents: [{ parts: [{ text: buildUserPrompt(textA, textB) }] }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 16384,
+        ...(useJsonMime ? { responseMimeType: 'application/json' } : {}),
+      },
+    });
+
+    let response = await sendProviderRequest({
+      provider: 'gemini',
+      apiKey: cleanKey,
+      model: selectedModel,
+      payload: makePayload(true),
+      proxyUrl: `/api/gemini${path}`,
+      directUrl: `https://generativelanguage.googleapis.com${path}`,
+      directHeaders: { 'Content-Type': 'application/json' },
       signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildSystemPrompt(responseLanguage) }] },
-        contents: [{ parts: [{ text: buildUserPrompt(textA, textB) }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 16384,
-          responseMimeType: 'application/json'
-        }
-      })
+    });
+
+    // If 400 on responseMimeType, retry once without responseMimeType
+    if (response.status === 400) {
+      const body1 = await response.text();
+      if (body1.toLowerCase().includes('responsemimetype') || body1.toLowerCase().includes('json')) {
+        response = await sendProviderRequest({
+          provider: 'gemini',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: makePayload(false),
+          proxyUrl: `/api/gemini${path}`,
+          directUrl: `https://generativelanguage.googleapis.com${path}`,
+          directHeaders: { 'Content-Type': 'application/json' },
+          signal,
+        });
+      } else {
+        lastError = formatApiError('Gemini', 400, body1, selectedModel);
+        if (isModelUnavailableError(400, body1) && i < candidates.length - 1) continue;
+        throw new Error(lastError);
+      }
     }
-  );
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(formatApiError('Gemini', response.status, errorBody, selectedModel));
+    if (!response.ok) {
+      const errorBody = await response.text();
+      lastError = formatApiError('Gemini', response.status, errorBody, selectedModel);
+      if (isModelUnavailableError(response.status, errorBody) && i < candidates.length - 1) {
+        continue;
+      }
+      throw new Error(lastError);
+    }
+
+    const data = await response.json();
+    const candidate = data.candidates?.[0];
+    const parts: any[] = candidate?.content?.parts || [];
+    const textParts = parts.filter((p: any) => typeof p.text === 'string' && !p.thought);
+    const content = (textParts.length > 0 ? textParts : parts)
+      .map((p: any) => p.text || '')
+      .join('');
+
+    if (!content) {
+      const blockReason = data.promptFeedback?.blockReason || candidate?.finishReason || 'empty response';
+      throw new Error(`Gemini API returned no text content (reason: ${blockReason})`);
+    }
+    const fallbackNote = i > 0 ? `Auto-switched to ${selectedModel} (requested model unavailable).` : undefined;
+    return parseAIResponse(content, 'gemini', selectedModel, candidate?.finishReason === 'MAX_TOKENS', fallbackNote);
   }
 
-  const data = await response.json();
-  const candidate = data.candidates?.[0];
-  const parts: any[] = candidate?.content?.parts || [];
-  // Filter out thinking parts (thought: true) produced by Gemini 2.5 thinking models
-  const textParts = parts.filter((p: any) => typeof p.text === 'string' && !p.thought);
-  const content = (textParts.length > 0 ? textParts : parts)
-    .map((p: any) => p.text || '')
-    .join('');
-
-  if (!content) {
-    const blockReason = data.promptFeedback?.blockReason || candidate?.finishReason || 'empty response';
-    throw new Error(`Gemini API returned no text content (reason: ${blockReason})`);
-  }
-
-  return parseAIResponse(content, 'gemini', selectedModel, candidate?.finishReason === 'MAX_TOKENS');
+  throw new Error(lastError || 'Gemini API failed across all fallback models.');
 }
 
-// ─── ChatGPT (OpenAI) API ───
-function isOpenAIReasoningModel(model: string): boolean {
-  const m = model.toLowerCase();
-  return /^o[1-9]/.test(m) || m.startsWith('gpt-5');
-}
-
+// ─── ChatGPT (OpenAI) API with automatic fallback ───
 async function callChatGPT(
   apiKey: string,
   textA: string,
@@ -459,142 +628,184 @@ async function callChatGPT(
   responseLanguage?: string,
   signal?: AbortSignal
 ): Promise<AIAnalysisResult> {
-  const cleanKey = apiKey.trim();
-  const selectedModel = (model || DEFAULT_MODELS.chatgpt).trim();
-  const isReasoning = isOpenAIReasoningModel(selectedModel);
+  const cleanKey = sanitizeApiKey(apiKey);
+  const candidates = buildModelCandidates('chatgpt', model);
+  let lastError = '';
 
-  const payload: Record<string, any> = {
-    model: selectedModel,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: isReasoning ? 'developer' : 'system', content: buildSystemPrompt(responseLanguage) },
-      { role: 'user', content: buildUserPrompt(textA, textB) }
-    ]
-  };
+  for (let i = 0; i < candidates.length; i++) {
+    const selectedModel = candidates[i];
+    const isReasoning = isOpenAIReasoningModel(selectedModel);
 
-  if (isReasoning) {
-    payload.max_completion_tokens = 12000;
-  } else {
-    payload.temperature = 0.2;
-    payload.max_tokens = 8192;
-  }
+    const makePayload = (useJsonFormat: boolean) => {
+      const payload: Record<string, any> = {
+        model: selectedModel,
+        ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+        messages: [
+          { role: isReasoning ? 'developer' : 'system', content: buildSystemPrompt(responseLanguage) },
+          { role: 'user', content: buildUserPrompt(textA, textB) },
+        ],
+      };
+      if (isReasoning) payload.max_completion_tokens = 12000;
+      else {
+        payload.temperature = 0.2;
+        payload.max_tokens = 8192;
+      }
+      return payload;
+    };
 
-  const response = await fetchWithFallback(
-    '/api/openai/v1/chat/completions',
-    'https://api.openai.com/v1/chat/completions',
-    {
-      method: 'POST',
-      signal,
-      headers: {
+    let response = await sendProviderRequest({
+      provider: 'chatgpt',
+      apiKey: cleanKey,
+      model: selectedModel,
+      payload: makePayload(true),
+      proxyUrl: '/api/openai/v1/chat/completions',
+      directUrl: 'https://api.openai.com/v1/chat/completions',
+      directHeaders: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${cleanKey}`
+        'Authorization': `Bearer ${cleanKey}`,
       },
-      body: JSON.stringify(payload)
+      signal,
+    });
+
+    if (response.status === 400) {
+      const body1 = await response.text();
+      if (body1.toLowerCase().includes('response_format')) {
+        response = await sendProviderRequest({
+          provider: 'chatgpt',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: makePayload(false),
+          proxyUrl: '/api/openai/v1/chat/completions',
+          directUrl: 'https://api.openai.com/v1/chat/completions',
+          directHeaders: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${cleanKey}`,
+          },
+          signal,
+        });
+      } else {
+        lastError = formatApiError('ChatGPT', 400, body1, selectedModel);
+        if (isModelUnavailableError(400, body1) && i < candidates.length - 1) continue;
+        throw new Error(lastError);
+      }
     }
-  );
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(formatApiError('ChatGPT', response.status, errorBody, selectedModel));
+    if (!response.ok) {
+      const errorBody = await response.text();
+      lastError = formatApiError('ChatGPT', response.status, errorBody, selectedModel);
+      if (isModelUnavailableError(response.status, errorBody) && i < candidates.length - 1) {
+        continue;
+      }
+      throw new Error(lastError);
+    }
+
+    const data = await response.json();
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content || '';
+    if (!content) {
+      throw new Error(`ChatGPT API returned no text content (finish_reason: ${choice?.finish_reason || 'unknown'})`);
+    }
+    const fallbackNote = i > 0 ? `Auto-switched to ${selectedModel} (requested model unavailable).` : undefined;
+    return parseAIResponse(content, 'chatgpt', selectedModel, choice?.finish_reason === 'length', fallbackNote);
   }
 
-  const data = await response.json();
-  const choice = data.choices?.[0];
-  const content = choice?.message?.content || '';
-  if (!content) {
-    throw new Error(`ChatGPT API returned no text content (finish_reason: ${choice?.finish_reason || 'unknown'})`);
-  }
-  return parseAIResponse(content, 'chatgpt', selectedModel, choice?.finish_reason === 'length');
+  throw new Error(lastError || 'ChatGPT API failed across all fallback models.');
 }
 
-// ─── Quick API Connection Test ───
+// ─── Quick API Connection Test (with automatic working-model resolution) ───
 export async function testProviderConnection(config: AIProviderConfig): Promise<ConnectionTestResult> {
   const start = Date.now();
-  const cleanKey = config.apiKey.trim();
-  const selectedModel = (config.model || DEFAULT_MODELS[config.provider]).trim();
+  const cleanKey = sanitizeApiKey(config.apiKey);
 
   if (!cleanKey) {
     return { ok: false, message: 'APIキーを入力してください。', latencyMs: 0 };
   }
 
-  try {
-    if (config.provider === 'claude') {
-      const res = await fetchWithFallback(
-        '/api/anthropic/v1/messages',
-        'https://api.anthropic.com/v1/messages',
-        {
-          method: 'POST',
-          headers: {
+  const candidates = buildModelCandidates(config.provider, config.model);
+  let lastMessage = '';
+
+  for (let i = 0; i < candidates.length; i++) {
+    const selectedModel = candidates[i];
+    try {
+      let res: Response;
+      if (config.provider === 'claude') {
+        res = await sendProviderRequest({
+          provider: 'claude',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: {
+            model: selectedModel,
+            max_tokens: 16,
+            messages: [{ role: 'user', content: 'Reply OK' }],
+          },
+          proxyUrl: '/api/anthropic/v1/messages',
+          directUrl: 'https://api.anthropic.com/v1/messages',
+          directHeaders: {
             'Content-Type': 'application/json',
             'x-api-key': cleanKey,
             'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true'
+            'anthropic-dangerous-direct-browser-access': 'true',
           },
-          body: JSON.stringify({
+          timeoutMs: 25000,
+        });
+      } else if (config.provider === 'gemini') {
+        const path = `/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        res = await sendProviderRequest({
+          provider: 'gemini',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: {
+            contents: [{ parts: [{ text: 'Reply OK' }] }],
+            generationConfig: { maxOutputTokens: 16 },
+          },
+          proxyUrl: `/api/gemini${path}`,
+          directUrl: `https://generativelanguage.googleapis.com${path}`,
+          directHeaders: { 'Content-Type': 'application/json' },
+          timeoutMs: 25000,
+        });
+      } else {
+        const isReasoning = isOpenAIReasoningModel(selectedModel);
+        res = await sendProviderRequest({
+          provider: 'chatgpt',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: {
             model: selectedModel,
-            max_tokens: 16,
-            messages: [{ role: 'user', content: 'Reply with OK' }]
-          })
-        },
-        20000
-      );
-      if (!res.ok) {
-        const err = await res.text();
-        return { ok: false, message: formatApiError('Claude', res.status, err, selectedModel), latencyMs: Date.now() - start };
+            messages: [{ role: 'user', content: 'Reply OK' }],
+            ...(isReasoning ? { max_completion_tokens: 16 } : { max_tokens: 16 }),
+          },
+          proxyUrl: '/api/openai/v1/chat/completions',
+          directUrl: 'https://api.openai.com/v1/chat/completions',
+          directHeaders: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${cleanKey}`,
+          },
+          timeoutMs: 25000,
+        });
       }
-      return { ok: true, message: `Connected (${selectedModel})`, latencyMs: Date.now() - start };
-    }
 
-    if (config.provider === 'gemini') {
-      const path = `/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-      const res = await fetchWithFallback(
-        `/api/gemini${path}`,
-        `https://generativelanguage.googleapis.com${path}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Reply with OK' }] }],
-            generationConfig: { maxOutputTokens: 16 }
-          })
-        },
-        20000
-      );
-      if (!res.ok) {
-        const err = await res.text();
-        return { ok: false, message: formatApiError('Gemini', res.status, err, selectedModel), latencyMs: Date.now() - start };
+      if (res.ok) {
+        return {
+          ok: true,
+          message: i > 0 ? `Connected via fallback (${selectedModel})` : `Connected (${selectedModel})`,
+          latencyMs: Date.now() - start,
+          resolvedModel: selectedModel,
+        };
       }
-      return { ok: true, message: `Connected (${selectedModel})`, latencyMs: Date.now() - start };
-    }
 
-    // ChatGPT
-    const isReasoning = isOpenAIReasoningModel(selectedModel);
-    const body: Record<string, any> = {
-      model: selectedModel,
-      messages: [{ role: 'user', content: 'Reply with OK' }],
-      ...(isReasoning ? { max_completion_tokens: 16 } : { max_tokens: 16 })
-    };
-    const res = await fetchWithFallback(
-      '/api/openai/v1/chat/completions',
-      'https://api.openai.com/v1/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${cleanKey}`
-        },
-        body: JSON.stringify(body)
-      },
-      20000
-    );
-    if (!res.ok) {
-      const err = await res.text();
-      return { ok: false, message: formatApiError('ChatGPT', res.status, err, selectedModel), latencyMs: Date.now() - start };
+      const errText = await res.text();
+      const label = config.provider === 'claude' ? 'Claude' : config.provider === 'gemini' ? 'Gemini' : 'ChatGPT';
+      lastMessage = formatApiError(label, res.status, errText, selectedModel);
+      if (isModelUnavailableError(res.status, errText) && i < candidates.length - 1) {
+        continue;
+      }
+      return { ok: false, message: lastMessage, latencyMs: Date.now() - start };
+    } catch (err: any) {
+      return { ok: false, message: err?.message || String(err), latencyMs: Date.now() - start };
     }
-    return { ok: true, message: `Connected (${selectedModel})`, latencyMs: Date.now() - start };
-  } catch (err: any) {
-    return { ok: false, message: err?.message || String(err), latencyMs: Date.now() - start };
   }
+
+  return { ok: false, message: lastMessage || 'Connection failed', latencyMs: Date.now() - start };
 }
 
 // ─── Main dispatcher ───
@@ -616,7 +827,6 @@ export async function runAIAnalysis(
   }
 }
 
-// Run multiple providers in parallel
 export async function runMultiProviderAnalysis(
   configs: AIProviderConfig[],
   textA: string,
