@@ -17,6 +17,7 @@ import { HistorySession, saveSession } from './services/historyDB';
 import { runOnnxAnalysis, OnnxAnalysisProgress } from './services/onnxAnalysis';
 import { downloadReport, ReportData, captureChartFromRef, ChartImage } from './services/reportGenerator';
 import OnboardingGuide from './components/OnboardingGuide';
+import MatchDetailModal from './components/MatchDetailModal';
 
 const EXAMPLES = {
   english_long: {
@@ -250,6 +251,15 @@ const App: React.FC = () => {
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try { return localStorage.getItem('icoma-onboarding-dismissed') !== 'true'; } catch { return true; }
   });
+  const [inputCollapsed, setInputCollapsed] = useState(false);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'overview' | 'reader' | 'charts'>('overview');
+  const [matchSearch, setMatchSearch] = useState('');
+  const [simFilter, setSimFilter] = useState<'all' | 'exact' | 'high' | 'low'>('all');
+  const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length'>('similarity');
+  const [detailModalMatch, setDetailModalMatch] = useState<Match | null>(null);
+  const [activeExampleKey, setActiveExampleKey] = useState<string | null>(null);
+  const fileInputARef = useRef<HTMLInputElement>(null);
+  const fileInputBRef = useRef<HTMLInputElement>(null);
 
   // Close report menu on outside click
   useEffect(() => {
@@ -440,8 +450,97 @@ const App: React.FC = () => {
 
   const sortedMatches = useMemo(() => {
     if (!result) return [];
-    return [...result.matches].sort((a, b) => b.similarity - a.similarity);
-  }, [result]);
+    let list = [...result.matches];
+    if (simFilter === 'exact') list = list.filter(m => m.similarity >= 95);
+    else if (simFilter === 'high') list = list.filter(m => m.similarity >= 80 && m.similarity < 95);
+    else if (simFilter === 'low') list = list.filter(m => m.similarity < 80);
+
+    const q = matchSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        m => m.sourcePhrase.toLowerCase().includes(q) || m.targetPhrase.toLowerCase().includes(q)
+      );
+    }
+
+    if (sortBy === 'similarity') list.sort((a, b) => b.similarity - a.similarity);
+    else if (sortBy === 'source') list.sort((a, b) => a.sourcePosition - b.sourcePosition);
+    else if (sortBy === 'target') list.sort((a, b) => a.targetPosition - b.targetPosition);
+    else if (sortBy === 'length') list.sort((a, b) => (b.length || 0) - (a.length || 0) || b.similarity - a.similarity);
+
+    return list;
+  }, [result, simFilter, matchSearch, sortBy]);
+
+  const selectedMatchIdx = useMemo(() => {
+    if (!selectedMatch) return -1;
+    return sortedMatches.findIndex(
+      m => m === selectedMatch || (m.sourcePosition === selectedMatch.sourcePosition && m.targetPosition === selectedMatch.targetPosition && m.sourcePhrase === selectedMatch.sourcePhrase)
+    );
+  }, [selectedMatch, sortedMatches]);
+
+  const handleStepMatch = useCallback((dir: -1 | 1) => {
+    if (sortedMatches.length === 0) return;
+    if (selectedMatchIdx < 0) {
+      setSelectedMatch(dir === 1 ? sortedMatches[0] : sortedMatches[sortedMatches.length - 1]);
+    } else {
+      const nextIdx = (selectedMatchIdx + dir + sortedMatches.length) % sortedMatches.length;
+      setSelectedMatch(sortedMatches[nextIdx]);
+    }
+  }, [sortedMatches, selectedMatchIdx]);
+
+  const handleSwapTexts = () => {
+    setSourceText(targetText);
+    setTargetText(sourceText);
+    setWitnessAlphaName(witnessBetaName);
+    setWitnessBetaName(witnessAlphaName);
+  };
+
+  const handleFileUpload = (side: 'A' | 'B') => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+      if (side === 'A') {
+        setSourceText(text);
+        setWitnessAlphaName(cleanName);
+      } else {
+        setTargetText(text);
+        setWitnessBetaName(cleanName);
+      }
+      setActiveExampleKey(null);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // Global keyboard shortcuts: Cmd/Ctrl+Enter to run, Left/Right to step matches, Esc to deselect
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        if (sourceText && targetText && !isProcessing) {
+          e.preventDefault();
+          performAnalysis();
+        }
+        return;
+      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (detailModalMatch || activeHelpModal || isChangelogOpen || isHistoryOpen) return;
+
+      if (e.key === 'ArrowRight' && sortedMatches.length > 0) {
+        e.preventDefault();
+        handleStepMatch(1);
+      } else if (e.key === 'ArrowLeft' && sortedMatches.length > 0) {
+        e.preventDefault();
+        handleStepMatch(-1);
+      } else if (e.key === 'Escape' && selectedMatch) {
+        setSelectedMatch(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch]);
 
   // Track fullscreen state for Match Gallery
   useEffect(() => {
@@ -506,20 +605,24 @@ const App: React.FC = () => {
       {showOnboarding && (
         <OnboardingGuide lang={lang} onDismiss={() => setShowOnboarding(false)} />
       )}
-      <header className="bg-gradient-to-r from-academic-lightBlue to-academic-blue text-white border-b-4 border-academic-red px-6 py-5 shadow-lg shrink-0">
-        <div className="w-full flex justify-between items-center">
-          <div>
-            <div className="text-[10px] uppercase tracking-[0.2em] text-gray-300 mb-1 font-sans font-semibold">So Miyagawa Computational Linguistics Lab, University of Tsukuba</div>
-            <h1 className="text-3xl font-bold font-serif tracking-tight">{t(lang, 'ICoMa')} <span className="text-academic-gold font-light ml-3 text-xl opacity-80 italic">{t(lang, 'Intertextuality Collation Machine')}</span></h1>
+      <header className="bg-gradient-to-r from-[#243447] via-academic-blue to-[#1c2836] text-white border-b-4 border-academic-red px-4 sm:px-6 py-4 shadow-lg shrink-0">
+        <div className="w-full max-w-[1920px] mx-auto flex flex-wrap justify-between items-center gap-4">
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-slate-300/80 mb-0.5 font-sans font-semibold truncate">So Miyagawa Computational Linguistics Lab, University of Tsukuba</div>
+            <h1 className="text-2xl sm:text-3xl font-bold font-serif tracking-tight flex items-baseline flex-wrap gap-x-3">
+              <span>{t(lang, 'ICoMa')}</span>
+              <span className="text-amber-300/90 font-light text-base sm:text-lg italic">{t(lang, 'Intertextuality Collation Machine')}</span>
+            </h1>
           </div>
-          <div className="hidden lg:flex items-center gap-6">
+
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
              {/* Language Selector */}
-             <div>
-                <div className="text-[10px] text-gray-400 uppercase font-sans mb-1">{t(lang, 'UI Language')}</div>
+             <div className="flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-md px-2 py-1">
+                <span className="text-[9px] text-slate-300 uppercase font-sans hidden sm:inline">{t(lang, 'UI Language')}</span>
                 <select
                   value={lang}
                   onChange={e => setLang(e.target.value as Language)}
-                  className="bg-white/10 border border-white/20 text-white text-[11px] px-2 py-1 rounded-sm focus:outline-none focus:ring-1 focus:ring-academic-gold cursor-pointer"
+                  className="bg-transparent text-white text-[11px] font-medium focus:outline-none cursor-pointer"
                 >
                   {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
                     <option key={code} value={code} className="text-academic-blue bg-white">{name}</option>
@@ -528,182 +631,270 @@ const App: React.FC = () => {
              </div>
 
              {/* Font Controls */}
-             <div>
-                <div className="text-[10px] text-gray-400 uppercase font-sans mb-1">{t(lang, 'Font')}</div>
-                <div className="flex items-center gap-1">
-                  <select
-                    value={fontFamily}
-                    onChange={e => setFontFamily(e.target.value)}
-                    className="bg-white/10 border border-white/20 text-white text-[10px] px-1.5 py-1 rounded-sm focus:outline-none focus:ring-1 focus:ring-academic-gold cursor-pointer max-w-[110px]"
-                  >
-                    {FONT_FAMILIES.map(f => (
-                      <option key={f.value} value={f.value} className="text-academic-blue bg-white">{f.label}</option>
-                    ))}
-                  </select>
-                  <button onClick={() => setFontSize(s => Math.max(10, s - 1))} className="bg-white/10 border border-white/20 text-white text-[11px] w-6 h-6 rounded-sm hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Decrease font size')}>−</button>
-                  <span className="text-[10px] font-mono text-gray-300 w-7 text-center">{fontSize}</span>
-                  <button onClick={() => setFontSize(s => Math.min(24, s + 1))} className="bg-white/10 border border-white/20 text-white text-[11px] w-6 h-6 rounded-sm hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Increase font size')}>+</button>
-                </div>
+             <div className="flex items-center gap-1 bg-white/10 border border-white/15 rounded-md px-2 py-1">
+                <select
+                  value={fontFamily}
+                  onChange={e => setFontFamily(e.target.value)}
+                  className="bg-transparent text-white text-[10px] focus:outline-none cursor-pointer max-w-[100px]"
+                  title={t(lang, 'Font')}
+                >
+                  {FONT_FAMILIES.map(f => (
+                    <option key={f.value} value={f.value} className="text-academic-blue bg-white">{f.label}</option>
+                  ))}
+                </select>
+                <div className="w-px h-3.5 bg-white/20 mx-0.5" />
+                <button onClick={() => setFontSize(s => Math.max(10, s - 1))} className="text-white text-xs w-5 h-5 rounded hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Decrease font size')}>−</button>
+                <span className="text-[10px] font-mono text-slate-200 w-6 text-center">{fontSize}</span>
+                <button onClick={() => setFontSize(s => Math.min(24, s + 1))} className="text-white text-xs w-5 h-5 rounded hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Increase font size')}>+</button>
              </div>
 
-             {/* Bug Report / Feature Request */}
-             <a
-               href="https://github.com/somiyagawa/ICoMa-/issues/new"
-               target="_blank"
-               rel="noopener noreferrer"
-               className="flex flex-col items-center gap-1 group"
-               title={t(lang, 'Bug Report / Feature Request')}
-             >
-               <div className="text-[10px] text-gray-400 uppercase font-sans">{t(lang, 'Bug Report / Feature Request')}</div>
-               <div className="flex items-center gap-1.5 text-[11px] text-yellow-300 group-hover:text-yellow-100 transition-colors">
-                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                 </svg>
-                 <span className="font-mono">{t(lang, 'GitHub Issues')}</span>
-               </div>
-             </a>
-
-             {/* History + Save + Report */}
-             <div className="flex items-center gap-2">
+             {/* Action Pill Group: Save, Report, History, Guide, Issues */}
+             <div className="flex items-center gap-1.5">
                 {result && (
                   <>
-                    <button onClick={handleSaveSession} className="flex flex-col items-center gap-0.5 group" title={t(lang, 'Save Session')}>
-                      <div className="text-[10px] text-gray-400 uppercase font-sans">{t(lang, 'Save')}</div>
-                      <svg className="w-5 h-5 text-green-400 group-hover:text-green-200 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
+                    <button onClick={handleSaveSession} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Save Session')}>
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
+                      <span className="hidden sm:inline">{t(lang, 'Save')}</span>
                     </button>
                     <div className="relative">
-                      <button onClick={(e) => { e.stopPropagation(); setShowReportMenu(!showReportMenu); }} className="flex flex-col items-center gap-0.5 group" title={t(lang, 'Download Report')}>
-                        <div className="text-[10px] text-gray-400 uppercase font-sans">{t(lang, 'Report')}</div>
-                        <svg className="w-5 h-5 text-yellow-300 group-hover:text-yellow-100 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                      <button onClick={(e) => { e.stopPropagation(); setShowReportMenu(!showReportMenu); }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Download Report')}>
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <span className="hidden sm:inline">{t(lang, 'Report')}</span>
                       </button>
                       {showReportMenu && (
-                        <div className="absolute top-full right-0 mt-1 bg-white rounded shadow-xl border border-gray-200 py-1 z-50 min-w-[160px]">
-                          <button onClick={() => handleDownloadReport('pdf')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 font-mono">PDF</button>
-                          <button onClick={() => handleDownloadReport('docx')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 font-mono">DOCX (Word)</button>
-                          <button onClick={() => handleDownloadReport('latex')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 font-mono">LaTeX (.tex)</button>
-                          <button onClick={() => handleDownloadReport('tei-xml')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 font-mono">TEI XML (P5)</button>
+                        <div className="absolute top-full right-0 mt-1.5 bg-white rounded-md shadow-xl border border-gray-200 py-1 z-50 min-w-[160px]">
+                          <button onClick={() => handleDownloadReport('pdf')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">PDF Report</button>
+                          <button onClick={() => handleDownloadReport('docx')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">DOCX (Word)</button>
+                          <button onClick={() => handleDownloadReport('latex')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">LaTeX (.tex)</button>
+                          <button onClick={() => handleDownloadReport('tei-xml')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">TEI XML (P5)</button>
                         </div>
                       )}
                     </div>
                   </>
                 )}
-                <button onClick={() => setIsHistoryOpen(true)} className="flex flex-col items-center gap-0.5 group" title={t(lang, 'Session History')}>
-                  <div className="text-[10px] text-gray-400 uppercase font-sans">{t(lang, 'History')}</div>
-                  <svg className="w-5 h-5 text-blue-300 group-hover:text-blue-100 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <button onClick={() => setIsHistoryOpen(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Session History')}>
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <span className="hidden md:inline">{t(lang, 'History')}</span>
                 </button>
-                <button onClick={() => { setShowOnboarding(true); try { localStorage.removeItem('icoma-onboarding-dismissed'); } catch {} }} className="flex flex-col items-center gap-0.5 group" title="How to Use">
-                  <div className="text-[10px] text-gray-400 uppercase font-sans">Guide</div>
-                  <svg className="w-5 h-5 text-blue-300 group-hover:text-blue-100 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <button onClick={() => { setShowOnboarding(true); try { localStorage.removeItem('icoma-onboarding-dismissed'); } catch {} }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title="How to Use">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <span className="hidden md:inline">Guide</span>
                 </button>
-             </div>
-
-             {/* Engine Status */}
-             <div className="text-right">
-                <div className="text-[10px] text-gray-400 uppercase font-sans">{t(lang, 'Engine Status')}</div>
-                <div className="text-xs text-green-400 font-mono flex items-center gap-2">
-                   <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> {t(lang, 'READY FOR COLLATION')}
-                </div>
+                <a
+                  href="https://github.com/somiyagawa/ICoMa-/issues/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden xl:flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 text-yellow-200 text-[11px] font-mono transition-colors"
+                  title={t(lang, 'Bug Report / Feature Request')}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+                  <span>Issues</span>
+                </a>
              </div>
           </div>
         </div>
       </header>
 
-      <main className="w-full px-6 py-8 flex-1 flex flex-col gap-8 max-w-[1920px] mx-auto">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
-          {/* Input Section */}
-          <div className="xl:col-span-8 bg-white p-6 border border-gray-200 shadow-md rounded-sm">
-            <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-100 pb-4" data-tour="step-quickload">
-              <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center mr-2">{t(lang, 'Quick Load')}:</span>
-              {Object.entries(EXAMPLES).map(([key, val]) => (
-                <button key={key} onClick={() => { setSourceText(val.a); setTargetText(val.b); if (val.alphaName) setWitnessAlphaName(val.alphaName); if (val.betaName) setWitnessBetaName(val.betaName); }} className="text-[10px] px-3 py-1.5 bg-gray-50 border border-gray-200 hover:bg-academic-blue hover:text-white hover:border-academic-blue transition-all uppercase font-mono rounded-sm shadow-sm">{val.label}</button>
-              ))}
+      <main className="w-full px-4 sm:px-6 py-6 flex-1 flex flex-col gap-6 max-w-[1920px] mx-auto">
+        {/* Collapsible Input & Parameters Bar (when collapsed) */}
+        {result && inputCollapsed ? (
+          <div className="bg-white px-5 py-3 border border-gray-200 rounded-md shadow-sm flex flex-wrap items-center justify-between gap-4 animate-fade-in">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
+                <span className="w-2 h-2 rounded-full bg-blue-600" /> {witnessAlphaName}
+              </span>
+              <span className="text-gray-400 font-bold">↔</span>
+              <span className="inline-flex items-center gap-1.5 font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-100">
+                <span className="w-2 h-2 rounded-full bg-amber-600" /> {witnessBetaName}
+              </span>
+              <span className="text-gray-300 hidden sm:inline">|</span>
+              <span className="font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
+                {config.algorithm} • ≥{config.threshold}% • N={config.windowSize}
+              </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={performAnalysis}
+                disabled={isProcessing}
+                className="px-3 py-1.5 bg-academic-gold text-white text-[11px] font-bold uppercase tracking-wider rounded hover:bg-academic-blue transition-colors"
+              >
+                Re-run
+              </button>
+              <button
+                onClick={() => setInputCollapsed(false)}
+                className="px-3 py-1.5 bg-white border border-gray-300 text-academic-blue text-[11px] font-semibold rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
+              >
+                <span>▾</span> Edit Texts &amp; Parameters
+              </button>
+            </div>
+          </div>
+        ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          {/* Input Section */}
+          <div className="xl:col-span-8 bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-gray-100 pb-3" data-tour="step-quickload">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-gray-400 uppercase mr-1">{t(lang, 'Quick Load')}:</span>
+                {Object.entries(EXAMPLES).map(([key, val]) => (
+                  <button
+                    key={key}
+                    onClick={() => {
+                      setSourceText(val.a);
+                      setTargetText(val.b);
+                      if (val.alphaName) setWitnessAlphaName(val.alphaName);
+                      if (val.betaName) setWitnessBetaName(val.betaName);
+                      setActiveExampleKey(key);
+                    }}
+                    className={`text-[10px] px-2.5 py-1 border transition-all font-mono rounded-full ${
+                      activeExampleKey === key
+                        ? 'bg-academic-blue text-white border-academic-blue shadow-sm'
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-academic-blue hover:text-white hover:border-academic-blue'
+                    }`}
+                  >
+                    {val.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={handleSwapTexts}
+                  className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
+                  title="Swap Source and Target texts"
+                >
+                  ⇄ Swap
+                </button>
+                {(sourceText || targetText) && (
+                  <button
+                    onClick={() => { setSourceText(''); setTargetText(''); setActiveExampleKey(null); }}
+                    className="text-[10px] px-2 py-1 bg-white border border-gray-200 hover:border-red-300 text-gray-500 hover:text-red-600 rounded font-semibold transition-colors"
+                    title="Clear both text fields"
+                  >
+                    Clear
+                  </button>
+                )}
+                {result && (
+                  <button
+                    onClick={() => setInputCollapsed(true)}
+                    className="text-[10px] px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded font-semibold transition-colors"
+                    title="Collapse input panel to maximize analysis workspace"
+                  >
+                    ▴ Collapse
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <input ref={fileInputARef} type="file" accept=".txt,.md,.xml,.csv,.json" className="hidden" onChange={handleFileUpload('A')} />
+            <input ref={fileInputBRef} type="file" accept=".txt,.md,.xml,.csv,.json" className="hidden" onChange={handleFileUpload('B')} />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="flex flex-col" data-tour="step-source">
-                <div className="flex justify-between items-center mb-2 px-1">
-                   <div className="flex items-center gap-1.5">
-                     <span className="text-[10px] font-bold shrink-0 w-4 h-4 rounded-full flex items-center justify-center" style={{background:'#2563eb', color:'#fff'}}>S</span>
-                     <div className="relative group">
+                <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
+                   <div className="flex items-center gap-1.5 min-w-0">
+                     <span className="text-[10px] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#2563eb', color:'#fff'}}>S</span>
+                     <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessAlphaName}
                          onChange={(e) => setWitnessAlphaName(e.target.value)}
-                         className="text-[11px] font-bold text-academic-blue tracking-wider bg-yellow-50 border border-dashed border-amber-300 hover:border-amber-500 focus:border-academic-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-academic-gold/30 transition-all px-2 py-1 rounded min-w-0"
-                         style={{ maxWidth: '200px' }}
+                         className="text-[11px] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
-                       <svg className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-amber-400 group-hover:text-amber-600 pointer-events-none transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                       <svg className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-blue-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                      </div>
                      <HelpButton topic="witnessAlpha" onClick={setActiveHelpModal} />
                    </div>
-                   <span className="text-[9px] text-gray-400 font-mono">{sourceText.length} {t(lang, 'chars')}</span>
+                   <div className="flex items-center gap-2 shrink-0">
+                     <button onClick={() => fileInputARef.current?.click()} className="text-[9px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors" title="Upload .txt / .md / .xml file">
+                       + File
+                     </button>
+                     <span className="text-[9px] text-gray-400 font-mono">
+                       {sourceText.trim() ? sourceText.trim().split(/\s+/).length : 0}w · {sourceText.length} {t(lang, 'chars')}
+                     </span>
+                   </div>
                 </div>
-                <textarea className="w-full h-40 p-4 font-coptic border border-gray-200 rounded-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-academic-gold/20 focus:border-academic-gold outline-none transition-all shadow-inner leading-relaxed" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => setSourceText(e.target.value)} placeholder={t(lang, 'Insert primary text (Source)...')} dir="auto" />
+                <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={t(lang, 'Insert primary text (Source)...')} dir="auto" />
               </div>
+
               <div className="flex flex-col" data-tour="step-target">
-                <div className="flex justify-between items-center mb-2 px-1">
-                   <div className="flex items-center gap-1.5">
-                     <span className="text-[10px] font-bold shrink-0 w-4 h-4 rounded-full flex items-center justify-center" style={{background:'#d97706', color:'#fff'}}>T</span>
-                     <div className="relative group">
+                <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
+                   <div className="flex items-center gap-1.5 min-w-0">
+                     <span className="text-[10px] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#d97706', color:'#fff'}}>T</span>
+                     <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessBetaName}
                          onChange={(e) => setWitnessBetaName(e.target.value)}
-                         className="text-[11px] font-bold text-academic-blue tracking-wider bg-yellow-50 border border-dashed border-amber-300 hover:border-amber-500 focus:border-academic-blue focus:bg-white focus:outline-none focus:ring-2 focus:ring-academic-gold/30 transition-all px-2 py-1 rounded min-w-0"
-                         style={{ maxWidth: '200px' }}
+                         className="text-[11px] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
-                       <svg className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-amber-400 group-hover:text-amber-600 pointer-events-none transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                       <svg className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-amber-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                      </div>
                      <HelpButton topic="witnessBeta" onClick={setActiveHelpModal} />
                    </div>
-                   <span className="text-[9px] text-gray-400 font-mono">{targetText.length} {t(lang, 'chars')}</span>
+                   <div className="flex items-center gap-2 shrink-0">
+                     <button onClick={() => fileInputBRef.current?.click()} className="text-[9px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors" title="Upload .txt / .md / .xml file">
+                       + File
+                     </button>
+                     <span className="text-[9px] text-gray-400 font-mono">
+                       {targetText.trim() ? targetText.trim().split(/\s+/).length : 0}w · {targetText.length} {t(lang, 'chars')}
+                     </span>
+                   </div>
                 </div>
-                <textarea className="w-full h-40 p-4 font-coptic border border-gray-200 rounded-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-academic-gold/20 focus:border-academic-gold outline-none transition-all shadow-inner leading-relaxed" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => setTargetText(e.target.value)} placeholder={t(lang, 'Insert comparative text (Target)...')} dir="auto" />
+                <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={t(lang, 'Insert comparative text (Target)...')} dir="auto" />
               </div>
             </div>
           </div>
 
           {/* Configuration Section */}
-          <div className="xl:col-span-4 flex flex-col gap-6" data-tour="step-config">
-            <div className="bg-white p-6 border border-gray-200 shadow-md rounded-sm flex-1">
-              <h2 className="text-xs font-bold uppercase text-gray-400 border-b border-gray-100 pb-2 mb-6 tracking-widest flex items-center justify-between">
-                <span>{t(lang, 'Collation Parameters')}</span>
-                <HelpButton topic="algorithm" onClick={setActiveHelpModal} />
-              </h2>
-              <div className="grid grid-cols-1 gap-6 mb-8">
-                <div>
-                  <label className="block text-[11px] font-bold text-academic-blue mb-2 uppercase">{t(lang, 'Analysis Algorithm')}</label>
-                  <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-sm text-xs bg-white focus:ring-2 focus:ring-academic-gold/20 outline-none shadow-sm">
-                    <option value="smith-waterman">{t(lang, 'Smith-Waterman (Local Alignment)')}</option>
-                    <option value="coptic-aware">{t(lang, 'Coptic-Aware (Vowel & Mark Norm)')}</option>
-                    <option value="levenshtein">{t(lang, 'Levenshtein (Edit Distance)')}</option>
-                    <option value="jaccard">{t(lang, 'Jaccard (Set Similarity)')}</option>
-                    <option value="word-ngram">{t(lang, 'Word-Level N-Gram')}</option>
-                    <option value="char-ngram">{t(lang, 'Character-Level N-Gram')}</option>
-                    <option value="fasttext">{t(lang, 'FastText-like (Subword N-Grams)')}</option>
-                    <option value="word2vec">{t(lang, 'Word2Vec-like (Local Co-occurrence)')}</option>
-                    <option value="onnx-semantic">{t(lang, 'ONNX Semantic (Local Embedding)')}</option>
-                  </select>
-                </div>
-                <div className="flex items-center gap-6">
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: {config.threshold}%</label>
-                      <HelpButton topic="threshold" onClick={setActiveHelpModal} />
-                    </div>
-                    <input type="range" min="20" max="100" value={config.threshold} onChange={(e) => setConfig({ ...config, threshold: Number(e.target.value) })} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-academic-gold" />
+          <div className="xl:col-span-4 flex flex-col gap-4" data-tour="step-config">
+            <div className="bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md flex-1 flex flex-col justify-between">
+              <div>
+                <h2 className="text-xs font-bold uppercase text-gray-400 border-b border-gray-100 pb-2 mb-4 tracking-widest flex items-center justify-between">
+                  <span>{t(lang, 'Collation Parameters')}</span>
+                  <HelpButton topic="algorithm" onClick={setActiveHelpModal} />
+                </h2>
+                <div className="grid grid-cols-1 gap-4 mb-5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
+                    <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
+                      <option value="smith-waterman">{t(lang, 'Smith-Waterman (Local Alignment)')}</option>
+                      <option value="coptic-aware">{t(lang, 'Coptic-Aware (Vowel & Mark Norm)')}</option>
+                      <option value="levenshtein">{t(lang, 'Levenshtein (Edit Distance)')}</option>
+                      <option value="jaccard">{t(lang, 'Jaccard (Set Similarity)')}</option>
+                      <option value="word-ngram">{t(lang, 'Word-Level N-Gram')}</option>
+                      <option value="char-ngram">{t(lang, 'Character-Level N-Gram')}</option>
+                      <option value="fasttext">{t(lang, 'FastText-like (Subword N-Grams)')}</option>
+                      <option value="word2vec">{t(lang, 'Word2Vec-like (Local Co-occurrence)')}</option>
+                      <option value="onnx-semantic">{t(lang, 'ONNX Semantic (Local Embedding)')}</option>
+                    </select>
                   </div>
-                  <div className="w-20">
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
-                      <HelpButton topic="nsize" onClick={setActiveHelpModal} />
+                  <div className="flex items-center gap-5">
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: <span className="font-mono text-academic-gold">{config.threshold}%</span></label>
+                        <HelpButton topic="threshold" onClick={setActiveHelpModal} />
+                      </div>
+                      <input type="range" min="20" max="100" value={config.threshold} onChange={(e) => setConfig({ ...config, threshold: Number(e.target.value) })} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-academic-gold" />
+                      <div className="flex justify-between text-[9px] font-mono text-gray-400 mt-1">
+                        <span>20% Loose</span>
+                        <span>60%</span>
+                        <span>100% Exact</span>
+                      </div>
                     </div>
-                    <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-1.5 border border-gray-200 rounded-sm text-xs shadow-sm" />
+                    <div className="w-24">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
+                        <HelpButton topic="nsize" onClick={setActiveHelpModal} />
+                      </div>
+                      <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
+                    </div>
                   </div>
                 </div>
               </div>
-              <button onClick={performAnalysis} disabled={isProcessing} className="w-full py-4 bg-academic-gold text-white font-bold uppercase tracking-[0.2em] text-xs rounded-sm hover:bg-academic-blue hover:shadow-lg transition-all active:scale-[0.98] shadow-md flex justify-center items-center gap-3">
+              <button onClick={performAnalysis} disabled={isProcessing || !sourceText || !targetText} className="w-full py-3.5 bg-gradient-to-r from-academic-gold to-[#735c40] disabled:opacity-50 text-white font-bold uppercase tracking-[0.18em] text-xs rounded-md hover:from-academic-blue hover:to-academic-lightBlue hover:shadow-lg transition-all active:scale-[0.99] shadow-md flex justify-center items-center gap-3">
                 {isProcessing ? (
                    <>
                     <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -716,27 +907,33 @@ const App: React.FC = () => {
                       </span>
                     ) : t(lang, 'PROCESSING LARGE DATASET...')}
                    </>
-                ) : t(lang, 'RUN COLLATION ENGINE')}
+                ) : (
+                  <>
+                    <span>{t(lang, 'RUN COLLATION ENGINE')}</span>
+                    <span className="text-[9px] font-mono opacity-75 bg-white/15 px-1.5 py-0.5 rounded hidden sm:inline">⌘↵</span>
+                  </>
+                )}
               </button>
             </div>
             
-            <div className="bg-academic-blue p-6 border border-academic-lightBlue rounded-sm shadow-md">
-               <h3 className="text-xs font-bold text-academic-gold uppercase mb-3 tracking-widest flex items-center gap-2">
+            <div className="bg-academic-blue p-5 border border-academic-lightBlue rounded-md shadow-sm">
+               <h3 className="text-xs font-bold text-amber-300 uppercase mb-2 tracking-widest flex items-center gap-2">
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" fillRule="evenodd" clipRule="evenodd"></path></svg>
                   {t(lang, 'N-Gram Definition')}
                </h3>
-               <p className="text-[11px] leading-relaxed text-gray-300 font-sans italic">
+               <p className="text-[11px] leading-relaxed text-slate-300 font-sans italic">
                  {t(lang, 'N-Gram Definition Text')}
                </p>
             </div>
           </div>
         </div>
+        )}
 
         {result && (
-          <div className="flex flex-col gap-8 animate-fade-in flex-1 overflow-x-hidden max-w-full">
+          <div className="flex flex-col gap-6 animate-fade-in flex-1 max-w-full">
             {/* Global Stats Dashboard */}
-            <div className="bg-white px-8 py-6 rounded-sm border border-gray-200 shadow-lg flex flex-wrap justify-between items-center gap-8 divide-x divide-gray-100">
-               <div className="flex flex-wrap gap-0">
+            <div className="bg-white px-6 py-4 rounded-md border border-gray-200 shadow-sm flex flex-wrap justify-between items-center gap-6">
+               <div className="flex flex-wrap gap-y-4">
                  <StatItem
                    label={t(lang, 'Mean Similarity')}
                    value={`${result.stats.meanSimilarity.toFixed(1)}%`}
@@ -766,226 +963,368 @@ const App: React.FC = () => {
                    onHelpClick={setActiveHelpModal}
                  />
                </div>
-               <div className="flex flex-col gap-2 pl-8 border-l border-gray-100">
-                  <div className="text-[10px] text-gray-400 uppercase font-bold tracking-widest mb-1 flex items-center">
+               <div className="flex flex-col gap-1.5 pl-6 border-l border-gray-100">
+                  <div className="text-[10px] text-gray-400 uppercase font-bold tracking-widest flex items-center">
                     {t(lang, 'Total Token Count')}
                     <HelpButton topic="totalTokenCount" onClick={setActiveHelpModal} />
                   </div>
-                  <div className="flex gap-4">
-                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono" style={{background:'#2563eb'}}>S: {result.tokensA.length}</div>
-                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono" style={{background:'#d97706'}}>T: {result.tokensB.length}</div>
+                  <div className="flex gap-2">
+                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono font-semibold shadow-sm" style={{background:'#2563eb'}}>S: {result.tokensA.length}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono font-semibold shadow-sm" style={{background:'#d97706'}}>T: {result.tokensB.length}</div>
                   </div>
                </div>
             </div>
 
-            {/* Macro-level Alignment Flow */}
-            <div ref={alignmentFlowRef} className="bg-white p-6 rounded-sm border border-gray-200 shadow-lg max-w-full" style={{resize:'vertical', overflow:'auto', minHeight:'120px'}}>
-              <h3 className="text-xs font-bold uppercase text-academic-blue tracking-widest mb-4 flex items-center justify-between">
-                <span className="flex items-center">
-                  {t(lang, 'Macro-Level Alignment Flow')}
-                  <HelpButton topic="macroAlignment" onClick={setActiveHelpModal} />
-                </span>
-                <ChartToolbar containerRef={alignmentFlowRef} filename="icoma-alignment-flow" />
-              </h3>
-              <AlignmentFlow matches={result.matches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-            </div>
+            {/* Sticky Workspace Toolbar: View Switcher + Filter Bar + Match Stepper */}
+            <div className="sticky top-2 z-30 bg-white/95 backdrop-blur-md px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Workspace Mode Tabs */}
+                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-md">
+                  {([
+                    { id: 'overview', label: 'Overview', icon: '◫' },
+                    { id: 'reader', label: 'Reader & Diff', icon: '📖' },
+                    { id: 'charts', label: 'Visual Analytics', icon: '📊' },
+                  ] as const).map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveWorkspaceTab(tab.id)}
+                      className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                        activeWorkspaceTab === tab.id
+                          ? 'bg-academic-blue text-white shadow-sm'
+                          : 'text-gray-600 hover:text-academic-blue hover:bg-white/70'
+                      }`}
+                    >
+                      <span>{tab.icon}</span>
+                      <span>{tab.label}</span>
+                    </button>
+                  ))}
+                </div>
 
-            {/* Main Visual/Analysis Grid */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 h-full min-h-[750px]">
-              {/* Left Column: Parallel Viewer & Navigation Map */}
-              <div className="xl:col-span-7 flex flex-col h-full bg-white shadow-xl rounded-sm overflow-hidden border border-gray-200" style={{resize:'both', overflow:'auto', minHeight:'300px', minWidth:'300px'}}>
-                <ParallelViewer tokensA={result.tokensA} tokensB={result.tokensB} alignments={result.alignments} matches={result.matches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                {/* Filter & Search Controls */}
+                <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+                  <div className="relative min-w-[160px] max-w-[240px] flex-1 sm:flex-initial">
+                    <input
+                      type="text"
+                      value={matchSearch}
+                      onChange={e => setMatchSearch(e.target.value)}
+                      placeholder="Filter phrases..."
+                      className="w-full pl-7 pr-6 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-md focus:bg-white focus:border-academic-blue focus:outline-none"
+                    />
+                    <svg className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    {matchSearch && (
+                      <button onClick={() => setMatchSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs">✕</button>
+                    )}
+                  </div>
+
+                  {/* Similarity Tier Chips */}
+                  <div className="flex items-center gap-1 text-[10px]">
+                    {([
+                      { id: 'all', label: 'All' },
+                      { id: 'exact', label: '95%+' },
+                      { id: 'high', label: '80–94%' },
+                      { id: 'low', label: '<80%' },
+                    ] as const).map(tier => (
+                      <button
+                        key={tier.id}
+                        onClick={() => setSimFilter(tier.id)}
+                        className={`px-2 py-1 rounded border font-mono font-semibold transition-colors ${
+                          simFilter === tier.id
+                            ? 'bg-academic-gold text-white border-academic-gold'
+                            : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        {tier.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Sort Selector */}
+                  <select
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value as any)}
+                    className="text-[11px] bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-academic-blue cursor-pointer"
+                    title="Sort matches"
+                  >
+                    <option value="similarity">Sort: Similarity ↓</option>
+                    <option value="source">Sort: Source Order ↑</option>
+                    <option value="target">Sort: Target Order ↑</option>
+                    <option value="length">Sort: Longest First ↓</option>
+                  </select>
+
+                  <span className="text-[10px] font-mono text-gray-500 bg-gray-100 px-2 py-1 rounded">
+                    {sortedMatches.length} / {result.matches.length}
+                  </span>
+                </div>
               </div>
 
-              {/* Right Column: High-Density Analytics & Navigation */}
-              <div className="xl:col-span-5 flex flex-col gap-8">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[420px]">
-                   {/* Match Gallery (Sidebar) */}
-                   <div ref={matchGalleryContainerRef} className={`bg-white border border-gray-200 rounded-sm shadow-lg flex flex-col overflow-hidden ${galleryFullscreen ? '' : 'max-h-[420px]'}`} style={galleryFullscreen ? { background: '#f8f7f4' } : undefined}>
-                      <div className="bg-academic-paper px-4 py-3 border-b border-gray-200 shrink-0">
-                        <div className="flex justify-between items-center">
-                          <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center ${galleryFullscreen ? 'text-base' : 'text-[11px]'}`}>
-                            {t(lang, 'Match Gallery')}
-                            <HelpButton topic="matchGallery" onClick={setActiveHelpModal} />
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <ZoomControls zoom={galleryZoom} onZoomChange={setGalleryZoom} />
-                            <div className="w-px h-3 bg-gray-200"></div>
-                            <FullscreenButton containerRef={matchGalleryContainerRef} />
-                          </div>
-                        </div>
-                        {galleryFullscreen && (
-                          <div className="flex items-center gap-4 mt-2 text-[10px] text-gray-500">
-                            <span className="font-mono">{sortedMatches.length} {t(lang, 'matches ranked by similarity')}</span>
-                            <div className="flex items-center gap-3">
-                              <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#1e3a8a'}}></span> 95%+</span>
-                              <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#2563eb'}}></span> 80-94%</span>
-                              <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#d97706'}}></span> &lt;80%</span>
-                            </div>
-                          </div>
-                        )}
+              {/* Match Stepper Bar (when a match is selected or quick-step) */}
+              {selectedMatch && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="px-2 py-0.5 rounded bg-academic-red text-white font-mono font-bold text-[11px] shrink-0">
+                      {selectedMatch.similarity.toFixed(1)}%
+                    </span>
+                    {selectedMatchIdx >= 0 && (
+                      <span className="text-[10px] font-mono text-gray-500 shrink-0">
+                        Match #{selectedMatchIdx + 1} / {sortedMatches.length}
+                      </span>
+                    )}
+                    <span className="text-xs font-coptic text-academic-blue truncate italic">
+                      "{selectedMatch.sourcePhrase}" ↔ "{selectedMatch.targetPhrase}"
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title="Previous match (←)">← Prev</button>
+                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title="Next match (→)">Next →</button>
+                    <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[11px] font-semibold">Inspect Context</button>
+                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-400 hover:text-academic-red text-xs font-bold" title="Clear selection (Esc)">✕</button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Macro-level Alignment Flow */}
+            {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'charts') && (
+              <div ref={alignmentFlowRef} className="bg-white p-5 rounded-md border border-gray-200 shadow-sm max-w-full">
+                <h3 className="text-xs font-bold uppercase text-academic-blue tracking-widest mb-3 flex items-center justify-between">
+                  <span className="flex items-center">
+                    {t(lang, 'Macro-Level Alignment Flow')}
+                    <HelpButton topic="macroAlignment" onClick={setActiveHelpModal} />
+                  </span>
+                  <ChartToolbar containerRef={alignmentFlowRef} filename="icoma-alignment-flow" />
+                </h3>
+                <AlignmentFlow matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+              </div>
+            )}
+
+            {/* Parallel Text Reader + Match Gallery Row */}
+            {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'reader') && (
+              <div className={`grid grid-cols-1 xl:grid-cols-12 gap-6 ${activeWorkspaceTab === 'reader' ? 'h-[76vh] min-h-[620px]' : 'h-[620px]'}`}>
+                {/* Left Column: Parallel Viewer */}
+                <div className="xl:col-span-7 flex flex-col h-full bg-white shadow-sm rounded-md overflow-hidden border border-gray-200 min-h-[420px]">
+                  <ParallelViewer
+                    tokensA={result.tokensA}
+                    tokensB={result.tokensB}
+                    alignments={result.alignments}
+                    matches={sortedMatches}
+                    onSelectMatch={setSelectedMatch}
+                    selectedMatch={selectedMatch}
+                    witnessAlphaName={witnessAlphaName}
+                    witnessBetaName={witnessBetaName}
+                    fontSize={fontSize}
+                    onInspectMatch={m => setDetailModalMatch(m)}
+                  />
+                </div>
+
+                {/* Right Column: Full-height Breathable Match Gallery */}
+                <div ref={matchGalleryContainerRef} className={`xl:col-span-5 bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-full`} style={galleryFullscreen ? { background: '#f8f7f4' } : undefined}>
+                  <div className="bg-academic-paper px-4 py-2.5 border-b border-gray-200 shrink-0">
+                    <div className="flex justify-between items-center">
+                      <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center ${galleryFullscreen ? 'text-base' : 'text-[11px]'}`}>
+                        {t(lang, 'Match Gallery')}
+                        <span className="ml-2 font-mono text-[10px] text-gray-500 font-normal">({sortedMatches.length})</span>
+                        <HelpButton topic="matchGallery" onClick={setActiveHelpModal} />
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <ZoomControls zoom={galleryZoom} onZoomChange={setGalleryZoom} />
+                        <div className="w-px h-3 bg-gray-200"></div>
+                        <FullscreenButton containerRef={matchGalleryContainerRef} />
                       </div>
-                      <div ref={matchGalleryScrollRef} className={`flex-1 overflow-y-auto custom-scrollbar bg-gray-50/20 ${galleryFullscreen ? 'p-6' : 'p-3 space-y-3'}`} style={!galleryFullscreen ? { transform: `scale(${galleryZoom})`, transformOrigin: 'top left', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined } : { transform: `scale(${galleryZoom})`, transformOrigin: 'top center', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined, margin: '0 auto' }}>
-                        {galleryFullscreen ? (
-                          /* === FULLSCREEN RANKING VIEW === */
-                          <div className="max-w-5xl mx-auto space-y-4">
-                            {sortedMatches.map((m, idx) => {
-                              const isTop3 = idx < 3;
-                              const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
-                              const selected = selectedMatch === m;
-                              return (
-                                <div
-                                  key={idx}
-                                  data-match-index={idx}
-                                  onClick={() => setSelectedMatch(m)}
-                                  className={`rounded-lg border-2 cursor-pointer transition-all duration-200 hover:shadow-lg ${selected ? 'border-red-500 ring-2 ring-red-300 shadow-lg' : 'border-gray-200 hover:border-academic-gold'}`}
-                                  style={{ background: selected ? '#fef2f2' : '#fff' }}
-                                >
-                                  {/* Rank header bar */}
-                                  <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: selected ? '#fecaca' : '#f3f4f6', background: isTop3 ? `${medalColors[idx]}11` : undefined }}>
-                                    <div className="flex items-center gap-3">
-                                      {/* Rank badge */}
-                                      <div className="flex items-center justify-center rounded-full font-bold text-white shrink-0" style={{
-                                        width: isTop3 ? '36px' : '28px',
-                                        height: isTop3 ? '36px' : '28px',
-                                        fontSize: isTop3 ? '15px' : '11px',
-                                        background: isTop3 ? medalColors[idx] : '#9ca3af',
-                                        boxShadow: isTop3 ? `0 2px 8px ${medalColors[idx]}66` : undefined,
-                                      }}>
-                                        {idx + 1}
-                                      </div>
-                                      <div>
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                          {t(lang, 'Rank')} #{idx + 1} {idx === 0 && `— ${t(lang, 'Best Match')}`}{idx === 1 && '— 2nd'}{idx === 2 && '— 3rd'}
-                                        </span>
-                                      </div>
-                                    </div>
-                                    {/* Similarity score + bar */}
-                                    <div className="flex items-center gap-3">
-                                      <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                        <div className="h-full rounded-full" style={{
-                                          width: `${m.similarity}%`,
-                                          background: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
-                                        }}></div>
-                                      </div>
-                                      <span className="font-mono font-bold text-lg" style={{
-                                        color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
-                                      }}>
-                                        {m.similarity.toFixed(1)}%
-                                      </span>
-                                    </div>
+                    </div>
+                    {galleryFullscreen && (
+                      <div className="flex items-center gap-4 mt-2 text-[10px] text-gray-500">
+                        <span className="font-mono">{sortedMatches.length} {t(lang, 'matches ranked by similarity')}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#1e3a8a'}}></span> 95%+</span>
+                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#2563eb'}}></span> 80-94%</span>
+                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#d97706'}}></span> &lt;80%</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div ref={matchGalleryScrollRef} className={`flex-1 overflow-y-auto custom-scrollbar bg-gray-50/30 ${galleryFullscreen ? 'p-6' : 'p-3 space-y-2.5'}`} style={!galleryFullscreen ? { transform: `scale(${galleryZoom})`, transformOrigin: 'top left', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined } : { transform: `scale(${galleryZoom})`, transformOrigin: 'top center', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined, margin: '0 auto' }}>
+                    {galleryFullscreen ? (
+                      /* === FULLSCREEN RANKING VIEW === */
+                      <div className="max-w-5xl mx-auto space-y-4">
+                        {sortedMatches.map((m, idx) => {
+                          const isTop3 = idx < 3;
+                          const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
+                          const selected = selectedMatch === m;
+                          return (
+                            <div
+                              key={idx}
+                              data-match-index={idx}
+                              onClick={() => setSelectedMatch(m)}
+                              className={`rounded-lg border-2 cursor-pointer transition-all duration-200 hover:shadow-lg ${selected ? 'border-red-500 ring-2 ring-red-300 shadow-lg' : 'border-gray-200 hover:border-academic-gold'}`}
+                              style={{ background: selected ? '#fef2f2' : '#fff' }}
+                            >
+                              <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: selected ? '#fecaca' : '#f3f4f6', background: isTop3 ? `${medalColors[idx]}11` : undefined }}>
+                                <div className="flex items-center gap-3">
+                                  <div className="flex items-center justify-center rounded-full font-bold text-white shrink-0" style={{
+                                    width: isTop3 ? '36px' : '28px',
+                                    height: isTop3 ? '36px' : '28px',
+                                    fontSize: isTop3 ? '15px' : '11px',
+                                    background: isTop3 ? medalColors[idx] : '#9ca3af',
+                                    boxShadow: isTop3 ? `0 2px 8px ${medalColors[idx]}66` : undefined,
+                                  }}>
+                                    {idx + 1}
                                   </div>
-                                  {/* Diff content */}
-                                  <div className="px-5 py-4">
-                                    <DiffView
-                                      source={m.sourcePhrase}
-                                      target={m.targetPhrase}
-                                      similarity={m.similarity}
-                                      fontSize={Math.max(18, fontSize + 6)}
-                                      witnessAlphaName={witnessAlphaName}
-                                      witnessBetaName={witnessBetaName}
-                                    />
-                                    {/* Position info */}
-                                    <div className="flex gap-4 mt-3 text-xs text-gray-400 font-mono">
-                                      <span title={witnessAlphaName} className="truncate" style={{maxWidth:'180px'}}>{witnessAlphaName} {t(lang, 'pos')}: {m.sourcePosition}</span>
-                                      <span title={witnessBetaName} className="truncate" style={{maxWidth:'180px'}}>{witnessBetaName} {t(lang, 'pos')}: {m.targetPosition}</span>
-                                      {m.length && <span>{t(lang, 'Length')}: {m.length} {t(lang, 'tokens')}</span>}
-                                    </div>
-                                  </div>
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                    {t(lang, 'Rank')} #{idx + 1} {idx === 0 && `— ${t(lang, 'Best Match')}`}{idx === 1 && '— 2nd'}{idx === 2 && '— 3rd'}
+                                  </span>
                                 </div>
-                              );
-                            })}
-                            {sortedMatches.length === 0 && (
-                              <div className="flex flex-col items-center justify-center text-gray-300 py-32 text-center">
-                                <svg className="w-16 h-16 mb-6 opacity-20" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                                <p className="text-base uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                                <p className="text-sm mt-2">{t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                                <div className="flex items-center gap-3">
+                                  <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
+                                    <div className="h-full rounded-full" style={{
+                                      width: `${m.similarity}%`,
+                                      background: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
+                                    }}></div>
+                                  </div>
+                                  <span className="font-mono font-bold text-lg" style={{
+                                    color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
+                                  }}>
+                                    {m.similarity.toFixed(1)}%
+                                  </span>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        ) : (
-                          /* === NORMAL (COMPACT) VIEW === */
-                          <>
-                            {sortedMatches.map((m, idx) => (
-                              <div
-                                key={idx}
-                                data-match-index={idx}
-                                onClick={() => setSelectedMatch(m)}
-                                className={`group p-3 rounded border cursor-pointer transition-all duration-200 hover:shadow-md ${selectedMatch === m ? 'border-academic-red bg-academic-red/5 ring-1 ring-academic-red' : 'border-gray-200 bg-white hover:border-academic-gold'}`}
-                              >
-                                <div className="flex justify-between items-center mb-2">
-                                  <span className="text-[9px] font-mono font-bold text-gray-400">{t(lang, 'Rank')} #{idx+1}</span>
-                                  <div className="flex items-center gap-2">
-                                    <div className="h-1 w-12 bg-gray-100 rounded-full overflow-hidden">
-                                      <div className="h-full bg-academic-gold" style={{ width: `${m.similarity}%` }}></div>
-                                    </div>
-                                    <span className="text-[11px] font-bold" style={{color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'}}>{m.similarity.toFixed(1)}%</span>
-                                  </div>
-                                </div>
+                              <div className="px-5 py-4">
                                 <DiffView
                                   source={m.sourcePhrase}
                                   target={m.targetPhrase}
                                   similarity={m.similarity}
-                                  fontSize={Math.max(10, fontSize - 2)}
+                                  fontSize={Math.max(18, fontSize + 6)}
                                   witnessAlphaName={witnessAlphaName}
                                   witnessBetaName={witnessBetaName}
                                 />
+                                <div className="flex gap-4 mt-3 text-xs text-gray-400 font-mono">
+                                  <span title={witnessAlphaName} className="truncate" style={{maxWidth:'180px'}}>{witnessAlphaName} {t(lang, 'pos')}: {m.sourcePosition}</span>
+                                  <span title={witnessBetaName} className="truncate" style={{maxWidth:'180px'}}>{witnessBetaName} {t(lang, 'pos')}: {m.targetPosition}</span>
+                                  {m.length && <span>{t(lang, 'Length')}: {m.length} {t(lang, 'tokens')}</span>}
+                                </div>
                               </div>
-                            ))}
-                            {sortedMatches.length === 0 && (
-                              <div className="h-full flex flex-col items-center justify-center text-gray-300 py-20 px-10 text-center">
-                                <svg className="w-12 h-12 mb-4 opacity-20" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                                <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                                <p className="text-[10px] mt-1">{t(lang, 'Try lowering the threshold or increasing window size.')}</p>
-                              </div>
-                            )}
-                          </>
+                            </div>
+                          );
+                        })}
+                        {sortedMatches.length === 0 && (
+                          <div className="flex flex-col items-center justify-center text-gray-300 py-32 text-center">
+                            <p className="text-base uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
+                            <p className="text-sm mt-2">{t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                          </div>
                         )}
                       </div>
-                   </div>
-                   {/* Heatmap (Position Correspondence) */}
-                   <div ref={heatmapRef} style={{resize:'vertical', overflow:'auto', minHeight:'100px'}}>
-                     <Heatmap matches={result.matches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} onHelpClick={setActiveHelpModal} lang={lang} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-                   </div>
-                </div>
-
-                <div className="flex flex-col gap-8">
-                   {/* Similarity Histogram */}
-                   <div ref={histogramRef} className="bg-white p-4 rounded-sm border border-gray-200 shadow-sm" style={{resize:'vertical', overflow:'auto', minHeight:'100px'}}>
-                     <h3 className="text-[10px] font-bold uppercase text-academic-blue tracking-widest mb-2 flex items-center justify-between">
-                       <span className="flex items-center">
-                         {t(lang, 'Similarity Distribution')}
-                         <HelpButton topic="similarityDistribution" onClick={setActiveHelpModal} />
-                       </span>
-                       <ChartToolbar containerRef={histogramRef} filename="icoma-similarity-histogram" />
-                     </h3>
-                     <SimilarityHistogram matches={result.matches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} />
-                   </div>
-                   {/* Network Graph (Cluster Discovery) */}
-                   <div ref={networkRef} className="bg-white p-4 rounded-sm border border-gray-200 shadow-sm" style={{resize:'vertical', overflow:'auto', minHeight:'100px'}}>
-                     <h3 className="text-[10px] font-bold uppercase text-academic-blue tracking-widest mb-2 flex items-center justify-between">
-                       <span className="flex items-center">
-                         {t(lang, 'Cluster View (Network Graph)')}
-                         <HelpButton topic="clusterView" onClick={setActiveHelpModal} />
-                       </span>
-                       <ChartToolbar containerRef={networkRef} filename="icoma-network-graph" />
-                     </h3>
-                     <NetworkGraph matches={result.matches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-                   </div>
-                   {/* Dispersion Plot (Distribution) */}
-                   <div ref={dispersionRef} className="bg-white p-4 rounded-sm border border-gray-200 shadow-sm" style={{resize:'vertical', overflow:'auto', minHeight:'100px'}}>
-                     <h3 className="text-[10px] font-bold uppercase text-academic-blue tracking-widest mb-2 flex items-center justify-between">
-                       <span className="flex items-center">
-                         {t(lang, 'Witness Dispersion')}
-                         <HelpButton topic="witnessDispersion" onClick={setActiveHelpModal} />
-                       </span>
-                       <ChartToolbar containerRef={dispersionRef} filename="icoma-dispersion-plot" />
-                     </h3>
-                     <DispersionPlot matches={result.matches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-                   </div>
+                    ) : (
+                      /* === NORMAL VIEW === */
+                      <>
+                        {sortedMatches.map((m, idx) => (
+                          <div
+                            key={idx}
+                            data-match-index={idx}
+                            onClick={() => setSelectedMatch(m)}
+                            className={`group p-3 rounded-md border cursor-pointer transition-all duration-150 hover:shadow-md ${selectedMatch === m ? 'border-academic-red bg-red-50/40 ring-1 ring-academic-red' : 'border-gray-200 bg-white hover:border-academic-gold'}`}
+                          >
+                            <div className="flex justify-between items-center mb-1.5">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-mono font-bold text-gray-400">#{idx + 1}</span>
+                                <span className="text-[9px] font-mono text-gray-400">S:{m.sourcePosition} ↔ T:{m.targetPosition}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">
+                                  <div className="h-full rounded-full" style={{ width: `${m.similarity}%`, backgroundColor: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706' }} />
+                                </div>
+                                <span className="text-[11px] font-mono font-bold" style={{color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'}}>{m.similarity.toFixed(1)}%</span>
+                                <button
+                                  onClick={e => { e.stopPropagation(); setSelectedMatch(m); setDetailModalMatch(m); }}
+                                  className="opacity-0 group-hover:opacity-100 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 hover:bg-academic-blue hover:text-white text-gray-600 transition-all"
+                                  title="Inspect passage in context"
+                                >
+                                  Inspect
+                                </button>
+                              </div>
+                            </div>
+                            <DiffView
+                              source={m.sourcePhrase}
+                              target={m.targetPhrase}
+                              similarity={m.similarity}
+                              fontSize={Math.max(11, fontSize - 2)}
+                              witnessAlphaName={witnessAlphaName}
+                              witnessBetaName={witnessBetaName}
+                            />
+                          </div>
+                        ))}
+                        {sortedMatches.length === 0 && (
+                          <div className="h-full flex flex-col items-center justify-center text-gray-400 py-20 px-8 text-center">
+                            <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
+                            <p className="text-[11px] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
+
+            {/* Roomy Visual Analytics Grid (Heatmap + Network + Histogram + Dispersion) */}
+            {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'charts') && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Heatmap (Position Correspondence) */}
+                <div ref={heatmapRef} className="min-h-[380px]">
+                  <Heatmap
+                    matches={sortedMatches}
+                    sourceLength={result.tokensA.length}
+                    targetLength={result.tokensB.length}
+                    onSelectMatch={setSelectedMatch}
+                    selectedMatch={selectedMatch}
+                    onHelpClick={setActiveHelpModal}
+                    lang={lang}
+                    witnessAlphaName={witnessAlphaName}
+                    witnessBetaName={witnessBetaName}
+                  />
+                </div>
+
+                {/* Network Graph (Cluster Discovery) */}
+                <div ref={networkRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center">
+                      {t(lang, 'Cluster View (Network Graph)')}
+                      <HelpButton topic="clusterView" onClick={setActiveHelpModal} />
+                    </span>
+                    <ChartToolbar containerRef={networkRef} filename="icoma-network-graph" />
+                  </h3>
+                  <div className="flex-1">
+                    <NetworkGraph matches={sortedMatches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                  </div>
+                </div>
+
+                {/* Similarity Histogram */}
+                <div ref={histogramRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center">
+                      {t(lang, 'Similarity Distribution')}
+                      <HelpButton topic="similarityDistribution" onClick={setActiveHelpModal} />
+                    </span>
+                    <ChartToolbar containerRef={histogramRef} filename="icoma-similarity-histogram" />
+                  </h3>
+                  <SimilarityHistogram matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} threshold={config.threshold} />
+                </div>
+
+                {/* Dispersion Plot (Distribution) */}
+                <div ref={dispersionRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col justify-between">
+                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
+                    <span className="flex items-center">
+                      {t(lang, 'Witness Dispersion')}
+                      <HelpButton topic="witnessDispersion" onClick={setActiveHelpModal} />
+                    </span>
+                    <ChartToolbar containerRef={dispersionRef} filename="icoma-dispersion-plot" />
+                  </h3>
+                  <div className="flex-1 flex items-center">
+                    <DispersionPlot matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* AI Intertextuality Analysis */}
             <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} />
@@ -994,7 +1333,7 @@ const App: React.FC = () => {
 
         {/* AI Analysis available even without collation results */}
         {!result && (
-          <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} onResultChange={setAiAnalysisResults} />
+          <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} />
         )}
       </main>
       
@@ -1155,6 +1494,29 @@ const App: React.FC = () => {
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
         onLoadSession={handleLoadSession}
+      />
+
+      {/* Parallel Passage Context & Diff Inspector Modal */}
+      <MatchDetailModal
+        match={detailModalMatch}
+        onClose={() => setDetailModalMatch(null)}
+        witnessAlphaName={witnessAlphaName}
+        witnessBetaName={witnessBetaName}
+        tokensA={result?.tokensA}
+        tokensB={result?.tokensB}
+        onPrev={sortedMatches.length > 1 ? () => {
+          const idx = sortedMatches.findIndex(m => m === detailModalMatch);
+          const next = sortedMatches[(idx - 1 + sortedMatches.length) % sortedMatches.length];
+          setDetailModalMatch(next);
+          setSelectedMatch(next);
+        } : undefined}
+        onNext={sortedMatches.length > 1 ? () => {
+          const idx = sortedMatches.findIndex(m => m === detailModalMatch);
+          const next = sortedMatches[(idx + 1) % sortedMatches.length];
+          setDetailModalMatch(next);
+          setSelectedMatch(next);
+        } : undefined}
+        rankInfo={detailModalMatch ? { index: Math.max(0, sortedMatches.indexOf(detailModalMatch)), total: sortedMatches.length } : undefined}
       />
     </div>
   );

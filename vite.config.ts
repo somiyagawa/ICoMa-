@@ -8,6 +8,23 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        proxy: {
+          '/api/anthropic': {
+            target: 'https://api.anthropic.com',
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/api\/anthropic/, ''),
+          },
+          '/api/openai': {
+            target: 'https://api.openai.com',
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/api\/openai/, ''),
+          },
+          '/api/gemini': {
+            target: 'https://generativelanguage.googleapis.com',
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/api\/gemini/, ''),
+          },
+        },
       },
       plugins: [react()],
       define: {

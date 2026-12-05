@@ -1,78 +1,197 @@
-import React from 'react';
-import { Match } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Match, Token } from '../types';
+import DiffView from './DiffView';
 
 interface MatchDetailModalProps {
   match: Match | null;
   onClose: () => void;
   witnessAlphaName?: string;
   witnessBetaName?: string;
+  tokensA?: Token[];
+  tokensB?: Token[];
+  onPrev?: () => void;
+  onNext?: () => void;
+  rankInfo?: { index: number; total: number };
 }
+
+const getContextSnippet = (tokens: Token[] | undefined, start: number, len: number, pad = 12) => {
+  if (!tokens || tokens.length === 0) return null;
+  const before = tokens.slice(Math.max(0, start - pad), start).map(t => t.text).join(' ');
+  const focus = tokens.slice(start, start + Math.max(1, len)).map(t => t.text).join(' ');
+  const after = tokens.slice(start + Math.max(1, len), Math.min(tokens.length, start + Math.max(1, len) + pad)).map(t => t.text).join(' ');
+  return { before, focus, after, hasMoreBefore: start > pad, hasMoreAfter: start + Math.max(1, len) + pad < tokens.length };
+};
 
 const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
   match,
   onClose,
   witnessAlphaName = 'Source Text',
-  witnessBetaName = 'Target Text'
+  witnessBetaName = 'Target Text',
+  tokensA,
+  tokensB,
+  onPrev,
+  onNext,
+  rankInfo,
 }) => {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!match) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowLeft' && onPrev) onPrev();
+      if (e.key === 'ArrowRight' && onNext) onNext();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [match, onClose, onPrev, onNext]);
+
   if (!match) return null;
 
+  const ctxA = getContextSnippet(tokensA, match.sourcePosition, match.length || 4);
+  const ctxB = getContextSnippet(tokensB, match.targetPosition, match.length || 4);
+
+  const handleCopy = () => {
+    const text = `[${match.similarity.toFixed(1)}% Similarity]\n${witnessAlphaName} (pos ${match.sourcePosition}): "${match.sourcePhrase}"\n${witnessBetaName} (pos ${match.targetPosition}): "${match.targetPhrase}"`;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div 
-        className="bg-white rounded-lg shadow-2xl max-w-3xl w-full mx-4 border-t-4 border-academic-gold overflow-hidden" 
+    <div
+      className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm animate-fade-in p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-lg shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col border-t-4 border-academic-gold overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-academic-paper px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-          <div>
-            <h3 className="text-academic-blue font-bold text-lg">Parallel Passage Detail</h3>
-            <p className="text-xs text-gray-500 uppercase tracking-wider">Similarity Index: <span className="font-mono text-academic-red font-bold text-base">{match.similarity.toFixed(1)}%</span></p>
+        <div className="bg-academic-paper px-6 py-4 border-b border-gray-200 flex justify-between items-center gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h3 className="text-academic-blue font-bold text-lg font-serif">Parallel Passage Inspector</h3>
+            {rankInfo && (
+              <span className="px-2 py-0.5 rounded-full bg-gray-200/80 text-gray-600 font-mono text-xs font-bold">
+                #{rankInfo.index + 1} / {rankInfo.total}
+              </span>
+            )}
+            <span className="px-2.5 py-0.5 rounded-full bg-academic-red text-white font-mono text-xs font-bold shadow-sm">
+              {match.similarity.toFixed(1)}% Similarity
+            </span>
           </div>
-          <button 
-            onClick={onClose}
-            className="text-gray-400 hover:text-academic-red transition-colors p-1"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onPrev && (
+              <button
+                onClick={onPrev}
+                className="px-2.5 py-1 rounded border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-academic-blue hover:text-academic-blue"
+                title="Previous match (←)"
+              >
+                ← Prev
+              </button>
+            )}
+            {onNext && (
+              <button
+                onClick={onNext}
+                className="px-2.5 py-1 rounded border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-academic-blue hover:text-academic-blue"
+                title="Next match (→)"
+              >
+                Next →
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-academic-red transition-colors p-1 ml-1"
+              title="Close (Esc)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
-        {/* Content */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 bg-academic-cream">
-          {/* Source Text */}
-          <div className="flex flex-col">
-            <span className="text-xs font-bold text-gray-400 mb-2 border-b border-gray-200 pb-1">
-              {witnessAlphaName} <span className="font-mono ml-2">Pos: {match.sourcePosition}</span>
-            </span>
-            <div className="bg-white p-4 rounded border border-gray-200 shadow-sm h-full">
-              <p className="font-coptic text-lg leading-relaxed text-academic-blue">
-                {match.sourcePhrase}
-              </p>
+        {/* Body */}
+        <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 bg-academic-cream">
+          {/* Side-by-side Context */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="flex flex-col">
+              <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-blue-200">
+                <span className="text-blue-700 truncate">{witnessAlphaName}</span>
+                <span className="font-mono text-[10px] text-gray-500">Token {match.sourcePosition}</span>
+              </div>
+              <div className="bg-white p-4 rounded-md border border-blue-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
+                {ctxA ? (
+                  <p>
+                    {ctxA.hasMoreBefore && <span className="text-gray-400">… </span>}
+                    <span className="text-gray-400">{ctxA.before} </span>
+                    <mark className="bg-blue-100 text-blue-950 font-semibold px-1 rounded">{ctxA.focus}</mark>
+                    <span className="text-gray-400"> {ctxA.after}</span>
+                    {ctxA.hasMoreAfter && <span className="text-gray-400"> …</span>}
+                  </p>
+                ) : (
+                  <p className="text-academic-blue">{match.sourcePhrase}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col">
+              <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-amber-200">
+                <span className="text-amber-700 truncate">{witnessBetaName}</span>
+                <span className="font-mono text-[10px] text-gray-500">Token {match.targetPosition}</span>
+              </div>
+              <div className="bg-white p-4 rounded-md border border-amber-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
+                {ctxB ? (
+                  <p>
+                    {ctxB.hasMoreBefore && <span className="text-gray-400">… </span>}
+                    <span className="text-gray-400">{ctxB.before} </span>
+                    <mark className="bg-amber-100 text-amber-950 font-semibold px-1 rounded">{ctxB.focus}</mark>
+                    <span className="text-gray-400"> {ctxB.after}</span>
+                    {ctxB.hasMoreAfter && <span className="text-gray-400"> …</span>}
+                  </p>
+                ) : (
+                  <p className="text-academic-blue">{match.targetPhrase}</p>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Target Text */}
-          <div className="flex flex-col">
-            <span className="text-xs font-bold text-gray-400 mb-2 border-b border-gray-200 pb-1">
-              {witnessBetaName} <span className="font-mono ml-2">Pos: {match.targetPosition}</span>
-            </span>
-            <div className="bg-white p-4 rounded border border-gray-200 shadow-sm h-full">
-              <p className="font-coptic text-lg leading-relaxed text-academic-blue">
-                {match.targetPhrase}
-              </p>
+          {/* Inline Word-Level Diff */}
+          <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-3">
+              Word-Level Inline Collation Diff
             </div>
+            <DiffView
+              source={match.sourcePhrase}
+              target={match.targetPhrase}
+              similarity={match.similarity}
+              fontSize={16}
+              witnessAlphaName={witnessAlphaName}
+              witnessBetaName={witnessBetaName}
+            />
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 text-right">
-          <button 
-            onClick={onClose}
-            className="px-4 py-2 bg-white border border-gray-300 text-gray-600 text-sm font-medium rounded hover:bg-gray-100 transition-colors"
-          >
-            Close
-          </button>
+        <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+          <span className="text-[10px] text-gray-400 font-mono">
+            {match.length ? `Length: ${match.length} tokens` : ''}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleCopy}
+              className="px-3.5 py-1.5 bg-white border border-gray-300 text-gray-700 text-xs font-semibold rounded hover:bg-gray-100 transition-colors"
+            >
+              {copied ? '✓ Copied Citation' : 'Copy Citation'}
+            </button>
+            <button
+              onClick={onClose}
+              className="px-4 py-1.5 bg-academic-blue text-white text-xs font-semibold rounded hover:bg-academic-lightBlue transition-colors"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,12 +1,15 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   AIProvider,
   AIProviderConfig,
   AIAnalysisResult,
   AIIntertextualityMatch,
+  ConnectionTestResult,
+  DEFAULT_MODELS,
   INTERTEXTUALITY_CATEGORIES,
   runAIAnalysis,
-  runMultiProviderAnalysis
+  runMultiProviderAnalysis,
+  testProviderConnection
 } from '../services/aiAnalysisService';
 import { Language, t } from '../services/i18n';
 
@@ -19,39 +22,63 @@ interface AIAnalysisPanelProps {
   onResultChange?: (results: AIAnalysisResult[]) => void;
 }
 
-const PROVIDER_INFO: Record<AIProvider, { label: string; color: string; bgColor: string; borderColor: string; models: { value: string; label: string }[] }> = {
+const CUSTOM_MODEL_SENTINEL = '__custom__';
+const SESSION_KEY_STORAGE = 'icoma-ai-session-keys';
+
+const PROVIDER_INFO: Record<
+  AIProvider,
+  {
+    label: string;
+    keyHint: string;
+    color: string;
+    bgColor: string;
+    borderColor: string;
+    models: { value: string; label: string }[];
+  }
+> = {
   claude: {
     label: 'Claude (Anthropic)',
+    keyHint: 'sk-ant-...',
     color: 'text-orange-700',
     bgColor: 'bg-orange-50',
     borderColor: 'border-orange-200',
     models: [
-      { value: 'claude-sonnet-5', label: 'Claude Sonnet 5' },
-      { value: 'claude-opus-5', label: 'Claude Opus 5' },
-      { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' }
+      { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 (Recommended)' },
+      { value: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
+      { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (Fast)' },
+      { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
+      { value: 'claude-3-7-sonnet-20250219', label: 'Claude 3.7 Sonnet' },
+      { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
+      { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   },
   gemini: {
     label: 'Gemini (Google)',
+    keyHint: 'AIza...',
     color: 'text-blue-700',
     bgColor: 'bg-blue-50',
     borderColor: 'border-blue-200',
     models: [
+      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)' },
+      { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
       { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-      { value: 'gemini-2.5-flash-preview-05-20', label: 'Gemini 2.5 Flash' },
-      { value: 'gemini-2.5-pro-preview-05-06', label: 'Gemini 2.5 Pro' }
+      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Fast)' },
+      { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   },
   chatgpt: {
     label: 'ChatGPT (OpenAI)',
+    keyHint: 'sk-...',
     color: 'text-green-700',
     bgColor: 'bg-green-50',
     borderColor: 'border-green-200',
     models: [
-      { value: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+      { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Recommended)' },
       { value: 'gpt-4o', label: 'GPT-4o' },
       { value: 'gpt-4.1', label: 'GPT-4.1' },
-      { value: 'o4-mini', label: 'o4-mini' }
+      { value: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+      { value: 'o4-mini', label: 'o4-mini (Reasoning)' },
+      { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   }
 };
@@ -67,10 +94,9 @@ const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string
   other: { bg: 'bg-gray-50', text: 'text-gray-700', border: 'border-gray-200', highlight: 'rgba(156,163,175,' }
 };
 
-// ─── Confidence → colour utility ───
 function confidenceToColor(confidence: number, categoryType: string): string {
   const base = CATEGORY_COLORS[categoryType]?.highlight || 'rgba(156,163,175,';
-  const alpha = Math.max(0.15, Math.min(0.55, confidence / 100 * 0.6));
+  const alpha = Math.max(0.15, Math.min(0.55, (confidence / 100) * 0.6));
   return `${base}${alpha.toFixed(2)})`;
 }
 
@@ -80,7 +106,6 @@ function confidenceToBorderColor(confidence: number, categoryType: string): stri
   return `${base}${alpha.toFixed(2)})`;
 }
 
-// ─── Confidence bar ───
 const ConfidenceBar: React.FC<{ value: number; categoryType: string }> = ({ value, categoryType }) => {
   const color = confidenceToBorderColor(value, categoryType);
   return (
@@ -93,7 +118,6 @@ const ConfidenceBar: React.FC<{ value: number; categoryType: string }> = ({ valu
   );
 };
 
-// ─── HelpButton (local) ───
 const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => (
   <button onClick={() => onClick(topic)} className="text-gray-400 hover:text-academic-blue transition-colors ml-1 focus:outline-none" title="Help">
     <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -102,7 +126,6 @@ const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string
   </button>
 );
 
-// ─── Highlighted parallel passage card ───
 const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?: Language }> = ({ match, index, lang = 'en' as Language }) => {
   const [expanded, setExpanded] = useState(false);
   const colors = CATEGORY_COLORS[match.category.type] || CATEGORY_COLORS.other;
@@ -111,14 +134,13 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
 
   return (
     <div
-      className="rounded-sm transition-all cursor-pointer overflow-hidden"
+      className="rounded-md transition-all cursor-pointer overflow-hidden"
       style={{
         border: `2px solid ${borderHighlight}`,
         boxShadow: expanded ? `0 2px 12px ${bgHighlight}` : 'none'
       }}
       onClick={() => setExpanded(!expanded)}
     >
-      {/* Confidence indicator strip */}
       <div className="h-1" style={{ background: `linear-gradient(to right, ${borderHighlight} ${match.confidence}%, transparent ${match.confidence}%)` }} />
 
       <div className="px-4 py-3 flex items-start justify-between gap-3" style={{ backgroundColor: expanded ? bgHighlight : 'white' }}>
@@ -146,18 +168,13 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
 
       {expanded && (
         <div className="px-4 pb-4 space-y-3 border-t pt-3" style={{ borderColor: borderHighlight, backgroundColor: bgHighlight }}>
-          {/* Side-by-side highlighted passages */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <div className="text-[9px] font-bold uppercase text-gray-500 mb-1 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: borderHighlight }}></span>
                 Source Text
               </div>
-              <div
-                className="text-[11px] font-coptic p-3 rounded-sm border leading-relaxed"
-                style={{ backgroundColor: bgHighlight, borderColor: borderHighlight }}
-                dir="auto"
-              >
+              <div className="text-[11px] font-coptic p-3 rounded-sm border leading-relaxed bg-white/80" style={{ borderColor: borderHighlight }} dir="auto">
                 {match.sourcePassage}
               </div>
             </div>
@@ -166,20 +183,15 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: borderHighlight }}></span>
                 Target Text
               </div>
-              <div
-                className="text-[11px] font-coptic p-3 rounded-sm border leading-relaxed"
-                style={{ backgroundColor: bgHighlight, borderColor: borderHighlight }}
-                dir="auto"
-              >
+              <div className="text-[11px] font-coptic p-3 rounded-sm border leading-relaxed bg-white/80" style={{ borderColor: borderHighlight }} dir="auto">
                 {match.targetPassage}
               </div>
             </div>
           </div>
 
-          {/* Confidence visual meter */}
           <div className="flex items-center gap-3 py-1">
-            <span className="text-[9px] font-bold uppercase text-gray-400 shrink-0">{t(lang, 'Confidence')}</span>
-            <div className="flex-1 h-3 bg-white/60 rounded-full overflow-hidden border" style={{ borderColor: borderHighlight }}>
+            <span className="text-[9px] font-bold uppercase text-gray-500 shrink-0">{t(lang, 'Confidence')}</span>
+            <div className="flex-1 h-3 bg-white/70 rounded-full overflow-hidden border" style={{ borderColor: borderHighlight }}>
               <div
                 className="h-full rounded-full transition-all flex items-center justify-end pr-1"
                 style={{ width: `${match.confidence}%`, backgroundColor: borderHighlight }}
@@ -189,22 +201,21 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
             </div>
           </div>
 
-          {/* Explanation */}
           <div>
             <div className="text-[9px] font-bold uppercase text-gray-500 mb-1">{t(lang, 'Scholarly Assessment')}</div>
-            <div className="text-[11px] text-gray-700 leading-relaxed font-sans bg-white/50 p-3 rounded-sm border" style={{ borderColor: `${borderHighlight}` }}>
+            <div className="text-[11px] text-gray-800 leading-relaxed font-sans bg-white/80 p-3 rounded-sm border" style={{ borderColor: borderHighlight }}>
               {match.explanation}
             </div>
           </div>
           {match.possibleSource && (
             <div>
-              <div className="text-[9px] font-bold uppercase text-yellow-600 mb-1">{t(lang, 'Possible External Source')}</div>
-              <div className="text-[11px] text-yellow-800 bg-yellow-50 p-2 rounded-sm border border-yellow-100 font-sans italic">
+              <div className="text-[9px] font-bold uppercase text-yellow-700 mb-1">{t(lang, 'Possible External Source')}</div>
+              <div className="text-[11px] text-yellow-900 bg-yellow-50 p-2 rounded-sm border border-yellow-200 font-sans italic">
                 {match.possibleSource}
               </div>
             </div>
           )}
-          <div className="text-[9px] text-gray-400 italic font-sans">
+          <div className="text-[9px] text-gray-500 italic font-sans">
             {match.category.description}
           </div>
         </div>
@@ -213,10 +224,9 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
   );
 };
 
-// ─── Confidence distribution mini-chart ───
 const ConfidenceChart: React.FC<{ matches: AIIntertextualityMatch[] }> = ({ matches }) => {
   if (matches.length === 0) return null;
-  const buckets = [0, 0, 0, 0, 0]; // 0-20, 20-40, 40-60, 60-80, 80-100
+  const buckets = [0, 0, 0, 0, 0];
   matches.forEach(m => {
     const idx = Math.min(4, Math.floor(m.confidence / 20));
     buckets[idx]++;
@@ -226,7 +236,7 @@ const ConfidenceChart: React.FC<{ matches: AIIntertextualityMatch[] }> = ({ matc
   const colors = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#10b981'];
 
   return (
-    <div className="flex items-end gap-1 h-12">
+    <div className="flex items-end gap-1 h-12 min-w-[130px]">
       {buckets.map((count, i) => (
         <div key={i} className="flex flex-col items-center gap-0.5 flex-1">
           <div
@@ -240,7 +250,6 @@ const ConfidenceChart: React.FC<{ matches: AIIntertextualityMatch[] }> = ({ matc
   );
 };
 
-// ─── Category summary badges ───
 const CategorySummary: React.FC<{ matches: AIIntertextualityMatch[] }> = ({ matches }) => {
   const counts: Record<string, number> = {};
   matches.forEach(m => { counts[m.category.type] = (counts[m.category.type] || 0) + 1; });
@@ -260,7 +269,12 @@ const CategorySummary: React.FC<{ matches: AIIntertextualityMatch[] }> = ({ matc
   );
 };
 
-const ResultView: React.FC<{ result: AIAnalysisResult; lang?: Language }> = ({ result, lang = 'en' as Language }) => {
+const ResultView: React.FC<{
+  result: AIAnalysisResult;
+  lang?: Language;
+  onRetry?: (provider: AIProvider) => void;
+  isRetrying?: boolean;
+}> = ({ result, lang = 'en' as Language, onRetry, isRetrying }) => {
   const info = PROVIDER_INFO[result.provider];
   const [filterCategory, setFilterCategory] = useState<string>('all');
 
@@ -275,15 +289,32 @@ const ResultView: React.FC<{ result: AIAnalysisResult; lang?: Language }> = ({ r
 
   if (result.error) {
     return (
-      <div className={`border rounded-sm p-4 ${info.borderColor} ${info.bgColor}`}>
-        <div className={`text-xs font-bold ${info.color} mb-2`}>{info.label}</div>
-        <div className="text-xs text-red-600 bg-red-50 p-3 rounded border border-red-200 font-mono break-all">
+      <div className={`border rounded-md p-4 ${info.borderColor} ${info.bgColor}`}>
+        <div className="flex items-center justify-between mb-2">
+          <div>
+            <span className={`text-xs font-bold ${info.color}`}>{info.label}</span>
+            <span className="text-[10px] font-mono text-gray-500 ml-2">({result.model})</span>
+          </div>
+          {onRetry && (
+            <button
+              onClick={() => onRetry(result.provider)}
+              disabled={isRetrying}
+              className="px-3 py-1 bg-white border border-gray-300 hover:border-academic-blue text-academic-blue text-[10px] font-bold uppercase rounded transition-colors disabled:opacity-50"
+            >
+              {isRetrying ? 'Retrying...' : '↻ Retry'}
+            </button>
+          )}
+        </div>
+        <div className="text-xs text-red-700 bg-red-50 p-3 rounded border border-red-200 font-mono break-words whitespace-pre-wrap">
           {result.error}
         </div>
         {result.overallAssessment && (
-          <div className="text-[11px] mt-3 text-gray-600 font-sans whitespace-pre-wrap">
-            {result.overallAssessment.substring(0, 500)}...
-          </div>
+          <details className="mt-3">
+            <summary className="text-[10px] text-gray-500 cursor-pointer hover:text-gray-700 font-semibold">Show raw API output</summary>
+            <div className="text-[11px] mt-2 text-gray-600 font-mono bg-white p-3 rounded border border-gray-200 whitespace-pre-wrap max-h-60 overflow-y-auto">
+              {result.overallAssessment}
+            </div>
+          </details>
         )}
       </div>
     );
@@ -291,20 +322,33 @@ const ResultView: React.FC<{ result: AIAnalysisResult; lang?: Language }> = ({ r
 
   return (
     <div className="space-y-4">
+      {result.warning && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-800 px-4 py-2.5 rounded-md text-xs flex items-center justify-between gap-2">
+          <span>⚠ {result.warning}</span>
+          {onRetry && (
+            <button onClick={() => onRetry(result.provider)} className="text-[10px] font-bold underline shrink-0">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Provider header with stats */}
-      <div className={`border rounded-sm p-4 ${info.borderColor} ${info.bgColor}`}>
+      <div className={`border rounded-md p-4 ${info.borderColor} ${info.bgColor}`}>
         <div className="flex justify-between items-start mb-3">
           <div>
             <div className={`text-xs font-bold ${info.color} uppercase tracking-wider`}>{info.label}</div>
-            <div className="text-[9px] text-gray-400 font-mono mt-0.5">{result.model} • {new Date(result.timestamp).toLocaleTimeString()}</div>
+            <div className="text-[9px] text-gray-500 font-mono mt-0.5">{result.model} • {new Date(result.timestamp).toLocaleTimeString()}</div>
           </div>
           <div className="text-right">
             <div className="text-2xl font-bold font-serif text-academic-blue">{result.matches.length}</div>
-            <div className="text-[8px] uppercase text-gray-400 font-bold tracking-wider">matches</div>
+            <div className="text-[8px] uppercase text-gray-500 font-bold tracking-wider">matches</div>
           </div>
         </div>
-        <div className="text-[12px] text-gray-700 leading-relaxed font-sans mb-3">{result.summary}</div>
-        <div className="flex items-end justify-between gap-4">
+        {result.summary && (
+          <div className="text-[12px] text-gray-700 leading-relaxed font-sans mb-3">{result.summary}</div>
+        )}
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <CategorySummary matches={result.matches} />
           <ConfidenceChart matches={result.matches} />
         </div>
@@ -340,14 +384,16 @@ const ResultView: React.FC<{ result: AIAnalysisResult; lang?: Language }> = ({ r
         {filteredMatches.map((m, idx) => (
           <MatchCard key={m.id} match={m} index={idx} lang={lang} />
         ))}
-        {filteredMatches.length === 0 && result.matches.length > 0 && (
-          <div className="text-xs text-gray-400 text-center py-4">{t(lang, 'No matches in this category.')}</div>
+        {filteredMatches.length === 0 && (
+          <div className="text-xs text-gray-400 text-center py-6">
+            {result.matches.length > 0 ? t(lang, 'No matches in this category.') : 'No intertextual parallels identified.'}
+          </div>
         )}
       </div>
 
       {/* Overall assessment */}
       {result.overallAssessment && (
-        <div className="bg-gray-50 border border-gray-200 rounded-sm p-4">
+        <div className="bg-gray-50 border border-gray-200 rounded-md p-4">
           <div className="text-[9px] font-bold uppercase text-gray-400 tracking-widest mb-2">{t(lang, 'Scholarly Assessment')}</div>
           <div className="text-[12px] text-gray-700 leading-relaxed font-sans whitespace-pre-wrap">
             {result.overallAssessment}
@@ -358,24 +404,57 @@ const ResultView: React.FC<{ result: AIAnalysisResult; lang?: Language }> = ({ r
   );
 };
 
-const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetText, onHelpClick, collationTrigger, lang = 'en' as Language, onResultChange }) => {
-  const [apiKeys, setApiKeys] = useState<Record<AIProvider, string>>({
+const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
+  sourceText,
+  targetText,
+  onHelpClick,
+  collationTrigger,
+  lang = 'en' as Language,
+  onResultChange
+}) => {
+  const [rememberSession, setRememberSession] = useState<boolean>(() => {
+    try { return sessionStorage.getItem(SESSION_KEY_STORAGE) !== null; } catch { return false; }
+  });
+
+  const [apiKeys, setApiKeys] = useState<Record<AIProvider, string>>(() => {
+    try {
+      const saved = sessionStorage.getItem(SESSION_KEY_STORAGE);
+      if (saved) return { claude: '', gemini: '', chatgpt: '', ...JSON.parse(saved) };
+    } catch {}
+    return { claude: '', gemini: '', chatgpt: '' };
+  });
+
+  const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>({
+    claude: DEFAULT_MODELS.claude,
+    gemini: DEFAULT_MODELS.gemini,
+    chatgpt: DEFAULT_MODELS.chatgpt
+  });
+
+  const [customModels, setCustomModels] = useState<Record<AIProvider, string>>({
     claude: '',
     gemini: '',
     chatgpt: ''
   });
-  const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>({
-    claude: 'claude-sonnet-5',
-    gemini: 'gemini-2.0-flash',
-    chatgpt: 'gpt-4o-mini'
+
+  const [enabledProviders, setEnabledProviders] = useState<Record<AIProvider, boolean>>(() => {
+    try {
+      const saved = sessionStorage.getItem(SESSION_KEY_STORAGE);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          claude: Boolean(parsed.claude),
+          gemini: Boolean(parsed.gemini),
+          chatgpt: Boolean(parsed.chatgpt),
+        };
+      }
+    } catch {}
+    return { claude: false, gemini: false, chatgpt: false };
   });
-  const [enabledProviders, setEnabledProviders] = useState<Record<AIProvider, boolean>>({
-    claude: false,
-    gemini: false,
-    chatgpt: false
-  });
+
+  const [responseLang, setResponseLang] = useState<string>('auto');
   const [results, setResults] = useState<AIAnalysisResult[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [retryingProvider, setRetryingProvider] = useState<AIProvider | null>(null);
   const [activeTab, setActiveTab] = useState<AIProvider | 'all'>('all');
   const [showConfig, setShowConfig] = useState(true);
   const [showApiKeys, setShowApiKeys] = useState<Record<AIProvider, boolean>>({
@@ -383,29 +462,87 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
     gemini: false,
     chatgpt: false
   });
+  const [testStatus, setTestStatus] = useState<Record<AIProvider, { loading: boolean; result?: ConnectionTestResult }>>({
+    claude: { loading: false },
+    gemini: { loading: false },
+    chatgpt: { loading: false }
+  });
+
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Sync sessionStorage when rememberSession is toggled
+  useEffect(() => {
+    try {
+      if (rememberSession) {
+        sessionStorage.setItem(SESSION_KEY_STORAGE, JSON.stringify(apiKeys));
+      } else {
+        sessionStorage.removeItem(SESSION_KEY_STORAGE);
+      }
+    } catch {}
+  }, [rememberSession, apiKeys]);
+
+  const getEffectiveModel = useCallback(
+    (p: AIProvider) =>
+      selectedModels[p] === CUSTOM_MODEL_SENTINEL
+        ? customModels[p].trim() || DEFAULT_MODELS[p]
+        : selectedModels[p],
+    [selectedModels, customModels]
+  );
 
   const activeProviders = (Object.keys(enabledProviders) as AIProvider[]).filter(
     p => enabledProviders[p] && apiKeys[p].trim().length > 0
   );
 
+  const effectiveLang = responseLang === 'auto' ? lang : responseLang;
+
+  const handleKeyChange = (provider: AIProvider, val: string) => {
+    setApiKeys(prev => ({ ...prev, [provider]: val }));
+    setTestStatus(prev => ({ ...prev, [provider]: { loading: false } }));
+    // Auto-enable provider when a key is pasted/entered
+    if (val.trim().length > 0 && !enabledProviders[provider]) {
+      setEnabledProviders(prev => ({ ...prev, [provider]: true }));
+    }
+  };
+
+  const handleTestConnection = async (provider: AIProvider) => {
+    setTestStatus(prev => ({ ...prev, [provider]: { loading: true } }));
+    const res = await testProviderConnection({
+      provider,
+      apiKey: apiKeys[provider],
+      model: getEffectiveModel(provider)
+    });
+    setTestStatus(prev => ({ ...prev, [provider]: { loading: false, result: res } }));
+  };
+
+  const handleCancel = () => {
+    abortControllerRef.current?.abort();
+  };
+
   const runAnalysis = useCallback(async () => {
     if (activeProviders.length === 0) return;
     if (!sourceText.trim() || !targetText.trim()) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setIsAnalyzing(true);
     setResults([]);
 
     const configs: AIProviderConfig[] = activeProviders.map(p => ({
       provider: p,
-      apiKey: apiKeys[p],
-      model: selectedModels[p]
+      apiKey: apiKeys[p].trim(),
+      model: getEffectiveModel(p),
+      responseLanguage: effectiveLang
     }));
 
     try {
-      const res = await runMultiProviderAnalysis(configs, sourceText, targetText);
+      const res = await runMultiProviderAnalysis(configs, sourceText, targetText, controller.signal);
       setResults(res);
       onResultChange?.(res);
-      setShowConfig(false);
+      // Keep config visible if every provider errored so the user can fix keys/models easily
+      const allFailed = res.every(r => Boolean(r.error));
+      if (!allFailed) setShowConfig(false);
       if (res.length === 1) {
         setActiveTab(res[0].provider);
       } else {
@@ -416,7 +553,40 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
     } finally {
       setIsAnalyzing(false);
     }
-  }, [activeProviders, apiKeys, selectedModels, sourceText, targetText]);
+  }, [activeProviders, apiKeys, getEffectiveModel, effectiveLang, sourceText, targetText, onResultChange]);
+
+  const handleRetryProvider = async (provider: AIProvider) => {
+    if (!sourceText.trim() || !targetText.trim() || !apiKeys[provider].trim()) return;
+    setRetryingProvider(provider);
+    try {
+      const updated = await runAIAnalysis(
+        {
+          provider,
+          apiKey: apiKeys[provider].trim(),
+          model: getEffectiveModel(provider),
+          responseLanguage: effectiveLang
+        },
+        sourceText,
+        targetText
+      ).catch(err => ({
+        provider,
+        model: getEffectiveModel(provider),
+        summary: '',
+        matches: [],
+        overallAssessment: '',
+        timestamp: Date.now(),
+        error: (err as Error).message
+      } as AIAnalysisResult));
+
+      setResults(prev => {
+        const next = prev.map(r => (r.provider === provider ? updated : r));
+        onResultChange?.(next);
+        return next;
+      });
+    } finally {
+      setRetryingProvider(null);
+    }
+  };
 
   // Auto re-run AI analysis when collation engine runs (if providers are configured)
   const prevTrigger = useRef(collationTrigger);
@@ -429,20 +599,23 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
     }
   }, [collationTrigger]);
 
+  const missingTexts = !sourceText.trim() || !targetText.trim();
+  const missingProviders = activeProviders.length === 0;
+
   return (
-    <div className="bg-white border border-gray-200 rounded-sm shadow-lg overflow-hidden">
+    <div className="bg-white border border-gray-200 rounded-md shadow-sm overflow-hidden">
       {/* Header */}
-      <div className="bg-gradient-to-r from-academic-blue to-academic-lightBlue px-6 py-4 flex justify-between items-center">
+      <div className="bg-gradient-to-r from-academic-blue to-academic-lightBlue px-6 py-4 flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 className="text-white font-serif font-bold text-lg tracking-tight flex items-center gap-2">
-            <svg className="w-5 h-5 text-academic-gold" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 text-amber-300" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
             </svg>
             AI Intertextuality Analysis
             {onHelpClick && <HelpButton topic="aiIntertextuality" onClick={onHelpClick} />}
           </h2>
-          <div className="text-[10px] text-gray-300 uppercase tracking-wider mt-0.5 flex items-center gap-1">
-            Multi-Model Citation, Allusion & Echo Detection
+          <div className="text-[10px] text-slate-300 uppercase tracking-wider mt-0.5 flex items-center gap-1">
+            Multi-Model Citation, Allusion &amp; Echo Detection
             {onHelpClick && <HelpButton topic="aiIntertextualityMethod" onClick={onHelpClick} />}
           </div>
         </div>
@@ -450,7 +623,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
           {results.length > 0 && (
             <button
               onClick={() => setShowConfig(!showConfig)}
-              className="text-[10px] text-gray-300 hover:text-white transition-colors uppercase tracking-wider"
+              className="text-[10px] px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors uppercase tracking-wider"
             >
               {showConfig ? 'Hide Config' : 'Show Config'}
             </button>
@@ -460,39 +633,57 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
 
       {/* Configuration */}
       {showConfig && (
-        <div className="p-6 border-b border-gray-200 bg-gray-50/50">
+        <div className="p-5 sm:p-6 border-b border-gray-200 bg-gray-50/60">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {(Object.keys(PROVIDER_INFO) as AIProvider[]).map(provider => {
               const info = PROVIDER_INFO[provider];
+              const isEnabled = enabledProviders[provider];
+              const isCustom = selectedModels[provider] === CUSTOM_MODEL_SENTINEL;
+              const status = testStatus[provider];
+
               return (
                 <div
                   key={provider}
-                  className={`border rounded-sm p-4 transition-all ${enabledProviders[provider] ? `${info.borderColor} ${info.bgColor} shadow-sm` : 'border-gray-200 bg-white opacity-70'}`}
+                  className={`border rounded-md p-4 transition-all ${
+                    isEnabled ? `${info.borderColor} ${info.bgColor} shadow-sm` : 'border-gray-200 bg-white'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-3">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={enabledProviders[provider]}
+                        checked={isEnabled}
                         onChange={e => setEnabledProviders({ ...enabledProviders, [provider]: e.target.checked })}
-                        className="w-4 h-4 accent-academic-gold"
+                        className="w-4 h-4 accent-academic-gold cursor-pointer"
                       />
                       <span className={`text-[11px] font-bold uppercase tracking-wider ${info.color}`}>{info.label}</span>
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => handleTestConnection(provider)}
+                      disabled={status.loading || !apiKeys[provider].trim()}
+                      className="text-[10px] px-2 py-0.5 rounded bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue font-semibold transition-colors disabled:opacity-40"
+                      title="Verify API key and model"
+                    >
+                      {status.loading ? 'Testing...' : 'Test API'}
+                    </button>
                   </div>
-                  <div className="space-y-2">
+
+                  <div className="space-y-2.5">
                     <div>
-                      <label className="text-[9px] uppercase font-bold text-gray-400 block mb-1">API Key</label>
+                      <label className="text-[9px] uppercase font-bold text-gray-500 block mb-1">API Key</label>
                       <div className="relative">
                         <input
                           type={showApiKeys[provider] ? 'text' : 'password'}
                           value={apiKeys[provider]}
-                          onChange={e => setApiKeys({ ...apiKeys, [provider]: e.target.value })}
-                          placeholder={`Enter ${info.label} API key...`}
-                          className="w-full p-2 pr-8 text-[11px] font-mono border border-gray-200 rounded-sm bg-white focus:ring-2 focus:ring-academic-gold/20 focus:border-academic-gold outline-none"
-                          disabled={!enabledProviders[provider]}
+                          onChange={e => handleKeyChange(provider, e.target.value)}
+                          placeholder={`${info.keyHint} (paste key to auto-enable)`}
+                          className="w-full p-2 pr-8 text-[11px] font-mono border border-gray-200 rounded bg-white focus:ring-2 focus:ring-academic-gold/25 focus:border-academic-gold outline-none"
+                          autoComplete="off"
+                          spellCheck={false}
                         />
                         <button
+                          type="button"
                           onClick={() => setShowApiKeys({ ...showApiKeys, [provider]: !showApiKeys[provider] })}
                           className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                           title={showApiKeys[provider] ? 'Hide' : 'Show'}
@@ -505,47 +696,118 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
                         </button>
                       </div>
                     </div>
+
                     <div>
-                      <label className="text-[9px] uppercase font-bold text-gray-400 block mb-1">Model</label>
+                      <label className="text-[9px] uppercase font-bold text-gray-500 block mb-1">Model</label>
                       <select
                         value={selectedModels[provider]}
-                        onChange={e => setSelectedModels({ ...selectedModels, [provider]: e.target.value })}
-                        className="w-full p-2 text-[11px] border border-gray-200 rounded-sm bg-white focus:ring-2 focus:ring-academic-gold/20 outline-none"
-                        disabled={!enabledProviders[provider]}
+                        onChange={e => {
+                          setSelectedModels({ ...selectedModels, [provider]: e.target.value });
+                          setTestStatus(prev => ({ ...prev, [provider]: { loading: false } }));
+                        }}
+                        className="w-full p-2 text-[11px] border border-gray-200 rounded bg-white focus:ring-2 focus:ring-academic-gold/25 outline-none"
                       >
                         {info.models.map(m => (
                           <option key={m.value} value={m.value}>{m.label}</option>
                         ))}
                       </select>
+                      {isCustom && (
+                        <input
+                          type="text"
+                          value={customModels[provider]}
+                          onChange={e => setCustomModels({ ...customModels, [provider]: e.target.value })}
+                          placeholder={`e.g. ${DEFAULT_MODELS[provider]}`}
+                          className="w-full mt-1.5 p-1.5 text-[11px] font-mono border border-gray-300 rounded bg-white focus:border-academic-blue outline-none"
+                        />
+                      )}
                     </div>
+
+                    {status.result && (
+                      <div
+                        className={`text-[10px] p-2 rounded border font-mono break-words ${
+                          status.result.ok
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                        }`}
+                      >
+                        {status.result.ok
+                          ? `✓ ${status.result.message} (${status.result.latencyMs}ms)`
+                          : `✕ ${status.result.message}`}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
 
-          <div className="mt-4 flex items-center justify-between">
-            <div className="text-[10px] text-gray-400 font-sans italic">
-              API keys are stored only in browser memory and never transmitted to any server other than the respective API endpoints.
+          {/* Options & Run Bar */}
+          <div className="mt-4 pt-4 border-t border-gray-200/80 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-4 text-[11px] text-gray-600">
+              <label className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-gray-500">Output Language:</span>
+                <select
+                  value={responseLang}
+                  onChange={e => setResponseLang(e.target.value)}
+                  className="text-[11px] bg-white border border-gray-200 rounded px-2 py-1 focus:outline-none focus:border-academic-blue"
+                >
+                  <option value="auto">Auto (UI: {lang.toUpperCase()})</option>
+                  <option value="en">English</option>
+                  <option value="ja">日本語</option>
+                  <option value="zh">中文</option>
+                  <option value="ko">한국어</option>
+                  <option value="de">Deutsch</option>
+                  <option value="it">Italiano</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 cursor-pointer text-[10px] text-gray-500">
+                <input
+                  type="checkbox"
+                  checked={rememberSession}
+                  onChange={e => setRememberSession(e.target.checked)}
+                  className="accent-academic-gold cursor-pointer"
+                />
+                <span>Remember keys in this browser tab (sessionStorage)</span>
+              </label>
             </div>
-            <button
-              onClick={runAnalysis}
-              disabled={isAnalyzing || activeProviders.length === 0 || !sourceText.trim() || !targetText.trim()}
-              className="px-8 py-3 bg-academic-gold text-white font-bold uppercase tracking-[0.15em] text-[11px] rounded-sm hover:bg-academic-blue hover:shadow-lg transition-all active:scale-[0.98] shadow-md disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isAnalyzing ? (
-                <>
-                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                  Analyzing with {activeProviders.length} AI{activeProviders.length > 1 ? 's' : ''}...
-                </>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
-                  Run AI Intertextuality Analysis
-                </>
+
+            <div className="flex items-center gap-2">
+              {isAnalyzing && (
+                <button
+                  onClick={handleCancel}
+                  className="px-4 py-3 bg-white border border-red-300 text-red-600 font-bold uppercase tracking-wider text-[11px] rounded-md hover:bg-red-50 transition-colors"
+                >
+                  Cancel
+                </button>
               )}
-            </button>
+              <button
+                onClick={runAnalysis}
+                disabled={isAnalyzing || missingProviders || missingTexts}
+                className="px-7 py-3 bg-academic-gold text-white font-bold uppercase tracking-[0.15em] text-[11px] rounded-md hover:bg-academic-blue hover:shadow-lg transition-all active:scale-[0.98] shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {isAnalyzing ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    Analyzing with {activeProviders.length} AI{activeProviders.length > 1 ? 's' : ''}...
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                    Run AI Intertextuality Analysis
+                  </>
+                )}
+              </button>
+            </div>
           </div>
+
+          {(missingTexts || missingProviders) && (
+            <div className="mt-2.5 text-[10px] text-amber-700 font-sans">
+              {missingTexts
+                ? '※ 先に上部の Source / Target テキストを入力するか Quick Load からサンプルを読み込んでください。'
+                : '※ 利用したいAIプロバイダの API キーを入力してください（キーを入力すると自動的に有効になります）。'}
+            </div>
+          )}
         </div>
       )}
 
@@ -553,7 +815,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
       {results.length > 0 && (
         <div className="p-6">
           {results.length > 1 && (
-            <div className="flex gap-1 mb-6 border-b border-gray-200 pb-2">
+            <div className="flex flex-wrap gap-1 mb-6 border-b border-gray-200 pb-2">
               <button
                 onClick={() => setActiveTab('all')}
                 className={`text-[10px] px-4 py-2 rounded-t-sm font-bold uppercase tracking-wider transition-all ${activeTab === 'all' ? 'bg-academic-blue text-white' : 'text-gray-500 hover:text-academic-blue hover:bg-gray-50'}`}
@@ -580,7 +842,6 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
             </div>
           )}
 
-          {/* Comparative view */}
           {activeTab === 'all' && results.length > 1 && (
             <div className="space-y-6">
               <div className="overflow-x-auto">
@@ -629,23 +890,34 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
                 </table>
               </div>
               {results.map(r => (
-                <ResultView key={r.provider} result={r} lang={lang} />
+                <ResultView
+                  key={r.provider}
+                  result={r}
+                  lang={lang}
+                  onRetry={handleRetryProvider}
+                  isRetrying={retryingProvider === r.provider}
+                />
               ))}
             </div>
           )}
 
-          {activeTab !== 'all' && (
-            <ResultView result={results.find(r => r.provider === activeTab) || results[0]} lang={lang} />
-          )}
+          {activeTab !== 'all' && (() => {
+            const current = results.find(r => r.provider === activeTab) || results[0];
+            return (
+              <ResultView
+                result={current}
+                lang={lang}
+                onRetry={handleRetryProvider}
+                isRetrying={retryingProvider === current.provider}
+              />
+            );
+          })()}
         </div>
       )}
 
       {/* Empty state */}
       {results.length === 0 && !isAnalyzing && !showConfig && (
         <div className="p-12 text-center">
-          <svg className="w-16 h-16 mx-auto text-gray-200 mb-4" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-          </svg>
           <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">No AI Analysis Yet</p>
           <p className="text-[10px] text-gray-400 mt-1">Configure API keys and run analysis above.</p>
           <button onClick={() => setShowConfig(true)} className="mt-3 text-[10px] text-academic-gold hover:text-academic-blue transition-colors underline">
@@ -656,7 +928,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({ sourceText, targetTex
 
       {/* Loading state */}
       {isAnalyzing && results.length === 0 && (
-        <div className="p-16 text-center">
+        <div className="p-14 text-center">
           <div className="flex justify-center mb-4">
             <svg className="animate-spin h-10 w-10 text-academic-gold" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
