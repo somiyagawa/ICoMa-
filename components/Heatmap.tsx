@@ -45,17 +45,17 @@ const Heatmap: React.FC<HeatmapProps> = ({
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [showDiagonal, setShowDiagonal] = useState(true);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [widthPx, setWidthPx] = useState<number>(480);
   const zoomResetRef = useRef<(() => void) | null>(null);
+  const CHART_HEIGHT = 340;
 
-  // Responsive ResizeObserver
+  // Responsive ResizeObserver (width-only to prevent vertical feedback loops)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
-      const w = el.clientWidth;
-      const h = Math.max(260, el.clientHeight || 320);
-      setDims(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      const w = Math.floor(el.clientWidth);
+      if (w > 60) setWidthPx(prev => (prev === w ? prev : w));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
@@ -64,13 +64,13 @@ const Heatmap: React.FC<HeatmapProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!containerRef.current || sourceLength === 0 || targetLength === 0 || dims.width < 60) return;
+    if (!containerRef.current || sourceLength === 0 || targetLength === 0 || widthPx < 60) return;
 
     d3.select(containerRef.current).selectAll('*').remove();
 
     const margin = { top: 34, right: 36, bottom: 32, left: 46 };
-    const width = Math.max(120, dims.width - margin.left - margin.right);
-    const height = Math.max(180, dims.height - margin.top - margin.bottom);
+    const width = Math.max(120, widthPx - margin.left - margin.right);
+    const height = Math.max(180, CHART_HEIGHT - margin.top - margin.bottom);
 
     const svg = d3
       .select(containerRef.current)
@@ -350,7 +350,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
       .attr('font-weight', '600')
       .attr('fill', '#d97706')
       .text(`${witnessBetaName} (Token Pos)`);
-  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, dims, witnessAlphaName, witnessBetaName]);
+  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, witnessAlphaName, witnessBetaName]);
 
   return (
     <div ref={wrapperRef} className="bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-full min-h-[340px]">
@@ -412,7 +412,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
       </div>
 
       {/* Chart Container */}
-      <div ref={containerRef} className="w-full flex-1 min-h-[260px] px-1 py-1" style={{ minWidth: 0 }} />
+      <div ref={containerRef} className="w-full h-[340px] overflow-hidden shrink-0" style={{ minWidth: 0 }} />
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

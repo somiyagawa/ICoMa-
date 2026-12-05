@@ -24,9 +24,8 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
-      const w = el.clientWidth;
-      const h = Math.max(190, el.clientHeight || 220);
-      setDims(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      const w = Math.floor(el.clientWidth);
+      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 220 }));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);

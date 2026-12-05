@@ -31,9 +31,8 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
-      const w = el.clientWidth;
-      const h = Math.max(132, el.clientHeight || 140);
-      setDims(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      const w = Math.floor(el.clientWidth);
+      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 140 }));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);

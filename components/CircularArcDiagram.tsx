@@ -34,9 +34,8 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
-      const w = el.clientWidth;
-      const h = Math.max(340, el.clientHeight || 380);
-      setDims(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      const w = Math.floor(el.clientWidth);
+      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 360 }));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
