@@ -92,37 +92,42 @@ const INTERTEXTUALITY_CATEGORIES: Record<string, IntertextualityCategory> = {
 export { INTERTEXTUALITY_CATEGORIES };
 
 export const DEFAULT_MODELS: Record<AIProvider, string> = {
-  claude: 'claude-sonnet-4-5-20250929',
-  gemini: 'gemini-2.5-flash',
-  chatgpt: 'gpt-4o-mini',
+  claude: 'claude-sonnet-5-5',
+  gemini: 'gemini-3.8-flash',
+  chatgpt: 'gpt-4.1',
   openrouter: 'google/gemini-2.5-flash',
 };
 
 const FALLBACK_MODELS: Record<AIProvider, string[]> = {
   claude: [
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+    'claude-opus-5-5',
     'claude-sonnet-4-5-20250929',
     'claude-sonnet-4-20250514',
     'claude-haiku-4-5-20251001',
     'claude-3-7-sonnet-20250219',
     'claude-3-5-sonnet-20241022',
-    'claude-3-5-haiku-20241022',
   ],
   gemini: [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
     'gemini-2.5-flash',
+    'gemini-2.5-pro',
     'gemini-2.0-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-1.5-flash',
   ],
   chatgpt: [
+    'gpt-4.1',
+    'gpt-4.1-mini',
+    'gpt-5',
     'gpt-4o-mini',
     'gpt-4o',
-    'gpt-4.1-mini',
-    'gpt-4.1',
   ],
   openrouter: [
     'google/gemini-2.5-flash',
+    'anthropic/claude-sonnet-4.5',
+    'openai/gpt-4.1-mini',
     'openai/gpt-4o-mini',
-    'anthropic/claude-3.5-sonnet',
     'openrouter/auto',
   ],
 };
@@ -453,7 +458,97 @@ function buildModelCandidates(provider: AIProvider, requested?: string): string[
 
 function isOpenAIReasoningModel(model: string): boolean {
   const m = model.toLowerCase();
-  return /^o[1-9]/.test(m) || m.startsWith('gpt-5');
+  return /^o[1-9]/.test(m) || m.startsWith('gpt-5') || m.startsWith('gpt-6');
+}
+
+// ─── Fetch Live Available Models from Provider API ───
+export async function fetchLiveModels(
+  provider: AIProvider,
+  apiKey: string
+): Promise<{ value: string; label: string }[]> {
+  const cleanKey = sanitizeApiKey(apiKey);
+  if (!cleanKey) throw new Error('APIキーを入力してください。');
+  const effectiveProvider: AIProvider = cleanKey.startsWith('sk-or-') ? 'openrouter' : provider;
+
+  const isHttp = typeof window !== 'undefined' && window.location.protocol.startsWith('http');
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  let res: Response | null = null;
+  if (isHttp && !isLocal) {
+    try {
+      const r = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'list_models', provider: effectiveProvider, apiKey: cleanKey }),
+      });
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.includes('text/html') && r.status !== 404) res = r;
+    } catch {}
+  }
+
+  if (!res) {
+    if (effectiveProvider === 'claude') {
+      res = await fetch(isHttp ? '/api/anthropic/v1/models?limit=50' : 'https://api.anthropic.com/v1/models?limit=50', {
+        headers: {
+          'x-api-key': cleanKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      });
+    } else if (effectiveProvider === 'gemini') {
+      const p = `/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
+      res = await fetch(isHttp ? `/api/gemini${p}` : `https://generativelanguage.googleapis.com${p}`);
+    } else if (effectiveProvider === 'openrouter') {
+      res = await fetch(isHttp ? '/api/openrouter/api/v1/models' : 'https://openrouter.ai/api/v1/models', {
+        headers: { Authorization: `Bearer ${cleanKey}` },
+      });
+    } else {
+      res = await fetch(isHttp ? '/api/openai/v1/models' : 'https://api.openai.com/v1/models', {
+        headers: { Authorization: `Bearer ${cleanKey}` },
+      });
+    }
+  }
+
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(formatApiError(effectiveProvider, res.status, txt, 'models'));
+  }
+
+  const data = await res.json();
+
+  if (effectiveProvider === 'claude') {
+    return (data.data || [])
+      .filter((m: any) => typeof m.id === 'string' && m.id.includes('claude'))
+      .slice(0, 20)
+      .map((m: any) => ({ value: m.id, label: m.display_name ? `${m.display_name} (${m.id})` : m.id }));
+  }
+
+  if (effectiveProvider === 'gemini') {
+    return (data.models || [])
+      .filter((m: any) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && String(m.name).includes('gemini'))
+      .map((m: any) => {
+        const id = String(m.name).replace(/^models\//, '');
+        return { value: id, label: m.displayName ? `${m.displayName} (${id})` : id };
+      })
+      .reverse()
+      .slice(0, 20);
+  }
+
+  if (effectiveProvider === 'openrouter') {
+    const priority = ['anthropic/claude', 'google/gemini', 'openai/gpt', 'deepseek/', 'meta-llama/'];
+    const all = (data.data || [])
+      .filter((m: any) => typeof m.id === 'string' && priority.some(p => m.id.startsWith(p)))
+      .slice(0, 40)
+      .map((m: any) => ({ value: m.id, label: m.name || m.id }));
+    return [{ value: 'openrouter/auto', label: 'OpenRouter Auto' }, ...all];
+  }
+
+  // OpenAI
+  return (data.data || [])
+    .filter((m: any) => typeof m.id === 'string' && /^(gpt-|o[1-9])/.test(m.id) && !/audio|realtime|tts|whisper|image|search|transcribe/.test(m.id))
+    .sort((a: any, b: any) => (b.created || 0) - (a.created || 0))
+    .slice(0, 25)
+    .map((m: any) => ({ value: m.id, label: m.id }));
 }
 
 // ─── Claude (Anthropic) API with automatic fallback ───

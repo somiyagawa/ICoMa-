@@ -8,6 +8,7 @@ import {
   DEFAULT_MODELS,
   INTERTEXTUALITY_CATEGORIES,
   detectKeyProviderMismatch,
+  fetchLiveModels,
   runAIAnalysis,
   runMultiProviderAnalysis,
   sanitizeApiKey,
@@ -45,12 +46,11 @@ const PROVIDER_INFO: Record<
     bgColor: 'bg-orange-50',
     borderColor: 'border-orange-200',
     models: [
-      { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 (Recommended)' },
-      { value: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
-      { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (Fast)' },
-      { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
-      { value: 'claude-3-7-sonnet-20250219', label: 'Claude 3.7 Sonnet' },
-      { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
+      { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (Latest)' },
+      { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (Flagship)' },
+      { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (Fast)' },
+      { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 (Stable)' },
+      { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
       { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   },
@@ -61,10 +61,11 @@ const PROVIDER_INFO: Record<
     bgColor: 'bg-blue-50',
     borderColor: 'border-blue-200',
     models: [
-      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)' },
-      { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-      { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Fast)' },
+      { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Latest)' },
+      { value: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro (Reasoning)' },
+      { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fast)' },
+      { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Stable)' },
+      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Stable)' },
       { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   },
@@ -75,11 +76,13 @@ const PROVIDER_INFO: Record<
     bgColor: 'bg-green-50',
     borderColor: 'border-green-200',
     models: [
-      { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Recommended)' },
-      { value: 'gpt-4o', label: 'GPT-4o' },
-      { value: 'gpt-4.1', label: 'GPT-4.1' },
-      { value: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+      { value: 'gpt-4.1', label: 'GPT-4.1 (Recommended)' },
+      { value: 'gpt-5', label: 'GPT-5 (Flagship)' },
+      { value: 'gpt-4.1-mini', label: 'GPT-4.1 Mini (Fast)' },
+      { value: 'gpt-4.1-nano', label: 'GPT-4.1 Nano (Ultra-Fast)' },
       { value: 'o4-mini', label: 'o4-mini (Reasoning)' },
+      { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Stable)' },
+      { value: 'gpt-4o', label: 'GPT-4o (Stable)' },
       { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
   },
@@ -91,12 +94,13 @@ const PROVIDER_INFO: Record<
     borderColor: 'border-purple-200',
     models: [
       { value: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)' },
+      { value: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+      { value: 'anthropic/claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
       { value: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
-      { value: 'anthropic/claude-3.5-sonnet', label: 'Claude 3.5 Sonnet' },
+      { value: 'openai/gpt-5', label: 'GPT-5' },
+      { value: 'openai/gpt-4.1', label: 'GPT-4.1' },
       { value: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
-      { value: 'openai/gpt-4o', label: 'GPT-4o' },
       { value: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3' },
-      { value: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B' },
       { value: 'openrouter/auto', label: 'OpenRouter Auto' },
       { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
@@ -492,6 +496,18 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
     chatgpt: { loading: false },
     openrouter: { loading: false }
   });
+  const [liveModels, setLiveModels] = useState<Record<AIProvider, { value: string; label: string }[]>>({
+    claude: [],
+    gemini: [],
+    chatgpt: [],
+    openrouter: []
+  });
+  const [fetchingModels, setFetchingModels] = useState<Record<AIProvider, boolean>>({
+    claude: false,
+    gemini: false,
+    chatgpt: false,
+    openrouter: false
+  });
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -546,6 +562,29 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
       }
     }
     setTestStatus(prev => ({ ...prev, [provider]: { loading: false, result: res } }));
+  };
+
+  const handleFetchModels = async (provider: AIProvider) => {
+    if (!apiKeys[provider].trim()) return;
+    setFetchingModels(prev => ({ ...prev, [provider]: true }));
+    try {
+      const models = await fetchLiveModels(provider, apiKeys[provider]);
+      if (models.length > 0) {
+        setLiveModels(prev => ({ ...prev, [provider]: models }));
+        setSelectedModels(prev => ({ ...prev, [provider]: models[0].value }));
+        setTestStatus(prev => ({
+          ...prev,
+          [provider]: { loading: false, result: { ok: true, message: `Loaded ${models.length} live models`, latencyMs: 0 } }
+        }));
+      }
+    } catch (err: any) {
+      setTestStatus(prev => ({
+        ...prev,
+        [provider]: { loading: false, result: { ok: false, message: err?.message || String(err), latencyMs: 0 } }
+      }));
+    } finally {
+      setFetchingModels(prev => ({ ...prev, [provider]: false }));
+    }
   };
 
   const handleMoveKey = (from: AIProvider, to: AIProvider) => {
@@ -739,7 +778,18 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-[9px] uppercase font-bold text-gray-500 block mb-1">Model</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[9px] uppercase font-bold text-gray-500">Model</label>
+                        <button
+                          type="button"
+                          onClick={() => handleFetchModels(provider)}
+                          disabled={fetchingModels[provider] || !apiKeys[provider].trim()}
+                          className="text-[9px] text-academic-blue hover:underline font-semibold disabled:opacity-35"
+                          title="Fetch live available models from your API key"
+                        >
+                          {fetchingModels[provider] ? 'Fetching...' : '↻ Fetch Live'}
+                        </button>
+                      </div>
                       <select
                         value={selectedModels[provider]}
                         onChange={e => {
@@ -748,9 +798,18 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                         }}
                         className="w-full p-2 text-[11px] border border-gray-200 rounded bg-white focus:ring-2 focus:ring-academic-gold/25 outline-none"
                       >
-                        {info.models.map(m => (
-                          <option key={m.value} value={m.value}>{m.label}</option>
-                        ))}
+                        {liveModels[provider].length > 0 && (
+                          <optgroup label="Live from API">
+                            {liveModels[provider].map(m => (
+                              <option key={`live-${m.value}`} value={m.value}>{m.label}</option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <optgroup label="Presets">
+                          {info.models.map(m => (
+                            <option key={m.value} value={m.value}>{m.label}</option>
+                          ))}
+                        </optgroup>
                       </select>
                       {isCustom && (
                         <input

@@ -1,5 +1,6 @@
 // Vercel Serverless Function: Server-to-server AI API Proxy
-// Eliminates browser CORS, Origin header, and external rewrite timeout issues.
+// Supports both chat/analysis requests and live model-list fetching (action: 'list_models')
+// across Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI), and OpenRouter.
 
 export const config = {
   maxDuration: 60,
@@ -26,13 +27,46 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { provider, apiKey, model, payload } = body;
+    const { action, provider, apiKey, model, payload } = body;
 
-    if (!provider || !apiKey || !payload) {
-      return res.status(400).json({ error: 'Missing required fields: provider, apiKey, payload' });
+    if (!provider || !apiKey) {
+      return res.status(400).json({ error: 'Missing required fields: provider, apiKey' });
     }
 
     const cleanKey = String(apiKey).trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '');
+
+    // ─── Live Model Listing Action ───
+    if (action === 'list_models') {
+      let listUrl = '';
+      const headers: Record<string, string> = {};
+
+      if (provider === 'claude') {
+        listUrl = 'https://api.anthropic.com/v1/models?limit=50';
+        headers['x-api-key'] = cleanKey;
+        headers['anthropic-version'] = '2023-06-01';
+      } else if (provider === 'chatgpt' || provider === 'openai') {
+        listUrl = 'https://api.openai.com/v1/models';
+        headers['Authorization'] = `Bearer ${cleanKey}`;
+      } else if (provider === 'openrouter') {
+        listUrl = 'https://openrouter.ai/api/v1/models';
+        headers['Authorization'] = `Bearer ${cleanKey}`;
+      } else if (provider === 'gemini') {
+        listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
+      } else {
+        return res.status(400).json({ error: `Unsupported provider: ${provider}` });
+      }
+
+      const upstream = await fetch(listUrl, { method: 'GET', headers });
+      const text = await upstream.text();
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+      return res.status(upstream.status).send(text);
+    }
+
+    // ─── Inference / Analysis Action ───
+    if (!payload) {
+      return res.status(400).json({ error: 'Missing required field: payload' });
+    }
+
     let targetUrl = '';
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
