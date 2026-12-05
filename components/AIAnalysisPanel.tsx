@@ -82,6 +82,24 @@ const PROVIDER_INFO: Record<
       { value: 'o4-mini', label: 'o4-mini (Reasoning)' },
       { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
     ]
+  },
+  openrouter: {
+    label: 'OpenRouter (Multi-Model)',
+    keyHint: 'sk-or-v1-...',
+    color: 'text-purple-700',
+    bgColor: 'bg-purple-50',
+    borderColor: 'border-purple-200',
+    models: [
+      { value: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)' },
+      { value: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
+      { value: 'anthropic/claude-3.5-sonnet', label: 'Claude 3.5 Sonnet' },
+      { value: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
+      { value: 'openai/gpt-4o', label: 'GPT-4o' },
+      { value: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3' },
+      { value: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B' },
+      { value: 'openrouter/auto', label: 'OpenRouter Auto' },
+      { value: CUSTOM_MODEL_SENTINEL, label: 'Custom model ID...' }
+    ]
   }
 };
 
@@ -421,21 +439,23 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   const [apiKeys, setApiKeys] = useState<Record<AIProvider, string>>(() => {
     try {
       const saved = sessionStorage.getItem(SESSION_KEY_STORAGE);
-      if (saved) return { claude: '', gemini: '', chatgpt: '', ...JSON.parse(saved) };
+      if (saved) return { claude: '', gemini: '', chatgpt: '', openrouter: '', ...JSON.parse(saved) };
     } catch {}
-    return { claude: '', gemini: '', chatgpt: '' };
+    return { claude: '', gemini: '', chatgpt: '', openrouter: '' };
   });
 
   const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>({
     claude: DEFAULT_MODELS.claude,
     gemini: DEFAULT_MODELS.gemini,
-    chatgpt: DEFAULT_MODELS.chatgpt
+    chatgpt: DEFAULT_MODELS.chatgpt,
+    openrouter: DEFAULT_MODELS.openrouter
   });
 
   const [customModels, setCustomModels] = useState<Record<AIProvider, string>>({
     claude: '',
     gemini: '',
-    chatgpt: ''
+    chatgpt: '',
+    openrouter: ''
   });
 
   const [enabledProviders, setEnabledProviders] = useState<Record<AIProvider, boolean>>(() => {
@@ -447,10 +467,11 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
           claude: Boolean(parsed.claude),
           gemini: Boolean(parsed.gemini),
           chatgpt: Boolean(parsed.chatgpt),
+          openrouter: Boolean(parsed.openrouter),
         };
       }
     } catch {}
-    return { claude: false, gemini: false, chatgpt: false };
+    return { claude: false, gemini: false, chatgpt: false, openrouter: false };
   });
 
   const [responseLang, setResponseLang] = useState<string>('auto');
@@ -462,12 +483,14 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   const [showApiKeys, setShowApiKeys] = useState<Record<AIProvider, boolean>>({
     claude: false,
     gemini: false,
-    chatgpt: false
+    chatgpt: false,
+    openrouter: false
   });
   const [testStatus, setTestStatus] = useState<Record<AIProvider, { loading: boolean; result?: ConnectionTestResult }>>({
     claude: { loading: false },
     gemini: { loading: false },
-    chatgpt: { loading: false }
+    chatgpt: { loading: false },
+    openrouter: { loading: false }
   });
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -652,7 +675,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
       {/* Configuration */}
       {showConfig && (
         <div className="p-5 sm:p-6 border-b border-gray-200 bg-gray-50/60">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {(Object.keys(PROVIDER_INFO) as AIProvider[]).map(provider => {
               const info = PROVIDER_INFO[provider];
               const isEnabled = enabledProviders[provider];

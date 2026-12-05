@@ -8,6 +8,7 @@ export const config = {
 const ALLOWED_TARGETS: Record<string, string> = {
   claude: 'https://api.anthropic.com/v1/messages',
   openai: 'https://api.openai.com/v1/chat/completions',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
 };
 
 export default async function handler(req: any, res: any) {
@@ -42,6 +43,11 @@ export default async function handler(req: any, res: any) {
     } else if (provider === 'chatgpt' || provider === 'openai') {
       targetUrl = ALLOWED_TARGETS.openai;
       headers['Authorization'] = `Bearer ${cleanKey}`;
+    } else if (provider === 'openrouter') {
+      targetUrl = ALLOWED_TARGETS.openrouter;
+      headers['Authorization'] = `Bearer ${cleanKey}`;
+      headers['HTTP-Referer'] = 'https://i-co-ma.vercel.app';
+      headers['X-Title'] = 'ICoMa Intertextuality Collation Machine';
     } else if (provider === 'gemini') {
       if (!model || !/^[a-zA-Z0-9._-]+$/.test(String(model))) {
         return res.status(400).json({ error: 'Invalid Gemini model name' });

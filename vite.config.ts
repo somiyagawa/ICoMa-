@@ -24,6 +24,11 @@ export default defineConfig(({ mode }) => {
             changeOrigin: true,
             rewrite: (p) => p.replace(/^\/api\/gemini/, ''),
           },
+          '/api/openrouter': {
+            target: 'https://openrouter.ai',
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/api\/openrouter/, ''),
+          },
         },
       },
       plugins: [react()],

@@ -3,7 +3,7 @@
 // Features: Server-to-server proxy (/api/ai) + dev proxy + direct fallback,
 // automatic model & parameter fallback, key sanitization, and robust JSON recovery.
 
-export type AIProvider = 'claude' | 'gemini' | 'chatgpt';
+export type AIProvider = 'claude' | 'gemini' | 'chatgpt' | 'openrouter';
 
 export interface AIProviderConfig {
   provider: AIProvider;
@@ -95,6 +95,7 @@ export const DEFAULT_MODELS: Record<AIProvider, string> = {
   claude: 'claude-sonnet-4-5-20250929',
   gemini: 'gemini-2.5-flash',
   chatgpt: 'gpt-4o-mini',
+  openrouter: 'google/gemini-2.5-flash',
 };
 
 const FALLBACK_MODELS: Record<AIProvider, string[]> = {
@@ -117,6 +118,12 @@ const FALLBACK_MODELS: Record<AIProvider, string[]> = {
     'gpt-4o',
     'gpt-4.1-mini',
     'gpt-4.1',
+  ],
+  openrouter: [
+    'google/gemini-2.5-flash',
+    'openai/gpt-4o-mini',
+    'anthropic/claude-3.5-sonnet',
+    'openrouter/auto',
   ],
 };
 
@@ -144,9 +151,10 @@ export function sanitizeApiKey(raw: string): string {
 export function detectKeyProviderMismatch(provider: AIProvider, rawKey: string): AIProvider | null {
   const k = sanitizeApiKey(rawKey);
   if (!k) return null;
+  if (k.startsWith('sk-or-') && provider !== 'openrouter') return 'openrouter';
   if (k.startsWith('sk-ant-') && provider !== 'claude') return 'claude';
   if (k.startsWith('AIza') && provider !== 'gemini') return 'gemini';
-  if ((k.startsWith('sk-proj-') || (k.startsWith('sk-') && !k.startsWith('sk-ant-'))) && provider !== 'chatgpt') return 'chatgpt';
+  if ((k.startsWith('sk-proj-') || (k.startsWith('sk-') && !k.startsWith('sk-ant-') && !k.startsWith('sk-or-'))) && provider !== 'chatgpt') return 'chatgpt';
   return null;
 }
 
@@ -712,6 +720,102 @@ async function callChatGPT(
   throw new Error(lastError || 'ChatGPT API failed across all fallback models.');
 }
 
+// ─── OpenRouter API (supports 100+ models via sk-or-v1-... keys) ───
+async function callOpenRouter(
+  apiKey: string,
+  textA: string,
+  textB: string,
+  model?: string,
+  responseLanguage?: string,
+  signal?: AbortSignal,
+  displayProvider: AIProvider = 'openrouter'
+): Promise<AIAnalysisResult> {
+  const cleanKey = sanitizeApiKey(apiKey);
+  // If user accidentally pasted sk-or- into Claude/Gemini/ChatGPT, map bare model names to OpenRouter slugs
+  let normalizedModel = model?.trim();
+  if (normalizedModel && !normalizedModel.includes('/')) {
+    if (normalizedModel.startsWith('claude')) normalizedModel = 'anthropic/claude-3.5-sonnet';
+    else if (normalizedModel.startsWith('gemini')) normalizedModel = 'google/gemini-2.5-flash';
+    else if (normalizedModel.startsWith('gpt-') || normalizedModel.startsWith('o4-')) normalizedModel = `openai/${normalizedModel}`;
+    else normalizedModel = DEFAULT_MODELS.openrouter;
+  }
+  const candidates = buildModelCandidates('openrouter', normalizedModel);
+  let lastError = '';
+
+  const orHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${cleanKey}`,
+    'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://i-co-ma.vercel.app',
+    'X-Title': 'ICoMa Intertextuality Collation Machine',
+  };
+
+  for (let i = 0; i < candidates.length; i++) {
+    const selectedModel = candidates[i];
+
+    const makePayload = (useJsonFormat: boolean) => ({
+      model: selectedModel,
+      temperature: 0.2,
+      max_tokens: 8192,
+      ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+      messages: [
+        { role: 'system', content: buildSystemPrompt(responseLanguage) },
+        { role: 'user', content: buildUserPrompt(textA, textB) },
+      ],
+    });
+
+    let response = await sendProviderRequest({
+      provider: 'openrouter',
+      apiKey: cleanKey,
+      model: selectedModel,
+      payload: makePayload(true),
+      proxyUrl: '/api/openrouter/api/v1/chat/completions',
+      directUrl: 'https://openrouter.ai/api/v1/chat/completions',
+      directHeaders: orHeaders,
+      signal,
+    });
+
+    if (response.status === 400) {
+      const body1 = await response.text();
+      if (body1.toLowerCase().includes('response_format') || body1.toLowerCase().includes('json')) {
+        response = await sendProviderRequest({
+          provider: 'openrouter',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: makePayload(false),
+          proxyUrl: '/api/openrouter/api/v1/chat/completions',
+          directUrl: 'https://openrouter.ai/api/v1/chat/completions',
+          directHeaders: orHeaders,
+          signal,
+        });
+      } else {
+        lastError = formatApiError('OpenRouter', 400, body1, selectedModel);
+        if (isModelUnavailableError(400, body1) && i < candidates.length - 1) continue;
+        throw new Error(lastError);
+      }
+    }
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      lastError = formatApiError('OpenRouter', response.status, errorBody, selectedModel);
+      if ((isModelUnavailableError(response.status, errorBody) || response.status === 502 || response.status === 503) && i < candidates.length - 1) {
+        continue;
+      }
+      throw new Error(lastError);
+    }
+
+    const data = await response.json();
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content || '';
+    if (!content) {
+      throw new Error(`OpenRouter API returned no text content (finish_reason: ${choice?.finish_reason || 'unknown'})`);
+    }
+    const fallbackNote = i > 0 ? `Auto-switched to ${selectedModel} (requested model unavailable).` : undefined;
+    return parseAIResponse(content, displayProvider, selectedModel, choice?.finish_reason === 'length', fallbackNote);
+  }
+
+  throw new Error(lastError || 'OpenRouter API failed across all fallback models.');
+}
+
 // ─── Quick API Connection Test (with automatic working-model resolution) ───
 export async function testProviderConnection(config: AIProviderConfig): Promise<ConnectionTestResult> {
   const start = Date.now();
@@ -721,14 +825,21 @@ export async function testProviderConnection(config: AIProviderConfig): Promise<
     return { ok: false, message: 'APIキーを入力してください。', latencyMs: 0 };
   }
 
-  const candidates = buildModelCandidates(config.provider, config.model);
+  // Auto-route sk-or-... keys to OpenRouter even if tested from another card
+  const effectiveProvider: AIProvider = cleanKey.startsWith('sk-or-') ? 'openrouter' : config.provider;
+  let initialModel = config.model;
+  if (effectiveProvider === 'openrouter' && initialModel && !initialModel.includes('/')) {
+    initialModel = DEFAULT_MODELS.openrouter;
+  }
+
+  const candidates = buildModelCandidates(effectiveProvider, initialModel);
   let lastMessage = '';
 
   for (let i = 0; i < candidates.length; i++) {
     const selectedModel = candidates[i];
     try {
       let res: Response;
-      if (config.provider === 'claude') {
+      if (effectiveProvider === 'claude') {
         res = await sendProviderRequest({
           provider: 'claude',
           apiKey: cleanKey,
@@ -748,7 +859,7 @@ export async function testProviderConnection(config: AIProviderConfig): Promise<
           },
           timeoutMs: 25000,
         });
-      } else if (config.provider === 'gemini') {
+      } else if (effectiveProvider === 'gemini') {
         const path = `/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
         res = await sendProviderRequest({
           provider: 'gemini',
@@ -761,6 +872,26 @@ export async function testProviderConnection(config: AIProviderConfig): Promise<
           proxyUrl: `/api/gemini${path}`,
           directUrl: `https://generativelanguage.googleapis.com${path}`,
           directHeaders: { 'Content-Type': 'application/json' },
+          timeoutMs: 25000,
+        });
+      } else if (effectiveProvider === 'openrouter') {
+        res = await sendProviderRequest({
+          provider: 'openrouter',
+          apiKey: cleanKey,
+          model: selectedModel,
+          payload: {
+            model: selectedModel,
+            max_tokens: 16,
+            messages: [{ role: 'user', content: 'Reply OK' }],
+          },
+          proxyUrl: '/api/openrouter/api/v1/chat/completions',
+          directUrl: 'https://openrouter.ai/api/v1/chat/completions',
+          directHeaders: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${cleanKey}`,
+            'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://i-co-ma.vercel.app',
+            'X-Title': 'ICoMa Intertextuality Collation Machine',
+          },
           timeoutMs: 25000,
         });
       } else {
@@ -794,7 +925,10 @@ export async function testProviderConnection(config: AIProviderConfig): Promise<
       }
 
       const errText = await res.text();
-      const label = config.provider === 'claude' ? 'Claude' : config.provider === 'gemini' ? 'Gemini' : 'ChatGPT';
+      const label =
+        effectiveProvider === 'claude' ? 'Claude' :
+        effectiveProvider === 'gemini' ? 'Gemini' :
+        effectiveProvider === 'openrouter' ? 'OpenRouter' : 'ChatGPT';
       lastMessage = formatApiError(label, res.status, errText, selectedModel);
       if (isModelUnavailableError(res.status, errText) && i < candidates.length - 1) {
         continue;
@@ -815,13 +949,18 @@ export async function runAIAnalysis(
   textB: string,
   signal?: AbortSignal
 ): Promise<AIAnalysisResult> {
+  const cleanKey = sanitizeApiKey(config.apiKey);
+  // Automatically route OpenRouter keys (sk-or-...) to OpenRouter regardless of which box they were entered in
+  if (config.provider === 'openrouter' || cleanKey.startsWith('sk-or-')) {
+    return callOpenRouter(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.provider);
+  }
   switch (config.provider) {
     case 'claude':
-      return callClaude(config.apiKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callClaude(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
     case 'gemini':
-      return callGemini(config.apiKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callGemini(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
     case 'chatgpt':
-      return callChatGPT(config.apiKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callChatGPT(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
     default:
       throw new Error(`Unknown provider: ${config.provider}`);
   }
