@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.3.0] - 2026-12-07
+### Added
+- **Synopsis & critical apparatus** (`components/SynopsisPanel.tsx`, Reader tab and Overview): every parallel passage word by word, with orthographic variants, substitutions and text found in only one witness marked; and a **negative apparatus with α as base text** (`services/export/apparatus.ts`) — `lemma ] reading β`, `om. β`, `post|ante … add. … β`, `(orth.)` — keyed to α word numbers. Filter by kind of difference (with counts), order by α or by extent, copy or download as plain text, jump to the passage in the parallel reader. Passages are compared in ~10 ms slices in the background, visible ones first; only the passages on screen are rendered, very long passages are cut until expanded, and off-screen cards skip layout (`content-visibility`).
+- **Import** (`services/import/importText.ts`): TEI/XML with a normalised (`expan`/`corr`/`reg`, `lem` of `app`) or diplomatic (`abbr`/`sic`/`orig`) reading, `<lb break="no"/>` joined, notes, `fw`, deletions and the header left out, title taken from `titleStmt`; Word `.docx` (tracked deletions and `mc:Fallback` duplicates dropped, footnotes left out); OpenDocument `.odt`; HTML (visible text); Markdown (markup stripped, lone `*` and `_` kept). Encodings detected: BOM, UTF-16 without BOM, UTF-8, Shift_JIS, Windows-1252. Each import reports what was done, and a TEI file can be re-read with the other reading.
+- **Drag and drop** onto either witness; two files at once go to α and β.
+- **Open package**: the research package ZIP from the export centre restores both witnesses, their names and the settings (validated), and repeats the collation.
+- **Normalisation profiles for matching** (`services/normalize.ts`): diacritics, supralinear strokes and vowel points (Indic vowel signs kept); Coptic spellings (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ); Latin u/v, i/j, æ, œ, ſ; Hebrew final letters and Arabic letter variants. They change only `Token.normalized`, so texts are shown and exported as transcribed; the character-based measures, Smith–Waterman scoring and the synopsis use the same keys. Off by default; recorded in `settings.json` and in every report.
+- `data/apparatus.txt` in the research package; favicon.
+
+### Changed
+- Word counts under the text fields are computed without splitting the whole text on every render.
+- Synopsis and apparatus panels are memoised, so collation progress updates do not re-render them.
+
 ## [3.2.0] - 2026-12-07
 ### Added
 - **Export centre** (header button “Export”): every output of a collation in one place, in any of the seven UI languages, for the current filter or for all matches.

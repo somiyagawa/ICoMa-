@@ -3,6 +3,7 @@
  * model and returns a named Blob. ZIP formats (figures, LaTeX, research package)
  * are assembled with fflate.
  */
+import { apparatusHeader, apparatusText } from './apparatus';
 import { strToU8, zipSync } from 'fflate';
 import type { DiffUnit } from './textDiff';
 import { dataUrlToBytes } from './figureCapture';
@@ -106,6 +107,7 @@ function packageReadme(m: ReportModel, files: string[]): string {
     'data/matches.csv': 'every match (UTF-8 with BOM; 1-based token positions)',
     'data/passages.csv': 'parallel passages with agreement, order and drift',
     'data/variants.csv': 'variant list: every reading that differs inside a passage',
+    'data/apparatus.txt': 'negative critical apparatus (base text α) as plain text, keyed to α word numbers',
     'data/result.json': 'complete machine-readable result',
     'tei/collation.tei.xml': 'TEI P5: both witnesses (<w xml:id>), critical apparatus (parallel segmentation) and stand-off alignment links',
     'figures/': 'all figures as SVG and PNG',
@@ -247,6 +249,16 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       put('data/matches.csv', strToU8(matchesCSV(m)));
       put('data/passages.csv', strToU8(passagesCSV(m, diffs)));
       put('data/variants.csv', strToU8(variantsCSV(m, diffs)));
+      put(
+        'data/apparatus.txt',
+        strToU8(
+          apparatusText({
+            passages: m.insights.passages,
+            diffs,
+            header: apparatusHeader(k => m.t(k), m.witnessA, m.witnessB, `ICoMa ${m.version} · ${m.dateText}`),
+          })
+        )
+      );
       put('data/result.json', strToU8(buildJSON(m, diffs)));
       put('tei/collation.tei.xml', strToU8(tei()));
       Object.entries(figureFiles(m)).forEach(([k, v]) => put(k, v));

@@ -24,6 +24,7 @@
  *
  * This module is DOM-free so it runs unchanged inside a Web Worker or in Node.
  */
+import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -42,6 +43,7 @@ export interface EngineConfig {
   threshold: number;
   algorithm: AlgorithmType;
   scriptMode: ScriptMode;
+  normalize?: NormalizeOptions;
 }
 
 export interface EngineOptions {
@@ -91,7 +93,7 @@ const isCoptic = (ch: string) => inRange(ch, RANGES.coptic) || inRange(ch, RANGE
 const isGreek = (ch: string) => inRange(ch, RANGES.greek) || inRange(ch, RANGES.greekExtended);
 const isCJK = (ch: string) => inRange(ch, RANGES.cjk);
 
-export const tokenize = (text: string, _mode: ScriptMode = 'auto'): Token[] => {
+export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: NormalizeOptions | null): Token[] => {
   const normalizedText = text.normalize('NFC');
   let cjkCount = 0;
   for (const char of normalizedText) if (isCJK(char)) cjkCount++;
@@ -103,7 +105,7 @@ export const tokenize = (text: string, _mode: ScriptMode = 'auto'): Token[] => {
     for (let i = 0; i < normalizedText.length; i++) {
       const char = normalizedText[i];
       if (!/\s/.test(char) && !/、|。|，|：|；|「|」/.test(char)) {
-        tokens.push({ text: char, normalized: char, start: i, end: i + 1, type: 'mixed', index: index++ });
+        tokens.push({ text: char, normalized: normalizeKey(char, norm), start: i, end: i + 1, type: 'mixed', index: index++ });
       }
     }
   } else {
@@ -125,7 +127,7 @@ export const tokenize = (text: string, _mode: ScriptMode = 'auto'): Token[] => {
       )
         type = 'mixed';
       else if (/\d/.test(first)) type = 'number';
-      tokens.push({ text: txt, normalized: txt.toLowerCase(), start: match.index, end: match.index + txt.length, type, index: index++ });
+      tokens.push({ text: txt, normalized: normalizeKey(txt.toLowerCase(), norm), start: match.index, end: match.index + txt.length, type, index: index++ });
     }
   }
   return tokens;
@@ -333,7 +335,8 @@ function buildScorer(
   tokensA: Token[],
   tokensB: Token[],
   n: number,
-  I: Interned
+  I: Interned,
+  normalized = false
 ): PairScorer {
   const textA = buildWindowText(tokensA, n, ' ');
   const textB = buildWindowText(tokensB, n, ' ');
@@ -375,8 +378,9 @@ function buildScorer(
       // Original: phrases joined without spaces, Coptic-aware similarity
       const pA = buildWindowText(tokensA, n, '');
       const pB = buildWindowText(tokensB, n, '');
-      const fA = pA.map(copticFold);
-      const fB = pB.map(copticFold);
+      // with a normalisation profile, compare the normalised forms (folding is per character, so per type is the same)
+      const fA = normalized ? normWindows(I.idsA, WA, copticFold, '') : pA.map(copticFold);
+      const fB = normalized ? normWindows(I.idsB, WB, copticFold, '') : pB.map(copticFold);
       return { score: (i, j, m) => editSimilarity(fA[i], fB[j], m), phraseA: i => pA[i], phraseB: j => pB[j], exhaustiveFilter: 'none' };
     }
     case 'word-ngram': {
@@ -394,8 +398,8 @@ function buildScorer(
       };
     }
     case 'jaccard': {
-      const cA = textA.map(charSet);
-      const cB = textB.map(charSet);
+      const cA = (normalized ? normWindows(I.idsA, WA, s => s, ' ') : textA).map(charSet);
+      const cB = (normalized ? normWindows(I.idsB, WB, s => s, ' ') : textB).map(charSet);
       // As in the original: windows with the same words (ignoring case and order) score 100
       const bag = (ids: Int32Array, i: number) => ids.slice(i, i + n).sort().join(',');
       const bagA = Array.from({ length: WA }, (_, i) => bag(I.idsA, i));
@@ -558,7 +562,7 @@ function runWindowAlgorithm(
   const WA = tokensA.length - n + 1;
   const WB = tokensB.length - n + 1;
   if (WA <= 0 || WB <= 0) return 'exhaustive';
-  const scorer = buildScorer(cfg.algorithm, tokensA, tokensB, n, I);
+  const scorer = buildScorer(cfg.algorithm, tokensA, tokensB, n, I, hasNormalization(cfg.normalize));
   const report = (i: number) => {
     if ((i & 63) === 0) {
       if (opts.shouldCancel?.()) throw new CollationCancelled();
@@ -798,7 +802,10 @@ function runSmithWaterman(
       .slice(r.sb, r.eb + 1)
       .map(t => t.text)
       .join(' ');
-    const sim = copticSimilarity(phraseA.slice(0, 4000), phraseB.slice(0, 4000), collector.floor);
+    const norm = hasNormalization(cfg.normalize);
+    const keyA = norm ? tokensA.slice(r.sa, r.ea + 1).map(t => t.normalized).join(' ') : phraseA;
+    const keyB = norm ? tokensB.slice(r.sb, r.eb + 1).map(t => t.normalized).join(' ') : phraseB;
+    const sim = copticSimilarity(keyA.slice(0, 4000), keyB.slice(0, 4000), collector.floor);
     if (sim >= collector.floor)
       collector.add({
         sourceIndex: r.sa,
@@ -1013,8 +1020,8 @@ export function collate(textA: string, textB: string, cfg: EngineConfig, opts: E
   const t0 = Date.now();
   const maxMatches = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
   opts.onProgress?.(0, 'Tokenising');
-  const tokensA = tokenize(textA, cfg.scriptMode);
-  const tokensB = tokenize(textB, cfg.scriptMode);
+  const tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize);
+  const tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize);
   if (opts.shouldCancel?.()) throw new CollationCancelled();
   const I = intern(tokensA, tokensB);
   opts.onProgress?.(0.04, 'Indexing');

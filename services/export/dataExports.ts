@@ -13,7 +13,7 @@ const csvCell = (v: string | number | boolean) => {
   const s = String(v);
   return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const BOM = '﻿';
+const BOM = '\ufeff';
 export const toCSV = (head: string[], rows: (string | number | boolean)[][]) => BOM + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 
 const L = (m: Match) => Math.max(1, m.length || 1);

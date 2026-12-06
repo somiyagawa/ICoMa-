@@ -128,6 +128,15 @@ const en: Dict = {
   'fig.dispersion': 'Dispersion of matches across both witnesses',
   'readme.title': 'ICoMa research package',
   'readme.lead': 'This package contains everything ICoMa produced for this collation, so the results can be checked, reused and cited.',
+  "app.title": "Critical apparatus (negative) · base text α",
+  "app.key": "] separates the lemma (α) from the reading (β); om. = omitted, add. = added, post/ante = after/before the word, orth. = orthographic variant.",
+  "app.numbers": "Numbers are α word positions (1-based); § numbers the parallel passages in α order.",
+  "lbl.norm": "Normalisation for matching",
+  "norm.none": "case only",
+  "norm.marks": "diacritics, strokes and vowel points ignored",
+  "norm.coptic": "Coptic spellings equated (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ)",
+  "norm.latin": "Latin u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "Hebrew final letters and Arabic letter variants equated",
 };
 
 const ja: Dict = {
@@ -249,6 +258,15 @@ const ja: Dict = {
   'fig.dispersion': '両証拠文本におけるマッチの分布',
   'readme.title': 'ICoMa 研究パッケージ',
   'readme.lead': 'この照合について ICoMa が出力したすべてのファイルです。結果の検証・再利用・引用にお使いください。',
+  "app.title": "校勘注（否定式）· 底本 α",
+  "app.key": "] の前が α のレンマ、後が β の読み。om. = 欠落、add. = 付加、post/ante = その語の後／前、orth. = 綴りの差。",
+  "app.numbers": "数字は α の語位置（1 始まり）、§ は α の順に数えた並行箇所の番号です。",
+  "lbl.norm": "照合用の正規化",
+  "norm.none": "大文字・小文字のみ",
+  "norm.marks": "ダイアクリティカル記号・上線・母音記号を無視",
+  "norm.coptic": "コプト語の綴りを同一視（ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ）",
+  "norm.latin": "ラテン語 u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "ヘブライ文字の語末形とアラビア文字の異形を同一視",
 };
 
 const zh: Dict = {
@@ -365,6 +383,15 @@ const zh: Dict = {
   'fig.dispersion': '匹配在两个证据文本中的分布',
   'readme.title': 'ICoMa 研究资料包',
   'readme.lead': '本资料包包含 ICoMa 为此次校勘生成的全部文件，便于核查、再利用与引用。',
+  "app.title": "校勘记（负式）· 底本 α",
+  "app.key": "] 前为 α 的主文，后为 β 的读法；om. = 脱，add. = 衍，post/ante = 在该词之后／之前，orth. = 拼写差异。",
+  "app.numbers": "数字为 α 的词序号（从 1 起）；§ 为按 α 顺序编号的平行段落。",
+  "lbl.norm": "匹配用规范化",
+  "norm.none": "仅大小写",
+  "norm.marks": "忽略变音符号、上划线与元音符号",
+  "norm.coptic": "科普特语拼写视为相同（ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ）",
+  "norm.latin": "拉丁语 u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "希伯来字母词尾形与阿拉伯字母变体视为相同",
 };
 
 const ko: Dict = {
@@ -481,6 +508,15 @@ const ko: Dict = {
   'fig.dispersion': '두 증거 텍스트에서의 일치 분포',
   'readme.title': 'ICoMa 연구 패키지',
   'readme.lead': '이 대조에서 ICoMa가 만든 모든 파일입니다. 결과의 검증, 재사용, 인용에 사용하십시오.',
+  "app.title": "교감 주석(부정식) · 저본 α",
+  "app.key": "] 앞은 α의 표제어, 뒤는 β의 읽기; om. = 결락, add. = 추가, post/ante = 그 단어 뒤/앞, orth. = 철자 차이.",
+  "app.numbers": "숫자는 α의 단어 위치(1부터)이며, §는 α 순서로 매긴 평행 구절 번호입니다.",
+  "lbl.norm": "대조용 정규화",
+  "norm.none": "대소문자만",
+  "norm.marks": "발음 구별 부호·윗줄·모음 부호 무시",
+  "norm.coptic": "콥트어 철자 동일시 (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ)",
+  "norm.latin": "라틴어 u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "히브리 문자 어말형과 아랍 문자 이형 동일시",
 };
 
 const de: Dict = {
@@ -597,6 +633,15 @@ const de: Dict = {
   'fig.dispersion': 'Verteilung der Treffer in beiden Zeugen',
   'readme.title': 'ICoMa-Forschungspaket',
   'readme.lead': 'Dieses Paket enthält alles, was ICoMa für diese Kollation erzeugt hat, damit die Ergebnisse geprüft, nachgenutzt und zitiert werden können.',
+  "app.title": "Kritischer Apparat (negativ) · Leittext α",
+  "app.key": "] trennt Lemma (α) und Lesart (β); om. = ausgelassen, add. = hinzugefügt, post/ante = nach/vor dem Wort, orth. = orthographische Variante.",
+  "app.numbers": "Zahlen sind α-Wortpositionen (ab 1); § zählt die Parallelstellen in α-Folge.",
+  "lbl.norm": "Normalisierung beim Abgleich",
+  "norm.none": "nur Groß-/Kleinschreibung",
+  "norm.marks": "Diakritika, Supralinearstriche und Vokalzeichen ignoriert",
+  "norm.coptic": "koptische Schreibungen gleichgesetzt (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ)",
+  "norm.latin": "Latein u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "hebräische Finalbuchstaben und arabische Buchstabenvarianten gleichgesetzt",
 };
 
 const la: Dict = {
@@ -713,6 +758,15 @@ const la: Dict = {
   'fig.dispersion': 'Dispersio concordantiarum in utroque teste',
   'readme.title': 'Fasciculus investigationis ICoMa',
   'readme.lead': 'Hic fasciculus omnia continet quae ICoMa pro hac collatione produxit, ut eventus probari, iterum adhiberi, citari possint.',
+  "app.title": "Apparatus criticus (negativus) · textus fundamentalis α",
+  "app.key": "] lemma (α) a lectione (β) separat; om. = omisit, add. = addidit, post/ante = post/ante verbum, orth. = varietas orthographica.",
+  "app.numbers": "Numeri sunt loca verborum α (ab 1); § locos parallelos ordine α numerat.",
+  "lbl.norm": "Normalizatio ad comparandum",
+  "norm.none": "litterae maiusculae tantum",
+  "norm.marks": "signa diacritica, lineae superscriptae, puncta vocalia neglecta",
+  "norm.coptic": "scripturae Copticae aequatae (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ)",
+  "norm.latin": "Latine u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "litterae Hebraicae finales et formae Arabicae variae aequatae",
 };
 
 const it: Dict = {
@@ -829,6 +883,15 @@ const it: Dict = {
   'fig.dispersion': 'Distribuzione delle corrispondenze nei due testimoni',
   'readme.title': 'Pacchetto di ricerca ICoMa',
   'readme.lead': 'Questo pacchetto contiene tutto ciò che ICoMa ha prodotto per questa collazione, perché i risultati possano essere verificati, riutilizzati e citati.',
+  "app.title": "Apparato critico (negativo) · testo base α",
+  "app.key": "] separa il lemma (α) dalla lezione (β); om. = omette, add. = aggiunge, post/ante = dopo/prima della parola, orth. = variante ortografica.",
+  "app.numbers": "I numeri sono le posizioni delle parole di α (da 1); § numera i passi paralleli nell’ordine di α.",
+  "lbl.norm": "Normalizzazione per il confronto",
+  "norm.none": "solo maiuscole/minuscole",
+  "norm.marks": "diacritici, tratti sopralineari e segni vocalici ignorati",
+  "norm.coptic": "grafie copte equiparate (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ)",
+  "norm.latin": "latino u = v, i = j, æ = ae, œ = oe",
+  "norm.semitic": "lettere finali ebraiche e varianti di lettere arabe equiparate",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

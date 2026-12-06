@@ -1,3 +1,4 @@
+import type { NormalizeOptions } from './services/normalize';
 export interface Token {
   text: string;
   normalized: string;
@@ -35,6 +36,8 @@ export interface AnalysisConfig {
   threshold: number;
   algorithm: AlgorithmType;
   scriptMode: ScriptMode;
+  /** Optional normalisation profiles for matching (absent = case-folding only). */
+  normalize?: NormalizeOptions;
 }
 
 export interface AnalysisStats {

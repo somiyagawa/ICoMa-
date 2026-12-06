@@ -12,6 +12,9 @@ Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsuk
     *   Smith-Waterman (Local Alignment)
     *   Levenshtein (Edit Distance)
     *   N-gram (Character & Word level)
+*   **Philological Output:** synopsis of parallel passages and a negative critical apparatus (α as base text); reports (PDF, Word, HTML, LaTeX, Markdown), Excel/CSV/JSON data, TEI P5 apparatus, figures and a citable research package that ICoMa can reopen.
+*   **Import:** TXT/CSV (encoding detected), TEI/XML (normalised or diplomatic reading), Word, OpenDocument, HTML and Markdown; drag and drop.
+*   **Normalisation Profiles:** optional equivalences for matching (diacritics and strokes, Coptic spellings, Latin u/v and i/j, Hebrew/Arabic letter forms).
 *   **Advanced Visualizations:**
     *   **Alignment Flow:** Visualizes connections between source and target texts as ribbons.
     *   **Parallel Viewer:** Side-by-side text comparison with highlighted matches.

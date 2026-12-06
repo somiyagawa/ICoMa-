@@ -68,9 +68,10 @@ function lcsOps(a: string[], b: string[]): ('=' | '-' | '+')[] {
 }
 
 /** Compare two word lists; returns aligned units (adjacent deletions + insertions become one variant). */
-export function diffWords(alphaWords: readonly string[], betaWords: readonly string[]): DiffUnit[] {
-  const a = alphaWords.map(normWord);
-  const b = betaWords.map(normWord);
+export function diffWords(alphaWords: readonly string[], betaWords: readonly string[], keysA?: readonly string[], keysB?: readonly string[]): DiffUnit[] {
+  // comparison keys: the engine's normalised forms when given (they carry any normalisation profile)
+  const a = (keysA ?? alphaWords).map(normWord);
+  const b = (keysB ?? betaWords).map(normWord);
   // Bound the DP: compare in proportional blocks if the product is large
   let ops: ('=' | '-' | '+')[] = [];
   if (a.length * b.length <= MAX_CELLS) ops = lcsOps(a, b);
@@ -130,11 +131,19 @@ export function diffWords(alphaWords: readonly string[], betaWords: readonly str
 }
 
 export function diffTokenRanges(tokensA: readonly Token[], s0: number, s1: number, tokensB: readonly Token[], t0: number, t1: number): DiffUnit[] {
-  const a: string[] = [];
-  for (let i = Math.max(0, s0); i < Math.min(s1, tokensA.length); i++) a.push(tokensA[i].text);
-  const b: string[] = [];
-  for (let i = Math.max(0, t0); i < Math.min(t1, tokensB.length); i++) b.push(tokensB[i].text);
-  return diffWords(a, b);
+  const a: string[] = [],
+    ka: string[] = [];
+  for (let i = Math.max(0, s0); i < Math.min(s1, tokensA.length); i++) {
+    a.push(tokensA[i].text);
+    ka.push(tokensA[i].normalized ?? tokensA[i].text);
+  }
+  const b: string[] = [],
+    kb: string[] = [];
+  for (let i = Math.max(0, t0); i < Math.min(t1, tokensB.length); i++) {
+    b.push(tokensB[i].text);
+    kb.push(tokensB[i].normalized ?? tokensB[i].text);
+  }
+  return diffWords(a, b, ka, kb);
 }
 
 /** Share of α words that agree (after normalisation) — a passage-level agreement rate. */

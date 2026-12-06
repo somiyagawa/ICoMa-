@@ -3,6 +3,7 @@
  * (HTML, PDF, Word, LaTeX, Markdown) and the research package. Building it is
  * linear in the number of matches; the synopsis diffs are bounded per passage.
  */
+import { hasNormalization, NORMALIZE_KEYS } from '../normalize';
 import type { AnalysisConfig, AnalysisResult, Match, Token } from '../../types';
 import type { Language } from '../i18n';
 import type { AIAnalysisResult } from '../aiAnalysisService';
@@ -12,7 +13,7 @@ import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 
-export const ICOMA_VERSION = '3.2.0';
+export const ICOMA_VERSION = '3.3.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -140,6 +141,10 @@ export function buildReportModel(input: ReportInput): ReportModel {
     { label: t('lbl.window'), value: String(config.windowSize) },
     { label: t('lbl.threshold'), value: `${config.threshold} %` },
     { label: t('lbl.script'), value: config.scriptMode },
+    {
+      label: t('lbl.norm'),
+      value: hasNormalization(config.normalize) ? NORMALIZE_KEYS.filter(k => config.normalize?.[k]).map(k => t(`norm.${k}`)).join('; ') : t('norm.none'),
+    },
   ];
   if (engine) {
     settings.push({ label: t('lbl.engine'), value: engine.mode === 'indexed' ? t('eng.indexed') : t('eng.exhaustive') });

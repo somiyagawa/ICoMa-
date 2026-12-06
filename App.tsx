@@ -10,7 +10,9 @@ import AlignmentFlow from './components/AlignmentFlow';
 import SimilarityHistogram from './components/SimilarityHistogram';
 import AIAnalysisPanel from './components/AIAnalysisPanel';
 import ChartToolbar, { ZoomControls, FullscreenButton } from './components/ChartControls';
-import { VizPanel } from './components/VizUI';
+import { ChipToggle, VizPanel } from './components/VizUI';
+import { rt } from './services/export/reportStrings';
+import { NORMALIZE_KEYS } from './services/normalize';
 import { INK, SIMILARITY_BANDS, similarityBandColor } from './components/chartTheme';
 import { getHelpContent, getAlgorithmHelp, getIntertextualityCategoryHelp } from './services/helpContent';
 import DiffView from './components/DiffView';
@@ -29,6 +31,8 @@ import MatchTable from './components/MatchTable';
 import { keyStore, setupFlag, useKeyStore } from './services/apiKeyStore';
 import { computeInsights } from './services/insights';
 import ExportCenter from './components/ExportCenter';
+import SynopsisPanel from './components/SynopsisPanel';
+import { ImportError, importFile, type ImportedSession, type ImportNote, type TeiReading } from './services/import/importText';
 import { captureFigure, type Figure } from './services/export/figureCapture';
 import { buildReportModel, safeStem, ICOMA_VERSION } from './services/export/reportModel';
 import { passageDiffs } from './services/export/tei';
@@ -239,6 +243,72 @@ const StatItem = ({ label, value, description, topic, onHelpClick }: { label: st
   </div>
 );
 
+const IMPORT_ACCEPT = '.txt,.text,.md,.markdown,.xml,.tei,.csv,.tsv,.json,.html,.htm,.xhtml,.docx,.odt,.zip';
+
+interface ImportNotice {
+  tone: 'ok' | 'error';
+  text: string;
+  details: string[];
+  /** TEI imports can be re-read with the other reading. */
+  tei?: { reading: TeiReading };
+}
+
+const ALGORITHMS: AnalysisConfig['algorithm'][] = ['char-ngram', 'word-ngram', 'jaccard', 'levenshtein', 'coptic-aware', 'smith-waterman', 'fasttext', 'word2vec', 'onnx-semantic'];
+const SCRIPT_MODES: AnalysisConfig['scriptMode'][] = ['auto', 'coptic', 'mixed', 'latin'];
+
+/** Settings from a package are applied only where they are valid. */
+function sanitizeConfig(prev: AnalysisConfig, c: Partial<AnalysisConfig>): AnalysisConfig {
+  const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
+  return {
+    windowSize: num(c.windowSize, 1, 20, prev.windowSize),
+    threshold: num(c.threshold, 0, 100, prev.threshold),
+    algorithm: ALGORITHMS.includes(c.algorithm as AnalysisConfig['algorithm']) ? (c.algorithm as AnalysisConfig['algorithm']) : prev.algorithm,
+    scriptMode: SCRIPT_MODES.includes(c.scriptMode as AnalysisConfig['scriptMode']) ? (c.scriptMode as AnalysisConfig['scriptMode']) : prev.scriptMode,
+    // a package without a profile was collated without one
+    normalize:
+      c.normalize && typeof c.normalize === 'object'
+        ? Object.fromEntries(NORMALIZE_KEYS.map(k => [k, (c.normalize as Record<string, unknown>)[k] === true]))
+        : undefined,
+  };
+}
+
+/** Whitespace-separated word count without splitting the whole text into an array. */
+function countWords(s: string): number {
+  let n = 0;
+  let inWord = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    const ws = c === 32 || c === 10 || c === 9 || c === 13 || c === 0xa0 || c === 0x3000;
+    if (!ws && !inWord) n++;
+    inWord = !ws;
+  }
+  return n;
+}
+
+const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismiss: () => void; onSwitch?: () => void; testId?: string }> = ({ notice, lang, onDismiss, onSwitch, testId }) => (
+  <div
+    role={notice.tone === 'error' ? 'alert' : 'status'}
+    data-testid={testId}
+    className={`mt-1.5 px-2.5 py-1.5 rounded border text-[10.5px] leading-snug font-sans flex items-start gap-2 ${
+      notice.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'
+    }`}
+  >
+    <span className="shrink-0 mt-px">{notice.tone === 'error' ? '⚠' : '✓'}</span>
+    <span className="min-w-0 flex-1">
+      <span className="font-semibold">{notice.text}</span>
+      {notice.details.length > 0 && <span> — {notice.details.join(' · ')}</span>}
+      {onSwitch && notice.tei && (
+        <button onClick={onSwitch} className="ml-1.5 font-semibold text-academic-blue hover:underline underline-offset-2" data-testid="imp-switch">
+          {tx(lang, notice.tei.reading === 'normalised' ? 'imp.useDiplomatic' : 'imp.useNormalised')}
+        </button>
+      )}
+    </span>
+    <button onClick={onDismiss} className="shrink-0 text-slate-400 hover:text-slate-700" aria-label={tx(lang, 'imp.dismiss')} title={tx(lang, 'imp.dismiss')}>
+      ✕
+    </button>
+  </div>
+);
+
 const App: React.FC = () => {
   const [sourceText, setSourceText] = useState('');
   const [targetText, setTargetText] = useState('');
@@ -285,6 +355,13 @@ const App: React.FC = () => {
   const [activeExampleKey, setActiveExampleKey] = useState<string | null>(null);
   const fileInputARef = useRef<HTMLInputElement>(null);
   const fileInputBRef = useRef<HTMLInputElement>(null);
+  const packageInputRef = useRef<HTMLInputElement>(null);
+  const lastImportRef = useRef<Partial<Record<'A' | 'B', File>>>({});
+  const [importNotice, setImportNotice] = useState<Partial<Record<'A' | 'B' | 'session', ImportNotice>>>({});
+  const [dragSide, setDragSide] = useState<'A' | 'B' | null>(null);
+  const [pendingRun, setPendingRun] = useState(false);
+  const readerRowRef = useRef<HTMLDivElement>(null);
+  const synopsisRef = useRef<HTMLDivElement>(null);
 
   // Close report menu on outside click
 
@@ -322,6 +399,12 @@ const App: React.FC = () => {
       console.warn('Auto-save failed:', e);
     }
   };
+
+  /** Select a match and bring the parallel reader into view. */
+  const locateInReader = useCallback((m: Match) => {
+    setSelectedMatch(m);
+    requestAnimationFrame(() => readerRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
 
   const inspectMatch = useCallback((m: Match) => {
     setSelectedMatch(m);
@@ -559,27 +642,110 @@ const App: React.FC = () => {
     setTargetText(sourceText);
     setWitnessAlphaName(witnessBetaName);
     setWitnessBetaName(witnessAlphaName);
+    setImportNotice(prev => ({ ...prev, A: prev.B, B: prev.A }));
+    lastImportRef.current = { A: lastImportRef.current.B, B: lastImportRef.current.A };
   };
+
+  // ── Import: TXT/MD/CSV (encoding detected), TEI/XML, HTML, DOCX, ODT, and ICoMa packages ──
+  const importNoteText = useCallback(
+    (n: ImportNote) => tx(lang, n.key, { n: n.n !== undefined ? fmtInt(lang, n.n) : '', v: n.v ?? '' }),
+    [lang]
+  );
+
+  const applySession = useCallback(
+    (s: ImportedSession) => {
+      setSourceText(s.witnessA.text);
+      setTargetText(s.witnessB.text);
+      setWitnessAlphaName(s.witnessA.name);
+      setWitnessBetaName(s.witnessB.name);
+      if (s.config) setConfig(prev => sanitizeConfig(prev, s.config));
+      setActiveExampleKey(null);
+      lastImportRef.current = {};
+      setImportNotice({ session: { tone: 'ok', text: tx(lang, 'imp.session', { v: s.version ?? '' }), details: [] } });
+      setPendingRun(true);
+    },
+    [lang]
+  );
+
+  const importInto = useCallback(
+    async (side: 'A' | 'B', file: File, reading: TeiReading = 'normalised') => {
+      try {
+        const r = await importFile(file, { teiReading: reading });
+        if (r.kind === 'session') return applySession(r);
+        if (side === 'A') {
+          setSourceText(r.text);
+          setWitnessAlphaName(r.name);
+        } else {
+          setTargetText(r.text);
+          setWitnessBetaName(r.name);
+        }
+        setActiveExampleKey(null);
+        lastImportRef.current[side] = file;
+        setImportNotice(prev => ({
+          ...prev,
+          session: undefined,
+          [side]: {
+            tone: 'ok',
+            text: tx(lang, 'imp.loaded', { format: r.format, chars: fmtInt(lang, r.text.length) }),
+            details: r.notes.map(importNoteText),
+            tei: r.format === 'TEI' ? { reading } : undefined,
+          },
+        }));
+      } catch (err) {
+        console.warn('[ICoMa] import failed', err);
+        const key = err instanceof ImportError ? err.key : 'imp.err.generic';
+        setImportNotice(prev => ({ ...prev, [side]: { tone: 'error', text: `${file.name}: ${tx(lang, key)}`, details: [] } }));
+      }
+    },
+    [lang, applySession, importNoteText]
+  );
 
   const handleFileUpload = (side: 'A' | 'B') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      const cleanName = file.name.replace(/\.[^/.]+$/, '');
-      if (side === 'A') {
-        setSourceText(text);
-        setWitnessAlphaName(cleanName);
-      } else {
-        setTargetText(text);
-        setWitnessBetaName(cleanName);
-      }
-      setActiveExampleKey(null);
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (file) void importInto(side, file);
   };
+
+  const handlePackageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void importInto('A', file);
+  };
+
+  /** One file → that witness; two files → α and β; a package → both, with settings. */
+  const handleDrop = (side: 'A' | 'B') => (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragSide(null);
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (!files.length) return;
+    if (files.length >= 2) {
+      void importInto('A', files[0]);
+      void importInto('B', files[1]);
+    } else void importInto(side, files[0]);
+  };
+  const dragProps = (side: 'A' | 'B') => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (dragSide !== side) setDragSide(side);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragSide(null);
+    },
+    onDrop: handleDrop(side),
+  });
+
+  // A restored package runs the collation as soon as its texts are in place
+  useEffect(() => {
+    if (pendingRun && sourceText && targetText && !isProcessing) {
+      setPendingRun(false);
+      performAnalysis();
+    }
+  }, [pendingRun, sourceText, targetText, isProcessing, performAnalysis]);
+
+  const wordsA = useMemo(() => countWords(sourceText), [sourceText]);
+  const wordsB = useMemo(() => countWords(targetText), [targetText]);
 
   // Global keyboard shortcuts: Cmd/Ctrl+Enter to run, Left/Right to step matches, Esc to deselect
   useEffect(() => {
@@ -835,6 +1001,14 @@ const App: React.FC = () => {
               </div>
               <div className="flex items-center gap-1.5">
                 <button
+                  onClick={() => packageInputRef.current?.click()}
+                  className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
+                  title={tx(lang, 'imp.openPackage.title')}
+                  data-testid="open-package"
+                >
+                  ⤓ {tx(lang, 'imp.openPackage')}
+                </button>
+                <button
                   onClick={handleSwapTexts}
                   className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
                   title="Swap Source and Target texts"
@@ -843,7 +1017,7 @@ const App: React.FC = () => {
                 </button>
                 {(sourceText || targetText) && (
                   <button
-                    onClick={() => { setSourceText(''); setTargetText(''); setActiveExampleKey(null); }}
+                    onClick={() => { setSourceText(''); setTargetText(''); setActiveExampleKey(null); setImportNotice({}); lastImportRef.current = {}; }}
                     className="text-[10px] px-2 py-1 bg-white border border-gray-200 hover:border-red-300 text-gray-500 hover:text-red-600 rounded font-semibold transition-colors"
                     title="Clear both text fields"
                   >
@@ -862,8 +1036,14 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            <input ref={fileInputARef} type="file" accept=".txt,.md,.xml,.csv,.json" className="hidden" onChange={handleFileUpload('A')} />
-            <input ref={fileInputBRef} type="file" accept=".txt,.md,.xml,.csv,.json" className="hidden" onChange={handleFileUpload('B')} />
+            <input ref={fileInputARef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('A')} data-testid="file-input-a" />
+            <input ref={fileInputBRef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('B')} data-testid="file-input-b" />
+            <input ref={packageInputRef} type="file" accept=".zip" className="hidden" onChange={handlePackageUpload} data-testid="package-input" />
+            {importNotice.session && (
+              <div className="-mt-2 mb-3">
+                <ImportNoticeBar notice={importNotice.session} lang={lang} testId="import-session" onDismiss={() => setImportNotice(prev => ({ ...prev, session: undefined }))} />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="flex flex-col" data-tour="step-source">
@@ -884,15 +1064,35 @@ const App: React.FC = () => {
                      <HelpButton topic="witnessAlpha" onClick={setActiveHelpModal} />
                    </div>
                    <div className="flex items-center gap-2 shrink-0">
-                     <button onClick={() => fileInputARef.current?.click()} className="text-[9px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors" title="Upload .txt / .md / .xml file">
-                       + File
+                     <button onClick={() => fileInputARef.current?.click()} className="text-[9px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-a">
+                       {tx(lang, 'imp.file')}
                      </button>
                      <span className="text-[9px] text-gray-400 font-mono">
-                       {sourceText.trim() ? sourceText.trim().split(/\s+/).length : 0}w · {sourceText.length} {t(lang, 'chars')}
+                       {fmtInt(lang, wordsA)}w · {fmtInt(lang, sourceText.length)} {t(lang, 'chars')}
                      </span>
                    </div>
                 </div>
-                <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={t(lang, 'Insert primary text (Source)...')} dir="auto" />
+                <div className="relative" {...dragProps('A')} data-testid="drop-a">
+                  <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  {dragSide === 'A' && (
+                    <div className="absolute inset-0 rounded-md border-2 border-dashed border-blue-400 bg-blue-50/85 flex items-center justify-center pointer-events-none">
+                      <span className="text-[12px] font-semibold text-blue-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
+                    </div>
+                  )}
+                </div>
+                {importNotice.A && (
+                  <ImportNoticeBar
+                    notice={importNotice.A!}
+                    lang={lang}
+                    testId="import-notice-a"
+                    onDismiss={() => setImportNotice(prev => ({ ...prev, A: undefined }))}
+                    onSwitch={
+                      lastImportRef.current.A && importNotice.A!.tei
+                        ? () => void importInto('A', lastImportRef.current.A!, importNotice.A!.tei!.reading === 'normalised' ? 'diplomatic' : 'normalised')
+                        : undefined
+                    }
+                  />
+                )}
               </div>
 
               <div className="flex flex-col" data-tour="step-target">
@@ -913,15 +1113,35 @@ const App: React.FC = () => {
                      <HelpButton topic="witnessBeta" onClick={setActiveHelpModal} />
                    </div>
                    <div className="flex items-center gap-2 shrink-0">
-                     <button onClick={() => fileInputBRef.current?.click()} className="text-[9px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors" title="Upload .txt / .md / .xml file">
-                       + File
+                     <button onClick={() => fileInputBRef.current?.click()} className="text-[9px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-b">
+                       {tx(lang, 'imp.file')}
                      </button>
                      <span className="text-[9px] text-gray-400 font-mono">
-                       {targetText.trim() ? targetText.trim().split(/\s+/).length : 0}w · {targetText.length} {t(lang, 'chars')}
+                       {fmtInt(lang, wordsB)}w · {fmtInt(lang, targetText.length)} {t(lang, 'chars')}
                      </span>
                    </div>
                 </div>
-                <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={t(lang, 'Insert comparative text (Target)...')} dir="auto" />
+                <div className="relative" {...dragProps('B')} data-testid="drop-b">
+                  <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  {dragSide === 'B' && (
+                    <div className="absolute inset-0 rounded-md border-2 border-dashed border-amber-400 bg-amber-50/85 flex items-center justify-center pointer-events-none">
+                      <span className="text-[12px] font-semibold text-amber-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
+                    </div>
+                  )}
+                </div>
+                {importNotice.B && (
+                  <ImportNoticeBar
+                    notice={importNotice.B!}
+                    lang={lang}
+                    testId="import-notice-b"
+                    onDismiss={() => setImportNotice(prev => ({ ...prev, B: undefined }))}
+                    onSwitch={
+                      lastImportRef.current.B && importNotice.B!.tei
+                        ? () => void importInto('B', lastImportRef.current.B!, importNotice.B!.tei!.reading === 'normalised' ? 'diplomatic' : 'normalised')
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -969,6 +1189,22 @@ const App: React.FC = () => {
                       </div>
                       <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
                     </div>
+                  </div>
+                  <div data-testid="normalization">
+                    <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'norm.title')}</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {NORMALIZE_KEYS.map(k => (
+                        <ChipToggle
+                          key={k}
+                          active={!!config.normalize?.[k]}
+                          title={rt(lang, `norm.${k}`)}
+                          onClick={() => setConfig(c => ({ ...c, normalize: { ...c.normalize, [k]: !c.normalize?.[k] } }))}
+                        >
+                          <span data-norm={k}>{tx(lang, `norm.ui.${k}`)}</span>
+                        </ChipToggle>
+                      ))}
+                    </div>
+                    <p className="text-[9.5px] leading-snug text-gray-400 mt-1">{tx(lang, 'norm.note')}</p>
                   </div>
                 </div>
               </div>
@@ -1214,7 +1450,7 @@ const App: React.FC = () => {
 
             {/* Parallel Text Reader + Match Gallery Row */}
             {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'reader') && (
-              <div className={`grid grid-cols-1 xl:grid-cols-12 gap-6 ${activeWorkspaceTab === 'reader' ? 'h-[76vh] min-h-[620px]' : 'h-[620px]'}`}>
+              <div ref={readerRowRef} className={`grid grid-cols-1 xl:grid-cols-12 gap-6 scroll-mt-28 ${activeWorkspaceTab === 'reader' ? 'h-[76vh] min-h-[620px]' : 'h-[620px]'}`}>
                 {/* Left Column: Parallel Viewer */}
                 <div className="xl:col-span-7 flex flex-col h-full bg-white shadow-sm rounded-md overflow-hidden border border-gray-200 min-h-[420px]">
                   <ParallelViewer
@@ -1280,6 +1516,22 @@ const App: React.FC = () => {
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* Synopsis & critical apparatus (reader tab; overview) */}
+            {insights && (activeWorkspaceTab === 'reader' || activeWorkspaceTab === 'overview') && (
+              <SynopsisPanel
+                ref={synopsisRef}
+                passages={insights.passages}
+                tokensA={result.tokensA}
+                tokensB={result.tokensB}
+                witnessAlphaName={witnessAlphaName}
+                witnessBetaName={witnessBetaName}
+                lang={lang}
+                fontSize={fontSize}
+                selectedMatch={selectedMatch}
+                onLocate={locateInReader}
+              />
             )}
 
             {/* Passage-level findings */}
@@ -1469,6 +1721,16 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.3.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Synopsis &amp; Critical Apparatus</strong> (Reader tab and Overview): every parallel passage word by word, and a <strong>negative apparatus with α as base text</strong> (<em>lemma ] reading β</em>, <em>om.</em>, <em>post … add.</em>, <em>orth.</em>) keyed to α word numbers; filter by kind of difference, copy or download as text. Compared in the background, visible passages first.</li>
+                  <li><strong>Import</strong> of TEI/XML (normalised or diplomatic reading: <code>choice</code>, <code>app</code>, <code>lb break="no"</code>, notes and deletions handled), Word (.docx, tracked deletions dropped), OpenDocument (.odt), HTML and Markdown; text encodings detected (UTF-8/16, Shift_JIS, Windows-1252). <strong>Drag and drop</strong> one file per witness, or two at once.</li>
+                  <li><strong>Open package</strong>: a research package from the export centre restores both witnesses, their names and the settings, and runs the collation again.</li>
+                  <li><strong>Normalisation for matching</strong> (optional): diacritics and supralinear strokes, Coptic spellings (ϯ = ⲧⲓ, ⲑ = ⲧϩ, ⲫ = ⲡϩ, ⲭ = ⲕϩ, ⲯ = ⲡⲥ, ⲝ = ⲕⲥ, ⲉⲓ = ⲓ), Latin u/v and i/j, Hebrew and Arabic letter forms. Texts are still shown and exported as transcribed; the setting is recorded in every report.</li>
+                  <li>The research package now includes the apparatus as plain text (<code>data/apparatus.txt</code>).</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.2.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
