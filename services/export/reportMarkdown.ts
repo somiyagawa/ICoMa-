@@ -1,0 +1,159 @@
+/** Markdown report — for notes, wikis, GitHub, Obsidian; figures are linked from figures/. */
+import { joinWords, needsSpace, type DiffUnit } from './textDiff';
+import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+
+const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const tbl = (head: string[], rows: string[][], align?: ('l' | 'r')[]) =>
+  [
+    `| ${head.map(cell).join(' | ')} |`,
+    `| ${head.map((_, i) => (align?.[i] === 'r' ? '---:' : '---')).join(' | ')} |`,
+    ...rows.map(r => `| ${r.map(cell).join(' | ')} |`),
+  ].join('\n');
+
+/** Inline markup: ==variant==, ~~only here~~ is avoided (it reads as deletion); use [+ +] / [- -]. */
+function unitsMd(units: DiffUnit[], side: 'alpha' | 'beta'): string {
+  let out = '';
+  let last = '';
+  for (const u of units) {
+    const mine = side === 'alpha' ? u.alpha : u.beta;
+    const text = joinWords(mine);
+    let piece: string;
+    if (u.kind === 'same') piece = u.orthographic ? `*${text}*` : text;
+    else if (u.kind === 'variant') piece = `**${text}**`;
+    else if ((u.kind === 'alphaOnly' && side === 'alpha') || (u.kind === 'betaOnly' && side === 'beta')) piece = `[+${text}+]`;
+    else piece = '⁁';
+    const first = piece === '⁁' ? '⁁' : mine[0] ?? '';
+    out += (out && needsSpace(last, first) ? ' ' : '') + piece;
+    last = piece === '⁁' ? '⁁' : mine[mine.length - 1] ?? last;
+  }
+  return out;
+}
+
+export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string } = {}): string {
+  const t = m.t;
+  const { order, unique, formulae, passages } = m.insights;
+  const { tokensA, tokensB } = m.result;
+  const out: string[] = [];
+  out.push(`# ${m.title}: ${m.subtitle}`, '', `_${t('rep.generated', { date: m.dateText, version: m.version })}_`, '');
+  let n = 0;
+  const h2 = (s: string) => out.push(`## ${++n}. ${s}`, '');
+
+  h2(t('sec.summary'));
+  m.summary.forEach(p => out.push(p, ''));
+
+  h2(t('sec.settings'));
+  out.push(tbl([t('lbl.witness'), t('lbl.name'), t('lbl.tokens'), t('lbl.chars')], m.witnessRows.map(w => [w.tag, w.name, m.fmtInt(w.tokens), m.fmtInt(w.chars)]), ['l', 'l', 'r', 'r']), '');
+  out.push(tbl([t('lbl.metric'), t('lbl.value')], m.settings.map(r => [r.label, r.value])), '');
+
+  h2(t('sec.stats'));
+  out.push(tbl([t('lbl.metric'), t('lbl.value')], m.stats.map(r => [r.label, r.value]), ['l', 'r']), '');
+
+  h2(t('sec.synopsis'));
+  out.push(`_${t('note.synopsis', { n: m.fmtInt(m.synopsis.length), total: m.fmtInt(passages.length) })}_`, '');
+  out.push(`${t('leg.title')}: **${t('leg.variant')}** · *${t('leg.ortho')}* · [+…+] ${t('leg.alphaOnly')} / ${t('leg.betaOnly')} · ⁁ ${t('leg.gap')}`, '');
+  for (const s of m.synopsis) {
+    out.push(
+      `**${t('lbl.passage')} ${s.n}** — α ${s.passage.sStart + 1}–${s.passage.sEnd} · β ${s.passage.tStart + 1}–${s.passage.tEnd} · ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} % · ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}`,
+      '',
+      `> **α** ${unitsMd(s.units, 'alpha')}`,
+      '>',
+      `> **β** ${unitsMd(s.units, 'beta')}`,
+      ''
+    );
+  }
+
+  h2(t('sec.transpositions'));
+  const trans = order.displaced.slice(0, m.limits.transpositions);
+  out.push(
+    trans.length
+      ? tbl(
+          [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), t('lbl.sim'), t('lbl.text')],
+          trans.map(d => [
+            `${d.passage.sStart + 1}–${d.passage.sEnd}`,
+            `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+            driftText(m, d.drift),
+            d.passage.maxSim.toFixed(1),
+            tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30),
+          ]),
+          ['l', 'l', 'l', 'r', 'l']
+        )
+      : t('note.none'),
+    ''
+  );
+
+  h2(t('sec.unique'));
+  for (const [tag, name, spans, tokens] of [
+    ['α', m.witnessA, unique.spansA, tokensA],
+    ['β', m.witnessB, unique.spansB, tokensB],
+  ] as const) {
+    out.push(`### ${tag} · ${name}`, '');
+    out.push(
+      spans.length
+        ? tbl(
+            [t('lbl.where'), t('lbl.length'), t('lbl.text')],
+            spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, String(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
+            ['l', 'r', 'l']
+          )
+        : t('note.none'),
+      ''
+    );
+  }
+
+  h2(t('sec.formulae'));
+  out.push(
+    formulae.length
+      ? tbl(
+          [t('lbl.phrase'), t('lbl.length'), t('lbl.occA'), t('lbl.occB')],
+          formulae.slice(0, m.limits.formulae).map(f => [f.text, String(f.length), String(f.occurrencesA), String(f.occurrencesB)]),
+          ['l', 'r', 'r', 'r']
+        )
+      : t('note.none'),
+    ''
+  );
+
+  h2(t('sec.matches'));
+  out.push(`_${t('note.matches', { n: m.fmtInt(m.topMatches.length), m: m.fmtInt(m.matches.length) })}_`, '');
+  out.push(
+    tbl(
+      [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
+      m.topMatches.map((x, i) => {
+        const L = Math.max(1, x.length || 1);
+        return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + L}`, x.sourcePhrase, x.targetPhrase];
+      }),
+      ['r', 'r', 'l', 'l', 'l', 'l']
+    ),
+    ''
+  );
+
+  if (m.figures.length) {
+    h2(t('sec.figures'));
+    m.figures.forEach((f, i) => {
+      const cap = t(`fig.${f.slug}`) === `fig.${f.slug}` ? f.label : t(`fig.${f.slug}`);
+      out.push(`![${t('lbl.figure')} ${i + 1}. ${cap}](${opts.figurePath ?? 'figures/'}${String(i + 1).padStart(2, '0')}-${f.slug}.svg)`, '', `*${t('lbl.figure')} ${i + 1}. ${cap}*`, '');
+    });
+  }
+
+  const ai = m.ai.filter(r => !r.error);
+  if (ai.length) {
+    h2(t('sec.ai'));
+    for (const r of ai) {
+      out.push(`### ${r.provider} · ${r.model}`, '');
+      if (r.summary) out.push(r.summary, '');
+      if (r.overallAssessment) out.push(`**${t('lbl.overall')}:** ${r.overallAssessment}`, '');
+      if (r.matches?.length)
+        out.push(
+          tbl(
+            [t('lbl.category'), 'α', 'β', t('lbl.confidence'), t('lbl.explanation')],
+            r.matches.map(x => [aiCategory(x.category), x.sourcePassage ?? '', x.targetPassage ?? '', String(x.confidence ?? ''), x.explanation ?? ''])
+          ),
+          ''
+        );
+    }
+  }
+
+  h2(t('sec.method'));
+  m.method.forEach(p => out.push(p, ''));
+  h2(t('sec.cite'));
+  out.push(t('cite.lead'), '', m.citation.text, '', '```bibtex', m.citation.bibtex, '```', '');
+  return out.join('\n');
+}

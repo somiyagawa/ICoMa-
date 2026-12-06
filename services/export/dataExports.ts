@@ -1,0 +1,332 @@
+/**
+ * Data exports built from the report model: an Excel workbook with one sheet per
+ * finding, CSV files and a complete JSON document. These always carry every row
+ * in scope (the printed reports show only the top of each list).
+ */
+import type { Match } from '../../types';
+import type { DiffUnit } from './textDiff';
+import { agreement, joinWords } from './textDiff';
+import { aiCategory, tokenText, type ReportModel } from './reportModel';
+import { buildXlsx, type SheetSpec } from './xlsx';
+
+const csvCell = (v: string | number | boolean) => {
+  const s = String(v);
+  return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const BOM = '﻿';
+export const toCSV = (head: string[], rows: (string | number | boolean)[][]) => BOM + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
+const L = (m: Match) => Math.max(1, m.length || 1);
+
+/** Passage id of each match (by containment), for cross-referencing sheets. */
+function passageOf(model: ReportModel): Map<Match, number> {
+  const out = new Map<Match, number>();
+  const ps = model.insights.passages;
+  // passages are sorted by sStart; matches too after sorting — two-pointer sweep with a short active list
+  const ms = [...model.matches].sort((a, b) => a.sourcePosition - b.sourcePosition);
+  let k = 0;
+  let active: typeof ps[number][] = [];
+  for (const m of ms) {
+    while (k < ps.length && ps[k].sStart <= m.sourcePosition) active.push(ps[k++]);
+    active = active.filter(p => p.sEnd > m.sourcePosition);
+    const p = active.find(p => m.targetPosition >= p.tStart && m.targetPosition < p.tEnd);
+    if (p) out.set(m, p.id + 1);
+  }
+  return out;
+}
+
+export function matchesCSV(model: ReportModel): string {
+  const pid = passageOf(model);
+  return toCSV(
+    ['rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text'],
+    model.matches.map((m, i) => [i + 1, m.similarity.toFixed(2), m.sourcePosition + 1, m.sourcePosition + L(m), m.targetPosition + 1, m.targetPosition + L(m), L(m), pid.get(m) ?? '', m.sourcePhrase, m.targetPhrase])
+  );
+}
+
+export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
+  const { passages, order } = model.insights;
+  const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
+  const { tokensA, tokensB } = model.result;
+  return toCSV(
+    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'in_common_order', 'drift', 'alpha_text', 'beta_text'],
+    passages.map(p => {
+      const u = diffs.get(p.id);
+      return [
+        p.id + 1,
+        p.sStart + 1,
+        p.sEnd,
+        p.tStart + 1,
+        p.tEnd,
+        p.maxSim.toFixed(2),
+        p.meanSim.toFixed(2),
+        p.windows,
+        u ? agreement(u).toFixed(3) : '',
+        !displaced.has(p.id),
+        displaced.has(p.id) ? displaced.get(p.id)!.toFixed(3) : '',
+        tokenText(tokensA, p.sStart, p.sEnd),
+        tokenText(tokensB, p.tStart, p.tEnd),
+      ];
+    })
+  );
+}
+
+/** Every reading that differs inside a passage — a variant list. */
+export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) {
+  const rows: { passage: number; kind: string; alpha: string; beta: string; alphaPos: string; betaPos: string }[] = [];
+  for (const p of model.insights.passages) {
+    const units = diffs.get(p.id);
+    if (!units) continue;
+    let ai = p.sStart,
+      bi = p.tStart;
+    for (const u of units) {
+      if (u.kind !== 'same' || u.orthographic) {
+        rows.push({
+          passage: p.id + 1,
+          kind: u.kind === 'same' ? 'orthographic' : u.kind === 'variant' ? 'substitution' : u.kind === 'alphaOnly' ? 'alpha-only' : 'beta-only',
+          alpha: joinWords(u.alpha),
+          beta: joinWords(u.beta),
+          alphaPos: u.alpha.length ? `${ai + 1}${u.alpha.length > 1 ? '–' + (ai + u.alpha.length) : ''}` : `‸${ai + 1}`,
+          betaPos: u.beta.length ? `${bi + 1}${u.beta.length > 1 ? '–' + (bi + u.beta.length) : ''}` : `‸${bi + 1}`,
+        });
+      }
+      ai += u.alpha.length;
+      bi += u.beta.length;
+    }
+  }
+  return rows;
+}
+
+export function variantsCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
+  return toCSV(
+    ['passage', 'type', 'alpha_position', 'alpha_reading', 'beta_position', 'beta_reading'],
+    variantRows(model, diffs).map(r => [r.passage, r.kind, r.alphaPos, r.alpha, r.betaPos, r.beta])
+  );
+}
+
+const KIND_LABEL: Record<string, string> = { orthographic: 'leg.ortho', substitution: 'leg.variant', 'alpha-only': 'leg.alphaOnly', 'beta-only': 'leg.betaOnly' };
+
+export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>): Uint8Array {
+  const t = model.t;
+  const { passages, order, unique, formulae } = model.insights;
+  const { tokensA, tokensB } = model.result;
+  const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
+  const pid = passageOf(model);
+  const sheets: SheetSpec[] = [];
+
+  // 1 · Summary (key–value, not a table)
+  const sum: (string | number)[][] = [
+    [model.title, model.subtitle],
+    [t('rep.generated', { date: model.dateText, version: model.version }), ''],
+    ['', ''],
+    ...model.witnessRows.map(w => [`${t('lbl.witness')} ${w.tag}`, `${w.name} — ${model.fmtInt(w.tokens)} ${t('lbl.tokens')}, ${model.fmtInt(w.chars)} ${t('lbl.chars')}`]),
+    ...model.settings.map(r => [r.label, r.value]),
+    ['', ''],
+    ...model.stats.map(r => [r.label, r.value]),
+    ['', ''],
+    ...model.summary.map((p, i) => [i === 0 ? t('sec.summary') : '', p]),
+    ['', ''],
+    [t('sec.cite'), model.citation.text],
+  ];
+  sheets.push({ name: t('sec.summary'), columns: [{ header: t('lbl.metric'), width: 34 }, { header: t('lbl.value'), width: 110, kind: 'wrap' }], rows: sum, table: false });
+
+  // 2 · Matches
+  sheets.push({
+    name: 'Matches',
+    columns: [
+      { header: t('lbl.rank'), width: 7, kind: 'int' },
+      { header: t('lbl.sim'), width: 10, kind: 'dec' },
+      { header: 'α start', width: 9, kind: 'int' },
+      { header: 'α end', width: 9, kind: 'int' },
+      { header: 'β start', width: 9, kind: 'int' },
+      { header: 'β end', width: 9, kind: 'int' },
+      { header: t('lbl.length'), width: 8, kind: 'int' },
+      { header: t('lbl.passage'), width: 9, kind: 'int' },
+      { header: `α · ${model.witnessA}`, width: 48 },
+      { header: `β · ${model.witnessB}`, width: 48 },
+    ],
+    rows: model.matches.map((m, i) => [i + 1, Math.round(m.similarity * 10) / 10, m.sourcePosition + 1, m.sourcePosition + L(m), m.targetPosition + 1, m.targetPosition + L(m), L(m), pid.get(m), m.sourcePhrase, m.targetPhrase]),
+  });
+
+  // 3 · Passages
+  sheets.push({
+    name: 'Passages',
+    columns: [
+      { header: t('lbl.passage'), width: 9, kind: 'int' },
+      { header: 'α start', width: 9, kind: 'int' },
+      { header: 'α end', width: 9, kind: 'int' },
+      { header: 'β start', width: 9, kind: 'int' },
+      { header: 'β end', width: 9, kind: 'int' },
+      { header: `${t('lbl.sim')} (max)`, width: 11, kind: 'dec' },
+      { header: `${t('lbl.sim')} (mean)`, width: 11, kind: 'dec' },
+      { header: t('lbl.agreement'), width: 11, kind: 'pct' },
+      { header: t('lbl.orderShare'), width: 12 },
+      { header: t('lbl.drift'), width: 10, kind: 'pct' },
+      { header: `α · ${model.witnessA}`, width: 60, kind: 'wrap' },
+      { header: `β · ${model.witnessB}`, width: 60, kind: 'wrap' },
+    ],
+    rows: passages.map(p => {
+      const u = diffs.get(p.id);
+      return [
+        p.id + 1,
+        p.sStart + 1,
+        p.sEnd,
+        p.tStart + 1,
+        p.tEnd,
+        Math.round(p.maxSim * 10) / 10,
+        Math.round(p.meanSim * 10) / 10,
+        u ? agreement(u) : undefined,
+        !displaced.has(p.id),
+        displaced.get(p.id),
+        tokenText(tokensA, p.sStart, p.sEnd, 400),
+        tokenText(tokensB, p.tStart, p.tEnd, 400),
+      ];
+    }),
+  });
+
+  // 4 · Variants
+  const vr = variantRows(model, diffs);
+  sheets.push({
+    name: 'Variants',
+    columns: [
+      { header: t('lbl.passage'), width: 9, kind: 'int' },
+      { header: t('lbl.category'), width: 15 },
+      { header: t('lbl.alphaPos'), width: 12 },
+      { header: `α · ${model.witnessA}`, width: 40 },
+      { header: t('lbl.betaPos'), width: 12 },
+      { header: `β · ${model.witnessB}`, width: 40 },
+    ],
+    rows: vr.map(r => [r.passage, KIND_LABEL[r.kind] ? t(KIND_LABEL[r.kind]) : r.kind, r.alphaPos, r.alpha, r.betaPos, r.beta]),
+  });
+
+  // 5 · Transpositions
+  sheets.push({
+    name: 'Transpositions',
+    columns: [
+      { header: t('lbl.passage'), width: 9, kind: 'int' },
+      { header: 'α start', width: 9, kind: 'int' },
+      { header: 'α end', width: 9, kind: 'int' },
+      { header: 'β start', width: 9, kind: 'int' },
+      { header: 'β end', width: 9, kind: 'int' },
+      { header: t('lbl.drift'), width: 10, kind: 'pct' },
+      { header: t('lbl.sim'), width: 10, kind: 'dec' },
+      { header: `α · ${model.witnessA}`, width: 70, kind: 'wrap' },
+    ],
+    rows: order.displaced.map(d => [d.passage.id + 1, d.passage.sStart + 1, d.passage.sEnd, d.passage.tStart + 1, d.passage.tEnd, d.drift, Math.round(d.passage.maxSim * 10) / 10, tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 200)]),
+  });
+
+  // 6 · Unique material
+  const uRows: (string | number)[][] = [];
+  unique.spansA.forEach(s => uRows.push(['α', s.start + 1, s.end, s.end - s.start, tokenText(tokensA, s.start, s.end, 400)]));
+  unique.spansB.forEach(s => uRows.push(['β', s.start + 1, s.end, s.end - s.start, tokenText(tokensB, s.start, s.end, 400)]));
+  sheets.push({
+    name: 'Unique',
+    columns: [
+      { header: t('lbl.witness'), width: 9 },
+      { header: 'start', width: 9, kind: 'int' },
+      { header: 'end', width: 9, kind: 'int' },
+      { header: t('lbl.length'), width: 9, kind: 'int' },
+      { header: t('lbl.text'), width: 100, kind: 'wrap' },
+    ],
+    rows: uRows,
+  });
+
+  // 7 · Formulae
+  sheets.push({
+    name: 'Formulae',
+    columns: [
+      { header: t('lbl.phrase'), width: 50 },
+      { header: t('lbl.length'), width: 9, kind: 'int' },
+      { header: t('lbl.occA'), width: 8, kind: 'int' },
+      { header: t('lbl.occB'), width: 8, kind: 'int' },
+      { header: `α ${t('lbl.where')}`, width: 30 },
+      { header: `β ${t('lbl.where')}`, width: 30 },
+    ],
+    rows: formulae.map(f => [f.text, f.length, f.occurrencesA, f.occurrencesB, f.sitesA.map(x => x + 1).join(', '), f.sitesB.map(x => x + 1).join(', ')]),
+  });
+
+  // 8 · AI (only when present)
+  const ai = model.ai.filter(r => !r.error && r.matches?.length);
+  if (ai.length) {
+    sheets.push({
+      name: 'AI',
+      columns: [
+        { header: t('lbl.provider'), width: 26 },
+        { header: t('lbl.category'), width: 20 },
+        { header: `α · ${model.witnessA}`, width: 40, kind: 'wrap' },
+        { header: `β · ${model.witnessB}`, width: 40, kind: 'wrap' },
+        { header: t('lbl.confidence'), width: 11, kind: 'int' },
+        { header: t('lbl.explanation'), width: 70, kind: 'wrap' },
+        { header: t('lbl.possibleSource'), width: 30, kind: 'wrap' },
+      ],
+      rows: ai.flatMap(r =>
+        r.matches.map(x => [`${r.provider} · ${r.model}`, aiCategory(x.category), x.sourcePassage ?? '', x.targetPassage ?? '', x.confidence, x.explanation ?? '', x.possibleSource ?? ''])
+      ),
+    });
+  }
+
+  return buildXlsx(sheets, { title: `${model.title} — ${model.subtitle}`, creator: `ICoMa ${model.version}` });
+}
+
+export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
+  const { passages, order, unique, formulae } = model.insights;
+  const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
+  const pid = passageOf(model);
+  const doc = {
+    generator: { name: 'ICoMa — Intertextuality Collation Machine', version: model.version, url: 'https://i-co-ma.vercel.app' },
+    generated: model.generated.toISOString(),
+    positions: '1-based token indices; end inclusive',
+    witnesses: model.witnessRows.map(w => ({ siglum: w.tag, name: w.name, tokens: w.tokens, characters: w.chars })),
+    settings: model.config,
+    engine: model.result.stats.engine ?? null,
+    scope: model.scopeNote ?? 'all matches',
+    statistics: {
+      matches: model.matches.length,
+      passages: passages.length,
+      meanSimilarity: model.matches.length ? model.matches.reduce((s, m) => s + m.similarity, 0) / model.matches.length : 0,
+      orderShare: order.orderShare,
+      kendallTau: order.tau,
+      transposedPassages: order.displaced.length,
+      verbatimShare: model.insights.verbatimShare,
+      unmatchedTokensAlpha: unique.uncoveredA,
+      unmatchedTokensBeta: unique.uncoveredB,
+    },
+    summary: model.summary,
+    matches: model.matches.map(m => ({
+      similarity: Number(m.similarity.toFixed(3)),
+      passage: pid.get(m) ?? null,
+      alpha: { start: m.sourcePosition + 1, end: m.sourcePosition + L(m), text: m.sourcePhrase },
+      beta: { start: m.targetPosition + 1, end: m.targetPosition + L(m), text: m.targetPhrase },
+    })),
+    passages: passages.map(p => {
+      const u = diffs.get(p.id);
+      return {
+        id: p.id + 1,
+        alpha: { start: p.sStart + 1, end: p.sEnd },
+        beta: { start: p.tStart + 1, end: p.tEnd },
+        maxSimilarity: Number(p.maxSim.toFixed(3)),
+        meanSimilarity: Number(p.meanSim.toFixed(3)),
+        windows: p.windows,
+        wordAgreement: u ? Number(agreement(u).toFixed(4)) : null,
+        inCommonOrder: !displaced.has(p.id),
+        drift: displaced.has(p.id) ? Number(displaced.get(p.id)!.toFixed(4)) : null,
+        alignment: u?.map(x => ({ type: x.kind === 'same' && x.orthographic ? 'orthographic' : x.kind, alpha: joinWords(x.alpha), beta: joinWords(x.beta) })),
+      };
+    }),
+    uniqueMaterial: {
+      alpha: unique.spansA.map(s => ({ start: s.start + 1, end: s.end, text: tokenText(model.result.tokensA, s.start, s.end) })),
+      beta: unique.spansB.map(s => ({ start: s.start + 1, end: s.end, text: tokenText(model.result.tokensB, s.start, s.end) })),
+    },
+    recurringFormulae: formulae.map(f => ({ text: f.text, length: f.length, alpha: f.sitesA.map(x => x + 1), beta: f.sitesB.map(x => x + 1) })),
+    ai: model.ai
+      .filter(r => !r.error)
+      .map(r => ({
+        provider: r.provider,
+        model: r.model,
+        summary: r.summary,
+        overallAssessment: r.overallAssessment,
+        matches: (r.matches ?? []).map(x => ({ category: aiCategory(x.category), alpha: x.sourcePassage, beta: x.targetPassage, confidence: x.confidence, explanation: x.explanation, possibleSource: x.possibleSource })),
+      })),
+    citation: model.citation.text,
+  };
+  return JSON.stringify(doc, null, 1);
+}

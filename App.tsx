@@ -18,7 +18,6 @@ import MatchGalleryList from './components/MatchGalleryList';
 import HistoryPanel from './components/HistoryPanel';
 import { HistorySession, saveSession } from './services/historyDB';
 import { runOnnxAnalysis, OnnxAnalysisProgress } from './services/onnxAnalysis';
-import { downloadReport, ReportData, captureChartFromRef, ChartImage } from './services/reportGenerator';
 import OnboardingGuide from './components/OnboardingGuide';
 import MatchDetailModal from './components/MatchDetailModal';
 import CircularArcDiagram from './components/CircularArcDiagram';
@@ -29,7 +28,11 @@ import FindingsPanel from './components/FindingsPanel';
 import MatchTable from './components/MatchTable';
 import { keyStore, setupFlag, useKeyStore } from './services/apiKeyStore';
 import { computeInsights } from './services/insights';
-import { downloadText, fileStem, matchesToCSV, passagesToCSV, passagesToTEI, resultToJSON } from './services/exporters';
+import ExportCenter from './components/ExportCenter';
+import { captureFigure, type Figure } from './services/export/figureCapture';
+import { buildReportModel, safeStem, ICOMA_VERSION } from './services/export/reportModel';
+import { passageDiffs } from './services/export/tei';
+import { produce, saveBlob, type ExportFormat } from './services/export/exportService';
 import { fmtInt, tx } from './services/i18nExtra';
 
 const EXAMPLES = {
@@ -261,7 +264,6 @@ const App: React.FC = () => {
   const [onnxProgress, setOnnxProgress] = useState<OnnxAnalysisProgress | null>(null);
   const [collationProgress, setCollationProgress] = useState<CollationProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const [showReportMenu, setShowReportMenu] = useState(false);
   const [aiAnalysisResults, setAiAnalysisResults] = useState<any[]>([]);
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try { return localStorage.getItem('icoma-onboarding-dismissed') !== 'true'; } catch { return true; }
@@ -285,12 +287,6 @@ const App: React.FC = () => {
   const fileInputBRef = useRef<HTMLInputElement>(null);
 
   // Close report menu on outside click
-  useEffect(() => {
-    if (!showReportMenu) return;
-    const handler = (e: MouseEvent) => setShowReportMenu(false);
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
-  }, [showReportMenu]);
 
   // Refs for chart containers (fullscreen + download)
   const alignmentFlowRef = useRef<HTMLDivElement>(null);
@@ -430,66 +426,42 @@ const App: React.FC = () => {
     setCollationTrigger(prev => prev + 1);
   }, []);
 
-  const handleDownloadReport = useCallback(async (format: 'pdf' | 'docx' | 'latex' | 'tei-xml') => {
-    if (!result) return;
-
-    // Capture chart visualizations as PNG images
-    const chartImages: ChartImage[] = [];
-    const chartRefs: { ref: React.RefObject<HTMLDivElement | null>; label: string }[] = [
-      { ref: alignmentFlowRef, label: 'Macro-Level Alignment Flow' },
-      { ref: circularArcRef, label: 'Circular Intertextuality Chord Diagram' },
-      { ref: heatmapRef, label: 'Position Correspondence (Heatmap)' },
-      { ref: densityLandscapeRef, label: 'Reuse Density & Structural Landscape' },
-      { ref: collationExplorerRef, label: 'Length vs. Similarity & Drift Explorer' },
-      { ref: histogramRef, label: 'Similarity Distribution' },
-      { ref: networkRef, label: 'Cluster View (Network Graph)' },
-      { ref: dispersionRef, label: 'Witness Dispersion' },
+  // ── Export: figures are captured from the chart views, switching to them briefly if needed ──
+  const [showExport, setShowExport] = useState(false);
+  const activeTabRef = useRef(activeWorkspaceTab);
+  activeTabRef.current = activeWorkspaceTab;
+  const captureFigures = useCallback(async (onStatus: (s: string) => void): Promise<Figure[]> => {
+    const prev = activeTabRef.current;
+    const switched = prev !== 'overview' && prev !== 'charts';
+    if (switched) {
+      setActiveWorkspaceTab('charts');
+      await new Promise(r => setTimeout(r, 900)); // let the charts mount and settle
+    }
+    const panels: { ref: React.RefObject<HTMLDivElement | null>; slug: string; label: string }[] = [
+      { ref: alignmentFlowRef, slug: 'alignment-flow', label: 'Macro-Level Alignment Flow' },
+      { ref: circularArcRef, slug: 'circular-arc', label: 'Circular Intertextuality Diagram' },
+      { ref: heatmapRef, slug: 'heatmap', label: 'Position Correspondence (Heatmap)' },
+      { ref: densityLandscapeRef, slug: 'density', label: 'Reuse Density & Structural Landscape' },
+      { ref: collationExplorerRef, slug: 'explorer', label: 'Length vs. Similarity & Drift Explorer' },
+      { ref: histogramRef, slug: 'histogram', label: 'Similarity Distribution' },
+      { ref: networkRef, slug: 'network', label: 'Cluster View (Network Graph)' },
+      { ref: dispersionRef, slug: 'dispersion', label: 'Witness Dispersion' },
     ];
-    if (format === 'pdf' || format === 'docx') {
-      console.log('[ICoMa Report] Starting chart capture...');
-      for (const { ref, label } of chartRefs) {
-        if (ref.current) {
-          console.log(`[ICoMa Report] Capturing "${label}"... (ref exists: true, SVG found: ${!!ref.current.querySelector('svg')})`);
-          const img = await captureChartFromRef(ref.current, label);
-          if (img) {
-            chartImages.push(img);
-            console.log(`[ICoMa Report] ✓ "${label}" captured (${img.width}x${img.height})`);
-          } else {
-            console.warn(`[ICoMa Report] ✗ "${label}" capture returned null`);
-          }
-        } else {
-          console.warn(`[ICoMa Report] ✗ "${label}" ref is null (chart not rendered?)`);
-        }
+    const figures: Figure[] = [];
+    for (let i = 0; i < panels.length; i++) {
+      const { ref, slug, label } = panels[i];
+      onStatus(`${i + 1}/${panels.length}`);
+      if (!ref.current) continue;
+      try {
+        const f = await captureFigure(ref.current, slug, label);
+        if (f) figures.push(f);
+      } catch (e) {
+        console.warn('[ICoMa] figure capture failed', slug, e);
       }
-      console.log(`[ICoMa Report] Captured ${chartImages.length}/${chartRefs.length} charts`);
     }
-
-    // Format AI analysis for report
-    const aiText = aiAnalysisResults.length > 0
-      ? aiAnalysisResults.map(r =>
-          `[${r.provider} — ${r.model}]\n${r.summary}\n\nOverall: ${r.overallAssessment}\n\nMatches:\n${(r.matches || []).map((m: any, i: number) => `  ${i + 1}. [${m.category}] "${m.sourcePhrase}" ↔ "${m.targetPhrase}" — ${m.explanation}`).join('\n')}`
-        ).join('\n\n---\n\n')
-      : undefined;
-
-    const reportData: ReportData = {
-      witnessAlphaName,
-      witnessBetaName,
-      sourceText,
-      targetText,
-      config,
-      result,
-      aiAnalysis: aiText,
-      date: new Date().toLocaleString(),
-      chartImages: chartImages.length > 0 ? chartImages : undefined,
-    };
-    try {
-      await downloadReport(reportData, format);
-    } catch (err) {
-      console.error('Report generation failed:', err);
-      alert('Report generation failed. Check console for details.');
-    }
-    setShowReportMenu(false);
-  }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, aiAnalysisResults]);
+    if (switched) setActiveWorkspaceTab(prev);
+    return figures;
+  }, []);
 
   const sortedMatches = useMemo(() => {
     if (!result) return [];
@@ -528,17 +500,42 @@ const App: React.FC = () => {
     return parts.length ? `filtered: ${parts.join(', ')}` : undefined;
   }, [simFilter, matchSearch]);
 
-  const exportActions = useMemo(() => {
-    if (!result || !insights) return [];
-    const stem = fileStem(witnessAlphaName, witnessBetaName);
-    const meta = () => ({ witnessA: witnessAlphaName, witnessB: witnessBetaName, config, tokensA: result.tokensA, tokensB: result.tokensB, scopeNote: exportScope });
-    return [
-      { key: 'csv', label: tx(lang, 'export.csv'), run: () => downloadText(matchesToCSV(sortedMatches), `${stem}-matches.csv`, 'text/csv') },
-      { key: 'csvp', label: tx(lang, 'export.csvPassages'), run: () => downloadText(passagesToCSV(insights.passages, result.tokensA, result.tokensB), `${stem}-passages.csv`, 'text/csv') },
-      { key: 'json', label: tx(lang, 'export.json'), run: () => downloadText(resultToJSON(sortedMatches, insights.passages, meta()), `${stem}.json`, 'application/json') },
-      { key: 'tei', label: tx(lang, 'export.tei'), title: tx(lang, 'export.hint.tei'), run: () => downloadText(passagesToTEI(insights.passages, meta()), `${stem}-alignment.tei.xml`, 'application/xml') },
-    ];
-  }, [result, insights, sortedMatches, witnessAlphaName, witnessBetaName, config, exportScope, lang]);
+  // Quick exports from the match table: current filter, no figures
+  const quickExport = useCallback(
+    async (format: ExportFormat) => {
+      if (!result || !insights) return;
+      try {
+        const model = buildReportModel({
+          lang,
+          witnessA: witnessAlphaName,
+          witnessB: witnessBetaName,
+          textA: sourceText,
+          textB: targetText,
+          config,
+          result,
+          matches: sortedMatches,
+          scopeNote: exportScope,
+          insights,
+          figures: [],
+          ai: aiAnalysisResults,
+        });
+        const diffs = format === 'csv-matches' ? new Map() : passageDiffs(insights.passages, result.tokensA, result.tokensB);
+        saveBlob(await produce(format, { model, diffs, stem: safeStem(witnessAlphaName, witnessBetaName) }));
+      } catch (e) {
+        alert(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }));
+      }
+    },
+    [result, insights, lang, witnessAlphaName, witnessBetaName, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults]
+  );
+  const exportActions = useMemo(
+    () => [
+      { key: 'csv', label: tx(lang, 'export.csv'), run: () => quickExport('csv-matches') },
+      { key: 'xlsx', label: 'Excel', run: () => quickExport('xlsx') },
+      { key: 'tei', label: tx(lang, 'export.tei'), title: tx(lang, 'xc.tei.d'), run: () => quickExport('tei') },
+      { key: 'more', label: `${tx(lang, 'xc.open')} …`, title: tx(lang, 'xc.sub'), run: () => setShowExport(true) },
+    ],
+    [lang, quickExport]
+  );
 
   const selectedMatchIdx = useMemo(() => {
     if (!selectedMatch) return -1;
@@ -664,6 +661,22 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-academic-cream text-academic-blue pb-20 flex flex-col" style={{ fontFamily: fontFamily }}>
       {apiSetup && <ApiSetupScreen lang={lang} mode={apiSetup} onClose={() => setApiSetup(false)} />}
+      {showExport && result && (
+        <ExportCenter
+          lang={lang}
+          result={result}
+          shownMatches={sortedMatches}
+          filterNote={exportScope}
+          witnessA={witnessAlphaName}
+          witnessB={witnessBetaName}
+          textA={sourceText}
+          textB={targetText}
+          config={config}
+          ai={aiAnalysisResults}
+          captureFigures={captureFigures}
+          onClose={() => setShowExport(false)}
+        />
+      )}
       {showOnboarding && !apiSetup && (
         <OnboardingGuide lang={lang} onDismiss={() => setShowOnboarding(false)} />
       )}
@@ -718,20 +731,10 @@ const App: React.FC = () => {
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
                       <span className="hidden sm:inline">{t(lang, 'Save')}</span>
                     </button>
-                    <div className="relative">
-                      <button onClick={(e) => { e.stopPropagation(); setShowReportMenu(!showReportMenu); }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Download Report')}>
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                        <span className="hidden sm:inline">{t(lang, 'Report')}</span>
-                      </button>
-                      {showReportMenu && (
-                        <div className="absolute top-full right-0 mt-1.5 bg-white rounded-md shadow-xl border border-gray-200 py-1 z-50 min-w-[160px]">
-                          <button onClick={() => handleDownloadReport('pdf')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">PDF Report</button>
-                          <button onClick={() => handleDownloadReport('docx')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">DOCX (Word)</button>
-                          <button onClick={() => handleDownloadReport('latex')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">LaTeX (.tex)</button>
-                          <button onClick={() => handleDownloadReport('tei-xml')} className="w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-blue-50 font-mono">TEI XML (P5)</button>
-                        </div>
-                      )}
-                    </div>
+                    <button onClick={() => setShowExport(true)} data-testid="export-button" className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-semibold transition-colors" title={tx(lang, 'xc.title')}>
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                      <span className="hidden sm:inline">{tx(lang, 'xc.open')}</span>
+                    </button>
                   </>
                 )}
                 <button
@@ -1429,7 +1432,7 @@ const App: React.FC = () => {
       
       {/* Visual Footer */}
       <footer className="mt-auto py-6 border-t border-gray-200 bg-white text-center flex flex-col items-center gap-3">
-         <p className="text-[10px] text-gray-400 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v3.1.0 Enterprise</p>
+         <p className="text-[10px] text-gray-400 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
          <div className="flex items-center gap-4 text-[10px] text-gray-500 uppercase tracking-widest">
             <div className="flex items-center gap-1">
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
@@ -1466,6 +1469,17 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.2.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Export centre</strong> (header button “Export”): every output in one place, in any of the seven UI languages, for the current filter or all matches.</li>
+                  <li><strong>Reports</strong> in PDF, Word, HTML, LaTeX and Markdown with summary, statistics, a <strong>synopsis of parallel passages with variant readings marked</strong>, transpositions, unique material, recurring formulae, figures, AI analysis, method and citation.</li>
+                  <li>PDF reports now set <strong>Coptic, polytonic Greek, Egyptological transliteration and CJK as real text</strong> (embedded fonts) instead of question marks; Word reports embed the Coptic font.</li>
+                  <li><strong>Data</strong>: Excel workbook (summary, matches, passages, variant list, transpositions, unique material, formulae), CSV of matches, passages and variants, complete JSON.</li>
+                  <li><strong>TEI P5</strong>: both witnesses token by token, a critical apparatus in parallel segmentation and stand-off alignment links — valid against tei_all.</li>
+                  <li><strong>Figures</strong> as SVG and PNG with LaTeX code, and a <strong>research package</strong> (ZIP) with reports, data, TEI, figures, the witness texts, settings, README and CITATION.cff.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.1.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.2.0] - 2026-12-07
+### Added
+- **Export centre** (header button “Export”): every output of a collation in one place, in any of the seven UI languages, for the current filter or for all matches.
+- **Reports** in PDF, Word, HTML, LaTeX and Markdown, built from one shared model (`services/export/reportModel.ts`): summary in prose, witnesses and settings, statistics, a synopsis of parallel passages with variant readings marked (word-level alignment, `services/export/textDiff.ts`), transposed and repeated passages, material unique to each witness, recurring formulae, the strongest matches, figures, AI analysis, method and how to cite.
+- **Excel workbook** written natively (`services/export/xlsx.ts`): summary, matches, passages, variant list, transpositions, unique material and formulae, each with a frozen header and filter.
+- **CSV** of matches, passages and variants; **JSON** with the complete result including word alignments.
+- **TEI P5** export (`services/export/tei.ts`): both witnesses as `<w xml:id>`, a critical apparatus in parallel segmentation (`<app>/<rdg wit>`), stand-off `<linkGrp>` with `range()` pointers. Validated against tei_all.
+- **Figures** as SVG (canvas layers embedded) and PNG with LaTeX figure code; **research package** (ZIP) with reports, data, TEI, figures, witness texts, settings, README and CITATION.cff.
+
+### Fixed
+- PDF reports printed every non-ASCII character as “?”. They now embed ICoMa Sans (Noto Sans + Noto Sans Coptic, `public/fonts/`) for Latin, Greek, Coptic and Cyrillic, and load Noto fonts for CJK, Hebrew, Arabic, Syriac, Devanagari, Ethiopic, Armenian and Georgian on demand; only the glyphs used are embedded.
+- Word reports embed Noto Sans Coptic.
+- AI analysis in reports showed “[object Object]” and missing passages; it is now rendered from the structured result.
+- The previous TEI report used `<entry>` inside `<listBibl>` and was not valid TEI; it is replaced by the new export.
+- Large heatmaps drawn on canvas were missing from captured figures.
+
+### Changed
+- `services/reportGenerator.ts` and `services/exporters.ts` are replaced by `services/export/`. PDF and Word generators load on demand, so the main bundle no longer carries jsPDF and docx.
+
 ## [3.1.0] - 2026-12-06
 ### Added
 - **AI setup screen** on first visit: paste one key from Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) or OpenRouter; the provider is recognised from the key prefix, the connection can be tested, and the screen can be reopened from the header's AI button. Keys are held in memory for the tab, optionally in `sessionStorage`; a shared key store (`services/apiKeyStore.ts`) keeps the setup screen and the AI Intertextuality panel in sync.
