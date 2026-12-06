@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { AnalysisConfig, AnalysisResult, Match } from './types';
-import { runAnalysis } from './services/collationUtils';
+import { runCollation, CollationProgress } from './services/collationClient';
 import { Language, LANGUAGES, t } from './services/i18n';
 import Heatmap from './components/Heatmap';
 import NetworkGraph from './components/NetworkGraph';
@@ -10,8 +10,11 @@ import AlignmentFlow from './components/AlignmentFlow';
 import SimilarityHistogram from './components/SimilarityHistogram';
 import AIAnalysisPanel from './components/AIAnalysisPanel';
 import ChartToolbar, { ZoomControls, FullscreenButton } from './components/ChartControls';
+import { VizPanel } from './components/VizUI';
+import { INK, SIMILARITY_BANDS, similarityBandColor } from './components/chartTheme';
 import { getHelpContent, getAlgorithmHelp, getIntertextualityCategoryHelp } from './services/helpContent';
 import DiffView from './components/DiffView';
+import MatchGalleryList from './components/MatchGalleryList';
 import HistoryPanel from './components/HistoryPanel';
 import { HistorySession, saveSession } from './services/historyDB';
 import { runOnnxAnalysis, OnnxAnalysisProgress } from './services/onnxAnalysis';
@@ -21,6 +24,13 @@ import MatchDetailModal from './components/MatchDetailModal';
 import CircularArcDiagram from './components/CircularArcDiagram';
 import ReuseDensityLandscape from './components/ReuseDensityLandscape';
 import CollationExplorer from './components/CollationExplorer';
+import ApiSetupScreen, { providerLabel } from './components/ApiSetupScreen';
+import FindingsPanel from './components/FindingsPanel';
+import MatchTable from './components/MatchTable';
+import { keyStore, setupFlag, useKeyStore } from './services/apiKeyStore';
+import { computeInsights } from './services/insights';
+import { downloadText, fileStem, matchesToCSV, passagesToCSV, passagesToTEI, resultToJSON } from './services/exporters';
+import { fmtInt, tx } from './services/i18nExtra';
 
 const EXAMPLES = {
   english_long: {
@@ -249,13 +259,23 @@ const App: React.FC = () => {
   const [witnessBetaName, setWitnessBetaName] = useState<string>('Target Text');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [onnxProgress, setOnnxProgress] = useState<OnnxAnalysisProgress | null>(null);
+  const [collationProgress, setCollationProgress] = useState<CollationProgress | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [showReportMenu, setShowReportMenu] = useState(false);
   const [aiAnalysisResults, setAiAnalysisResults] = useState<any[]>([]);
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try { return localStorage.getItem('icoma-onboarding-dismissed') !== 'true'; } catch { return true; }
   });
+  // First-run AI provider screen: shown once, before the onboarding tour, unless a key is already in this tab
+  const [apiSetup, setApiSetup] = useState<false | 'first-run' | 'settings'>(() =>
+    setupFlag() === null && !keyStore.activeProvider() ? 'first-run' : false
+  );
+  const keyState = useKeyStore();
+  const connectedProviders = (['claude', 'gemini', 'chatgpt', 'openrouter'] as const).filter(p => keyState.enabled[p] && keyState.keys[p].trim());
   const [inputCollapsed, setInputCollapsed] = useState(false);
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'overview' | 'reader' | 'charts'>('overview');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'overview' | 'reader' | 'charts' | 'findings'>('overview');
+  const findingsRef = useRef<HTMLDivElement>(null);
+  const matchTableRef = useRef<HTMLDivElement>(null);
   const [matchSearch, setMatchSearch] = useState('');
   const [simFilter, setSimFilter] = useState<'all' | 'exact' | 'high' | 'low'>('all');
   const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length'>('similarity');
@@ -285,85 +305,99 @@ const App: React.FC = () => {
   const matchGalleryContainerRef = useRef<HTMLDivElement>(null);
   const [galleryFullscreen, setGalleryFullscreen] = useState(false);
 
+  /** History entries for very large results drop the word-level alignments
+   *  (the heaviest part) so IndexedDB writes stay fast; everything else is kept. */
+  const compactForHistory = (res: AnalysisResult): AnalysisResult =>
+    res.tokensA.length + res.tokensB.length > 40000 || res.alignments.length > 50000 ? { ...res, alignments: [] } : res;
+
+  const saveToHistory = async (res: AnalysisResult) => {
+    try {
+      await saveSession({
+        timestamp: Date.now(),
+        label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
+        witnessAlphaName,
+        witnessBetaName,
+        sourceText,
+        targetText,
+        config,
+        result: compactForHistory(res),
+      });
+    } catch (e) {
+      console.warn('Auto-save failed:', e);
+    }
+  };
+
+  const inspectMatch = useCallback((m: Match) => {
+    setSelectedMatch(m);
+    setDetailModalMatch(m);
+  }, []);
+
+  const cancelAnalysis = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
   const performAnalysis = useCallback(async () => {
     if (!sourceText || !targetText) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsProcessing(true);
     setOnnxProgress(null);
+    setCollationProgress({ fraction: 0, phase: 'Starting' });
 
-    if (config.algorithm === 'onnx-semantic') {
-      try {
-        const res = await runOnnxAnalysis(
+    try {
+      let res: AnalysisResult;
+      if (config.algorithm === 'onnx-semantic') {
+        const onnx = await runOnnxAnalysis(
           sourceText, targetText,
           config.windowSize, config.threshold,
-          (p) => setOnnxProgress(p)
+          (p) => setOnnxProgress(p),
+          controller.signal
         );
-        // Compute stats
-        const totalSim = res.matches.reduce((s, m) => s + m.similarity, 0);
-        const meanSimilarity = res.matches.length > 0 ? totalSim / res.matches.length : 0;
-        const uniquePhrases = new Set(res.matches.map(m => m.sourcePhrase));
-        const coveredPositions = new Set<number>();
-        res.matches.forEach(m => {
-          for (let i = m.sourcePosition; i < m.sourcePosition + (m.length || config.windowSize); i++) {
-            coveredPositions.add(i);
-          }
+        const totalSim = onnx.matches.reduce((sum, m) => sum + m.similarity, 0);
+        const covered = new Uint8Array(onnx.tokensA.length);
+        onnx.matches.forEach(m => {
+          for (let i = m.sourcePosition; i < Math.min(onnx.tokensA.length, m.sourcePosition + (m.length || config.windowSize)); i++) covered[i] = 1;
         });
-        const coverage = res.tokensA.length > 0 ? (coveredPositions.size / res.tokensA.length) * 100 : 0;
-
-        const onnxResult = {
-          tokensA: res.tokensA,
-          tokensB: res.tokensB,
-          matches: res.matches,
-          alignments: res.matches.map(m => ({ sourceIndex: m.sourcePosition, targetIndex: m.targetPosition, similarity: m.similarity, sourceText: m.sourcePhrase, targetText: m.targetPhrase })),
+        let coveredCount = 0;
+        covered.forEach(v => (coveredCount += v));
+        res = {
+          tokensA: onnx.tokensA,
+          tokensB: onnx.tokensB,
+          matches: onnx.matches,
+          alignments: [],
           stats: {
-            meanSimilarity,
-            coverage,
-            totalAlignments: res.matches.length,
-            uniqueNgrams: uniquePhrases.size,
+            meanSimilarity: onnx.matches.length ? totalSim / onnx.matches.length : 0,
+            coverage: onnx.tokensA.length ? (coveredCount / onnx.tokensA.length) * 100 : 0,
+            totalAlignments: onnx.matches.length,
+            uniqueNgrams: new Set(onnx.matches.map(m => m.sourcePhrase)).size,
+            engine: onnx.engine,
           },
         };
-        setResult(onnxResult);
-        setSelectedMatch(null);
-        setCollationTrigger(prev => prev + 1);
-        // Auto-save to history
-        try {
-          await saveSession({
-            timestamp: Date.now(),
-            label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
-            witnessAlphaName, witnessBetaName, sourceText, targetText, config,
-            result: onnxResult,
-          });
-        } catch (e) { console.warn('Auto-save failed:', e); }
-      } catch (err) {
-        console.error('ONNX analysis failed:', err);
-        alert('ONNX semantic analysis failed. Check console for details.');
-      } finally {
-        setIsProcessing(false);
-        setOnnxProgress(null);
+      } else {
+        res = await runCollation(sourceText, targetText, config, {
+          signal: controller.signal,
+          onProgress: p => setCollationProgress(p),
+        });
       }
-    } else {
-      // Use timeout to allow UI to render 'Processing' state
-      setTimeout(async () => {
-        const res = runAnalysis(sourceText, targetText, config);
-        setResult(res);
-        setSelectedMatch(null);
-        setIsProcessing(false);
-        setCollationTrigger(prev => prev + 1);
-        // Auto-save to history
-        try {
-          await saveSession({
-            timestamp: Date.now(),
-            label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
-            witnessAlphaName,
-            witnessBetaName,
-            sourceText,
-            targetText,
-            config,
-            result: res,
-          });
-        } catch (e) { console.warn('Auto-save failed:', e); }
-      }, 50);
+      if (controller.signal.aborted) return;
+      setResult(res);
+      setSelectedMatch(null);
+      setCollationTrigger(prev => prev + 1);
+      saveToHistory(res);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        console.error('Collation failed:', err);
+        alert(`${tx(lang, 'run.failed')}: ${(err as Error)?.message || err}`);
+      }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setIsProcessing(false);
+      setOnnxProgress(null);
+      setCollationProgress(null);
     }
-  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, lang]);
 
   const handleSaveSession = useCallback(async () => {
     if (!result) return;
@@ -479,6 +513,33 @@ const App: React.FC = () => {
     return list;
   }, [result, simFilter, matchSearch, sortBy]);
 
+  // Passage-level findings follow the current filter; deferred so typing in the
+  // search box never waits for them.
+  const deferredMatches = useDeferredValue(sortedMatches);
+  const insights = useMemo(
+    () => (result ? computeInsights(deferredMatches, result.tokensA, result.tokensB) : null),
+    [deferredMatches, result]
+  );
+
+  const exportScope = useMemo(() => {
+    const parts: string[] = [];
+    if (simFilter !== 'all') parts.push(`similarity ${simFilter === 'exact' ? '≥95%' : simFilter === 'high' ? '80–94%' : '<80%'}`);
+    if (matchSearch.trim()) parts.push(`search "${matchSearch.trim()}"`);
+    return parts.length ? `filtered: ${parts.join(', ')}` : undefined;
+  }, [simFilter, matchSearch]);
+
+  const exportActions = useMemo(() => {
+    if (!result || !insights) return [];
+    const stem = fileStem(witnessAlphaName, witnessBetaName);
+    const meta = () => ({ witnessA: witnessAlphaName, witnessB: witnessBetaName, config, tokensA: result.tokensA, tokensB: result.tokensB, scopeNote: exportScope });
+    return [
+      { key: 'csv', label: tx(lang, 'export.csv'), run: () => downloadText(matchesToCSV(sortedMatches), `${stem}-matches.csv`, 'text/csv') },
+      { key: 'csvp', label: tx(lang, 'export.csvPassages'), run: () => downloadText(passagesToCSV(insights.passages, result.tokensA, result.tokensB), `${stem}-passages.csv`, 'text/csv') },
+      { key: 'json', label: tx(lang, 'export.json'), run: () => downloadText(resultToJSON(sortedMatches, insights.passages, meta()), `${stem}.json`, 'application/json') },
+      { key: 'tei', label: tx(lang, 'export.tei'), title: tx(lang, 'export.hint.tei'), run: () => downloadText(passagesToTEI(insights.passages, meta()), `${stem}-alignment.tei.xml`, 'application/xml') },
+    ];
+  }, [result, insights, sortedMatches, witnessAlphaName, witnessBetaName, config, exportScope, lang]);
+
   const selectedMatchIdx = useMemo(() => {
     if (!selectedMatch) return -1;
     return sortedMatches.findIndex(
@@ -560,16 +621,7 @@ const App: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', handler);
   }, []);
 
-  // Scroll Match Gallery to the selected match
-  useEffect(() => {
-    if (!selectedMatch || !matchGalleryScrollRef.current) return;
-    const idx = sortedMatches.findIndex(m => m === selectedMatch);
-    if (idx < 0) return;
-    const card = matchGalleryScrollRef.current.querySelector(`[data-match-index="${idx}"]`);
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [selectedMatch, sortedMatches]);
+  // (Scrolling the gallery to the selection now lives in MatchGalleryList and scrolls only the gallery.)
 
   // Scroll D3 charts to selected match (for scrollable containers)
   useEffect(() => {
@@ -611,7 +663,8 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-academic-cream text-academic-blue pb-20 flex flex-col" style={{ fontFamily: fontFamily }}>
-      {showOnboarding && (
+      {apiSetup && <ApiSetupScreen lang={lang} mode={apiSetup} onClose={() => setApiSetup(false)} />}
+      {showOnboarding && !apiSetup && (
         <OnboardingGuide lang={lang} onDismiss={() => setShowOnboarding(false)} />
       )}
       <header className="bg-gradient-to-r from-[#243447] via-academic-blue to-[#1c2836] text-white border-b-4 border-academic-red px-4 sm:px-6 py-4 shadow-lg shrink-0">
@@ -681,6 +734,19 @@ const App: React.FC = () => {
                     </div>
                   </>
                 )}
+                <button
+                  onClick={() => setApiSetup('settings')}
+                  data-testid="ai-settings-button"
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors ${
+                    connectedProviders.length
+                      ? 'bg-white/10 hover:bg-white/20 border-white/15 text-slate-100'
+                      : 'bg-academic-red/80 hover:bg-academic-red border-red-300/40 text-white'
+                  }`}
+                  title={connectedProviders.length ? connectedProviders.map(providerLabel).join(', ') : tx(lang, 'ai.connect')}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${connectedProviders.length ? 'bg-emerald-400' : 'bg-white/80'}`} />
+                  <span>{connectedProviders.length ? tx(lang, 'ai.connected', { p: connectedProviders.map(providerLabel).join(' + ') }) : tx(lang, 'ai.connect')}</span>
+                </button>
                 <button onClick={() => setIsHistoryOpen(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Session History')}>
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   <span className="hidden md:inline">{t(lang, 'History')}</span>
@@ -903,26 +969,46 @@ const App: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <button onClick={performAnalysis} disabled={isProcessing || !sourceText || !targetText} className="w-full py-3.5 bg-gradient-to-r from-academic-gold to-[#735c40] disabled:opacity-50 text-white font-bold uppercase tracking-[0.18em] text-xs rounded-md hover:from-academic-blue hover:to-academic-lightBlue hover:shadow-lg transition-all active:scale-[0.99] shadow-md flex justify-center items-center gap-3">
-                {isProcessing ? (
-                   <>
-                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    {onnxProgress ? (
-                      <span className="text-[10px]">
-                        {onnxProgress.phase === 'model' && t(lang, 'Loading ONNX Model...')}
-                        {onnxProgress.phase === 'embedding-alpha' && `${t(lang, 'Embedding')} S: ${onnxProgress.percent}%`}
-                        {onnxProgress.phase === 'embedding-beta' && `${t(lang, 'Embedding')} T: ${onnxProgress.percent}%`}
-                        {onnxProgress.phase === 'comparing' && `${t(lang, 'Comparing')}: ${onnxProgress.percent}%`}
-                      </span>
-                    ) : t(lang, 'PROCESSING LARGE DATASET...')}
-                   </>
-                ) : (
-                  <>
-                    <span>{t(lang, 'RUN COLLATION ENGINE')}</span>
-                    <span className="text-[9px] font-mono opacity-75 bg-white/15 px-1.5 py-0.5 rounded hidden sm:inline">⌘↵</span>
-                  </>
+              <div className="flex items-stretch gap-2">
+                <button onClick={performAnalysis} disabled={isProcessing || !sourceText || !targetText} className="relative overflow-hidden flex-1 py-3.5 bg-gradient-to-r from-academic-gold to-[#735c40] disabled:opacity-90 disabled:cursor-progress text-white font-bold uppercase tracking-[0.18em] text-xs rounded-md hover:from-academic-blue hover:to-academic-lightBlue hover:shadow-lg transition-all active:scale-[0.99] shadow-md flex justify-center items-center gap-3">
+                  {isProcessing ? (
+                     <>
+                      {/* Determinate progress fill (lexical engine runs in a worker and reports progress) */}
+                      {collationProgress && !onnxProgress && (
+                        <span className="absolute inset-y-0 left-0 bg-white/15 transition-[width] duration-150" style={{ width: `${Math.round(collationProgress.fraction * 100)}%` }} />
+                      )}
+                      <svg className="relative animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                      {onnxProgress ? (
+                        <span className="relative text-[10px]">
+                          {onnxProgress.phase === 'model' && t(lang, 'Loading ONNX Model...')}
+                          {onnxProgress.phase === 'embedding-alpha' && `${t(lang, 'Embedding')} S: ${onnxProgress.percent}%`}
+                          {onnxProgress.phase === 'embedding-beta' && `${t(lang, 'Embedding')} T: ${onnxProgress.percent}%`}
+                          {onnxProgress.phase === 'comparing' && `${t(lang, 'Comparing')}: ${onnxProgress.percent}%`}
+                        </span>
+                      ) : collationProgress ? (
+                        <span className="relative text-[10px] tabular-nums normal-case tracking-wider">
+                          {tx(lang, `phase.${collationProgress.phase}`)} · {Math.round(collationProgress.fraction * 100)}%
+                        </span>
+                      ) : t(lang, 'PROCESSING LARGE DATASET...')}
+                     </>
+                  ) : (
+                    <>
+                      <span>{t(lang, 'RUN COLLATION ENGINE')}</span>
+                      <span className="text-[9px] font-mono opacity-75 bg-white/15 px-1.5 py-0.5 rounded hidden sm:inline">⌘↵</span>
+                    </>
+                  )}
+                </button>
+                {isProcessing && (
+                  <button
+                    type="button"
+                    onClick={cancelAnalysis}
+                    className="px-4 rounded-md border border-gray-300 bg-white text-gray-600 hover:text-academic-red hover:border-academic-red text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                    title="Stop the running collation"
+                  >
+                    {tx(lang, 'run.cancel')}
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
             
             <div className="bg-academic-blue p-5 border border-academic-lightBlue rounded-md shadow-sm">
@@ -984,6 +1070,20 @@ const App: React.FC = () => {
                </div>
             </div>
 
+            {result.stats.engine && (result.stats.engine.mode === 'indexed' || result.stats.engine.truncated) && (
+              <div className="-mt-3 px-4 py-2.5 rounded-md border border-amber-200 bg-amber-50/70 text-[11.5px] leading-relaxed text-amber-900 font-sans flex gap-2.5" role="note" data-testid="engine-notice">
+                <svg className="w-4 h-4 shrink-0 mt-px text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <div>
+                  {result.stats.engine.mode === 'indexed' && (
+                    <span>{tx(lang, 'notice.indexed', { a: fmtInt(lang, result.stats.engine.tokensA), b: fmtInt(lang, result.stats.engine.tokensB), s: (result.stats.engine.elapsedMs / 1000).toFixed(1) })} </span>
+                  )}
+                  {result.stats.engine.truncated && (
+                    <span>{tx(lang, 'notice.truncated', { found: fmtInt(lang, result.stats.engine.totalFound), kept: fmtInt(lang, result.stats.engine.kept) })}</span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Sticky Workspace Toolbar: View Switcher + Filter Bar + Match Stepper */}
             <div className="sticky top-2 z-30 bg-white/95 backdrop-blur-md px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -993,6 +1093,7 @@ const App: React.FC = () => {
                     { id: 'overview', label: 'Overview', icon: '◫' },
                     { id: 'reader', label: 'Reader & Diff', icon: '📖' },
                     { id: 'charts', label: 'Visual Analytics', icon: '📊' },
+                    { id: 'findings', label: tx(lang, 'tab.findings'), icon: '§' },
                   ] as const).map(tab => (
                     <button
                       key={tab.id}
@@ -1096,16 +1197,16 @@ const App: React.FC = () => {
 
             {/* Macro-level Alignment Flow */}
             {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'charts') && (
-              <div ref={alignmentFlowRef} className="bg-white p-5 rounded-md border border-gray-200 shadow-sm max-w-full">
-                <h3 className="text-xs font-bold uppercase text-academic-blue tracking-widest mb-3 flex items-center justify-between">
-                  <span className="flex items-center">
-                    {t(lang, 'Macro-Level Alignment Flow')}
-                    <HelpButton topic="macroAlignment" onClick={setActiveHelpModal} />
-                  </span>
-                  <ChartToolbar containerRef={alignmentFlowRef} filename="icoma-alignment-flow" />
-                </h3>
+              <VizPanel
+                ref={alignmentFlowRef}
+                title={t(lang, 'Macro-Level Alignment Flow')}
+                subtitle={t(lang, 'viz.sub.flow')}
+                help={<HelpButton topic="macroAlignment" onClick={setActiveHelpModal} />}
+                toolbar={<ChartToolbar containerRef={alignmentFlowRef} filename="icoma-alignment-flow" />}
+                className="max-w-full"
+              >
                 <AlignmentFlow matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-              </div>
+              </VizPanel>
             )}
 
             {/* Parallel Text Reader + Match Gallery Row */}
@@ -1146,147 +1247,75 @@ const App: React.FC = () => {
                       <div className="flex items-center gap-4 mt-2 text-[10px] text-gray-500">
                         <span className="font-mono">{sortedMatches.length} {t(lang, 'matches ranked by similarity')}</span>
                         <div className="flex items-center gap-3">
-                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#1e3a8a'}}></span> 95%+</span>
-                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#2563eb'}}></span> 80-94%</span>
-                          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{background:'#d97706'}}></span> &lt;80%</span>
+                          {SIMILARITY_BANDS.map(b => (
+                            <span key={b.key} className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{ background: b.color }}></span> {b.label}</span>
+                          ))}
                         </div>
                       </div>
                     )}
                   </div>
                   <div ref={matchGalleryScrollRef} className={`flex-1 overflow-y-auto custom-scrollbar bg-gray-50/30 ${galleryFullscreen ? 'p-6' : 'p-3 space-y-2.5'}`} style={!galleryFullscreen ? { transform: `scale(${galleryZoom})`, transformOrigin: 'top left', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined } : { transform: `scale(${galleryZoom})`, transformOrigin: 'top center', width: galleryZoom !== 1 ? `${100 / galleryZoom}%` : undefined, margin: '0 auto' }}>
-                    {galleryFullscreen ? (
-                      /* === FULLSCREEN RANKING VIEW === */
-                      <div className="max-w-5xl mx-auto space-y-4">
-                        {sortedMatches.map((m, idx) => {
-                          const isTop3 = idx < 3;
-                          const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
-                          const selected = selectedMatch === m;
-                          return (
-                            <div
-                              key={idx}
-                              data-match-index={idx}
-                              onClick={() => setSelectedMatch(m)}
-                              className={`rounded-lg border-2 cursor-pointer transition-all duration-200 hover:shadow-lg ${selected ? 'border-red-500 ring-2 ring-red-300 shadow-lg' : 'border-gray-200 hover:border-academic-gold'}`}
-                              style={{ background: selected ? '#fef2f2' : '#fff' }}
-                            >
-                              <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: selected ? '#fecaca' : '#f3f4f6', background: isTop3 ? `${medalColors[idx]}11` : undefined }}>
-                                <div className="flex items-center gap-3">
-                                  <div className="flex items-center justify-center rounded-full font-bold text-white shrink-0" style={{
-                                    width: isTop3 ? '36px' : '28px',
-                                    height: isTop3 ? '36px' : '28px',
-                                    fontSize: isTop3 ? '15px' : '11px',
-                                    background: isTop3 ? medalColors[idx] : '#9ca3af',
-                                    boxShadow: isTop3 ? `0 2px 8px ${medalColors[idx]}66` : undefined,
-                                  }}>
-                                    {idx + 1}
-                                  </div>
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                    {t(lang, 'Rank')} #{idx + 1} {idx === 0 && `— ${t(lang, 'Best Match')}`}{idx === 1 && '— 2nd'}{idx === 2 && '— 3rd'}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                  <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                    <div className="h-full rounded-full" style={{
-                                      width: `${m.similarity}%`,
-                                      background: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
-                                    }}></div>
-                                  </div>
-                                  <span className="font-mono font-bold text-lg" style={{
-                                    color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'
-                                  }}>
-                                    {m.similarity.toFixed(1)}%
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="px-5 py-4">
-                                <DiffView
-                                  source={m.sourcePhrase}
-                                  target={m.targetPhrase}
-                                  similarity={m.similarity}
-                                  fontSize={Math.max(18, fontSize + 6)}
-                                  witnessAlphaName={witnessAlphaName}
-                                  witnessBetaName={witnessBetaName}
-                                />
-                                <div className="flex gap-4 mt-3 text-xs text-gray-400 font-mono">
-                                  <span title={witnessAlphaName} className="truncate" style={{maxWidth:'180px'}}>{witnessAlphaName} {t(lang, 'pos')}: {m.sourcePosition}</span>
-                                  <span title={witnessBetaName} className="truncate" style={{maxWidth:'180px'}}>{witnessBetaName} {t(lang, 'pos')}: {m.targetPosition}</span>
-                                  {m.length && <span>{t(lang, 'Length')}: {m.length} {t(lang, 'tokens')}</span>}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {sortedMatches.length === 0 && (
-                          <div className="flex flex-col items-center justify-center text-gray-300 py-32 text-center">
-                            <p className="text-base uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                            <p className="text-sm mt-2">{t(lang, 'Try lowering the threshold or increasing window size.')}</p>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      /* === NORMAL VIEW === */
-                      <>
-                        {sortedMatches.map((m, idx) => (
-                          <div
-                            key={idx}
-                            data-match-index={idx}
-                            onClick={() => setSelectedMatch(m)}
-                            className={`group p-3 rounded-md border cursor-pointer transition-all duration-150 hover:shadow-md ${selectedMatch === m ? 'border-academic-red bg-red-50/40 ring-1 ring-academic-red' : 'border-gray-200 bg-white hover:border-academic-gold'}`}
-                          >
-                            <div className="flex justify-between items-center mb-1.5">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-mono font-bold text-gray-400">#{idx + 1}</span>
-                                <span className="text-[9px] font-mono text-gray-400">S:{m.sourcePosition} ↔ T:{m.targetPosition}</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">
-                                  <div className="h-full rounded-full" style={{ width: `${m.similarity}%`, backgroundColor: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706' }} />
-                                </div>
-                                <span className="text-[11px] font-mono font-bold" style={{color: m.similarity >= 95 ? '#1e3a8a' : m.similarity >= 80 ? '#2563eb' : '#d97706'}}>{m.similarity.toFixed(1)}%</span>
-                                <button
-                                  onClick={e => { e.stopPropagation(); setSelectedMatch(m); setDetailModalMatch(m); }}
-                                  className="opacity-0 group-hover:opacity-100 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 hover:bg-academic-blue hover:text-white text-gray-600 transition-all"
-                                  title="Inspect passage in context"
-                                >
-                                  Inspect
-                                </button>
-                              </div>
-                            </div>
-                            <DiffView
-                              source={m.sourcePhrase}
-                              target={m.targetPhrase}
-                              similarity={m.similarity}
-                              fontSize={Math.max(11, fontSize - 2)}
-                              witnessAlphaName={witnessAlphaName}
-                              witnessBetaName={witnessBetaName}
-                            />
-                          </div>
-                        ))}
-                        {sortedMatches.length === 0 && (
-                          <div className="h-full flex flex-col items-center justify-center text-gray-400 py-20 px-8 text-center">
-                            <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                            <p className="text-[11px] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
-                          </div>
-                        )}
-                      </>
-                    )}
+                    <MatchGalleryList
+                      matches={sortedMatches}
+                      selectedMatch={selectedMatch}
+                      onSelect={setSelectedMatch}
+                      onInspect={inspectMatch}
+                      fontSize={fontSize}
+                      witnessAlphaName={witnessAlphaName}
+                      witnessBetaName={witnessBetaName}
+                      lang={lang}
+                      mode={galleryFullscreen ? 'ranking' : 'compact'}
+                      zoom={galleryZoom}
+                      scrollRootRef={matchGalleryScrollRef}
+                      emptyHint={
+                        <div className="h-full flex flex-col items-center justify-center text-gray-400 py-20 px-8 text-center">
+                          <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
+                          <p className="text-[11px] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                        </div>
+                      }
+                    />
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Roomy Visual Analytics Grid (Circos + Heatmap + Landscape + Explorer + Network + Histogram + Dispersion) */}
+            {/* Passage-level findings */}
+            {insights && (activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'findings') && (
+              <FindingsPanel
+                ref={findingsRef}
+                insights={insights}
+                tokensA={result.tokensA}
+                tokensB={result.tokensB}
+                shownMatches={deferredMatches.length}
+                selectedMatch={selectedMatch}
+                onSelectMatch={setSelectedMatch}
+                witnessAlphaName={witnessAlphaName}
+                witnessBetaName={witnessBetaName}
+                lang={lang}
+                onOpenTable={
+                  activeWorkspaceTab === 'overview'
+                    ? () => {
+                        setActiveWorkspaceTab('findings');
+                        requestAnimationFrame(() => matchTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {activeWorkspaceTab === 'findings' && (
+              <MatchTable ref={matchTableRef} matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} lang={lang} exports={exportActions} />
+            )}
+
+            {/* Visual analytics grid — every panel shares the VizPanel chrome */}
             {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'charts') && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Circular Intertextuality Chord Diagram (Circos) */}
-                <div ref={circularArcRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <span>Circos Intertextuality Diagram</span>
-                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">NEW</span>
-                    </span>
-                    <ChartToolbar containerRef={circularArcRef} filename="icoma-circos-diagram" />
-                  </h3>
+                <VizPanel
+                  ref={circularArcRef}
+                  title={t(lang, 'Circos Intertextuality Diagram')}
+                  subtitle={t(lang, 'viz.sub.circos')}
+                  tag="NEW"
+                  toolbar={<ChartToolbar containerRef={circularArcRef} filename="icoma-circos-diagram" />}
+                >
                   <CircularArcDiagram
                     matches={sortedMatches}
                     sourceLength={result.tokensA.length}
@@ -1296,10 +1325,15 @@ const App: React.FC = () => {
                     witnessAlphaName={witnessAlphaName}
                     witnessBetaName={witnessBetaName}
                   />
-                </div>
+                </VizPanel>
 
-                {/* Heatmap (Position Correspondence + Marginal Density) */}
-                <div ref={heatmapRef} className="min-h-[380px]">
+                <VizPanel
+                  ref={heatmapRef}
+                  title={t(lang, 'Position Correspondence (Heatmap)')}
+                  subtitle={t(lang, 'viz.sub.heatmap')}
+                  help={<HelpButton topic="heatmapView" onClick={setActiveHelpModal} />}
+                  toolbar={<ChartToolbar containerRef={heatmapRef} filename="icoma-heatmap" />}
+                >
                   <Heatmap
                     matches={sortedMatches}
                     sourceLength={result.tokensA.length}
@@ -1311,17 +1345,15 @@ const App: React.FC = () => {
                     witnessAlphaName={witnessAlphaName}
                     witnessBetaName={witnessBetaName}
                   />
-                </div>
+                </VizPanel>
 
-                {/* Reuse Density & Structural Landscape */}
-                <div ref={densityLandscapeRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <span>Reuse Density &amp; Structural Landscape</span>
-                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">NEW</span>
-                    </span>
-                    <ChartToolbar containerRef={densityLandscapeRef} filename="icoma-density-landscape" />
-                  </h3>
+                <VizPanel
+                  ref={densityLandscapeRef}
+                  title={t(lang, 'Reuse Density & Structural Landscape')}
+                  subtitle={t(lang, 'viz.sub.landscape')}
+                  tag="NEW"
+                  toolbar={<ChartToolbar containerRef={densityLandscapeRef} filename="icoma-density-landscape" />}
+                >
                   <ReuseDensityLandscape
                     matches={sortedMatches}
                     sourceLength={result.tokensA.length}
@@ -1331,17 +1363,15 @@ const App: React.FC = () => {
                     witnessAlphaName={witnessAlphaName}
                     witnessBetaName={witnessBetaName}
                   />
-                </div>
+                </VizPanel>
 
-                {/* Length vs. Similarity & Transposition Drift Explorer */}
-                <div ref={collationExplorerRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <span>Quadrant &amp; Transposition Drift Explorer</span>
-                      <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">NEW</span>
-                    </span>
-                    <ChartToolbar containerRef={collationExplorerRef} filename="icoma-quadrant-drift" />
-                  </h3>
+                <VizPanel
+                  ref={collationExplorerRef}
+                  title={t(lang, 'Quadrant & Transposition Drift Explorer')}
+                  subtitle={t(lang, 'viz.sub.explorer')}
+                  tag="NEW"
+                  toolbar={<ChartToolbar containerRef={collationExplorerRef} filename="icoma-quadrant-drift" />}
+                >
                   <CollationExplorer
                     matches={sortedMatches}
                     sourceLength={result.tokensA.length}
@@ -1351,47 +1381,38 @@ const App: React.FC = () => {
                     witnessAlphaName={witnessAlphaName}
                     witnessBetaName={witnessBetaName}
                   />
-                </div>
+                </VizPanel>
 
-                {/* Network Graph (Cluster Discovery) */}
-                <div ref={networkRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center">
-                      {t(lang, 'Cluster View (Network Graph)')}
-                      <HelpButton topic="clusterView" onClick={setActiveHelpModal} />
-                    </span>
-                    <ChartToolbar containerRef={networkRef} filename="icoma-network-graph" />
-                  </h3>
-                  <div className="flex-1">
-                    <NetworkGraph matches={sortedMatches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-                  </div>
-                </div>
+                <VizPanel
+                  ref={networkRef}
+                  title={t(lang, 'Cluster View (Network Graph)')}
+                  subtitle={t(lang, 'viz.sub.network')}
+                  help={<HelpButton topic="clusterView" onClick={setActiveHelpModal} />}
+                  toolbar={<ChartToolbar containerRef={networkRef} filename="icoma-network-graph" />}
+                >
+                  <NetworkGraph matches={sortedMatches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                </VizPanel>
 
-                {/* Similarity Histogram */}
-                <div ref={histogramRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center">
-                      {t(lang, 'Similarity Distribution')}
-                      <HelpButton topic="similarityDistribution" onClick={setActiveHelpModal} />
-                    </span>
-                    <ChartToolbar containerRef={histogramRef} filename="icoma-similarity-histogram" />
-                  </h3>
-                  <SimilarityHistogram matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} threshold={config.threshold} />
-                </div>
+                <VizPanel
+                  ref={histogramRef}
+                  title={t(lang, 'Similarity Distribution')}
+                  subtitle={t(lang, 'viz.sub.hist')}
+                  help={<HelpButton topic="similarityDistribution" onClick={setActiveHelpModal} />}
+                  toolbar={<ChartToolbar containerRef={histogramRef} filename="icoma-similarity-histogram" />}
+                >
+                  <SimilarityHistogram matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} threshold={config.threshold} survivalLabel={tx(lang, 'hist.survival')} />
+                </VizPanel>
 
-                {/* Dispersion Plot (Distribution) */}
-                <div ref={dispersionRef} className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col justify-between">
-                  <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest mb-2.5 flex items-center justify-between">
-                    <span className="flex items-center">
-                      {t(lang, 'Witness Dispersion')}
-                      <HelpButton topic="witnessDispersion" onClick={setActiveHelpModal} />
-                    </span>
-                    <ChartToolbar containerRef={dispersionRef} filename="icoma-dispersion-plot" />
-                  </h3>
-                  <div className="flex-1 flex items-center">
-                    <DispersionPlot matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
-                  </div>
-                </div>
+                <VizPanel
+                  ref={dispersionRef}
+                  title={t(lang, 'Witness Dispersion')}
+                  subtitle={t(lang, 'viz.sub.dispersion')}
+                  help={<HelpButton topic="witnessDispersion" onClick={setActiveHelpModal} />}
+                  toolbar={<ChartToolbar containerRef={dispersionRef} filename="icoma-dispersion-plot" />}
+                  className="lg:col-span-2"
+                >
+                  <DispersionPlot matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                </VizPanel>
               </div>
             )}
 
@@ -1408,7 +1429,7 @@ const App: React.FC = () => {
       
       {/* Visual Footer */}
       <footer className="mt-auto py-6 border-t border-gray-200 bg-white text-center flex flex-col items-center gap-3">
-         <p className="text-[10px] text-gray-400 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v3.0.0 Enterprise</p>
+         <p className="text-[10px] text-gray-400 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v3.1.0 Enterprise</p>
          <div className="flex items-center gap-4 text-[10px] text-gray-500 uppercase tracking-widest">
             <div className="flex items-center gap-1">
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
@@ -1445,6 +1466,18 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.1.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Scale-safe collation</strong>: the lexical engine runs in a Web Worker with progress and cancel; an inverted index replaces the all-pairs comparison on large inputs (tested to 100,000 tokens per witness), and the strongest 30,000 matches are kept, with a notice when this happens.</li>
+                  <li><strong>Rendering at scale</strong>: virtualised reader and gallery, canvas heatmap above 1,500 matches, per-pixel aggregation in the dispersion plot, capped scatter, and build-time Tailwind CSS.</li>
+                  <li><strong>AI setup screen</strong> on first visit: paste one key (Claude, Gemini, ChatGPT or OpenRouter), provider recognised from its prefix, connection test; reopen from the header’s AI button. Keys stay in the browser tab.</li>
+                  <li><strong>Findings</strong>: parallel passages, order preserved (weighted LIS, Kendall τ), transposed passages, material unique to each witness, recurring formulae.</li>
+                  <li><strong>Match Table &amp; Export</strong>: virtualised, sortable table; CSV (matches or passages), JSON, and TEI P5 alignment (<code>&lt;w xml:id&gt;</code> + <code>&lt;linkGrp type="parallel"&gt;</code>).</li>
+                  <li><strong>Similarity Distribution</strong> gains a lower strip showing how many matches survive each threshold.</li>
+                  <li>Unified visual system across all charts (teal similarity ramp, violet transposition ramp, α blue / β amber), in-figure legends for SVG/PNG export, and localised chart subtitles.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.0.0 Enterprise (March 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

@@ -15,6 +15,7 @@ import {
   testProviderConnection
 } from '../services/aiAnalysisService';
 import { Language, t } from '../services/i18n';
+import { keyStore, useKeyStore } from '../services/apiKeyStore';
 
 interface AIAnalysisPanelProps {
   sourceText: string;
@@ -25,10 +26,9 @@ interface AIAnalysisPanelProps {
   onResultChange?: (results: AIAnalysisResult[]) => void;
 }
 
-const CUSTOM_MODEL_SENTINEL = '__custom__';
-const SESSION_KEY_STORAGE = 'icoma-ai-session-keys';
+export const CUSTOM_MODEL_SENTINEL = '__custom__';
 
-const PROVIDER_INFO: Record<
+export const PROVIDER_INFO: Record<
   AIProvider,
   {
     label: string;
@@ -436,24 +436,39 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   lang = 'en' as Language,
   onResultChange
 }) => {
-  const [rememberSession, setRememberSession] = useState<boolean>(() => {
-    try { return sessionStorage.getItem(SESSION_KEY_STORAGE) !== null; } catch { return false; }
-  });
+  // Keys, enabled flags and the "remember in this tab" choice live in the shared key
+  // store, so the first-run setup screen and this panel always agree.
+  const keyState = useKeyStore();
+  const apiKeys = keyState.keys;
+  const enabledProviders = keyState.enabled;
+  const rememberSession = keyState.remember;
+  const setEnabledProviders = (next: Record<AIProvider, boolean> | ((prev: Record<AIProvider, boolean>) => Record<AIProvider, boolean>)) =>
+    keyStore.setEnabled(typeof next === 'function' ? next : () => next);
+  const setRememberSession = keyStore.setRemember;
 
-  const [apiKeys, setApiKeys] = useState<Record<AIProvider, string>>(() => {
-    try {
-      const saved = sessionStorage.getItem(SESSION_KEY_STORAGE);
-      if (saved) return { claude: '', gemini: '', chatgpt: '', openrouter: '', ...JSON.parse(saved) };
-    } catch {}
-    return { claude: '', gemini: '', chatgpt: '', openrouter: '' };
+  const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>(() => {
+    const pm = keyStore.get().preferredModel;
+    const pick = (p: AIProvider) => (pm[p] && PROVIDER_INFO[p].models.some(o => o.value === pm[p]) ? pm[p]! : DEFAULT_MODELS[p]);
+    return { claude: pick('claude'), gemini: pick('gemini'), chatgpt: pick('chatgpt'), openrouter: pick('openrouter') };
   });
-
-  const [selectedModels, setSelectedModels] = useState<Record<AIProvider, string>>({
-    claude: DEFAULT_MODELS.claude,
-    gemini: DEFAULT_MODELS.gemini,
-    chatgpt: DEFAULT_MODELS.chatgpt,
-    openrouter: DEFAULT_MODELS.openrouter
-  });
+  // A model picked later on the setup screen (reopened from the header) is applied here too
+  const preferredModelSig = JSON.stringify(keyState.preferredModel);
+  useEffect(() => {
+    const pm = keyState.preferredModel;
+    setSelectedModels(prev => {
+      let changed = false;
+      const next = { ...prev };
+      (Object.keys(pm) as AIProvider[]).forEach(p => {
+        const m = pm[p];
+        if (!m || next[p] === m || (next[p] === CUSTOM_MODEL_SENTINEL && customModelsRef.current[p] === m)) return;
+        if (PROVIDER_INFO[p].models.some(o => o.value === m)) next[p] = m;
+        else { next[p] = CUSTOM_MODEL_SENTINEL; setCustomModels(c => ({ ...c, [p]: m })); }
+        changed = true;
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferredModelSig]);
 
   const [customModels, setCustomModels] = useState<Record<AIProvider, string>>({
     claude: '',
@@ -461,22 +476,9 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
     chatgpt: '',
     openrouter: ''
   });
+  const customModelsRef = useRef(customModels);
+  customModelsRef.current = customModels;
 
-  const [enabledProviders, setEnabledProviders] = useState<Record<AIProvider, boolean>>(() => {
-    try {
-      const saved = sessionStorage.getItem(SESSION_KEY_STORAGE);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return {
-          claude: Boolean(parsed.claude),
-          gemini: Boolean(parsed.gemini),
-          chatgpt: Boolean(parsed.chatgpt),
-          openrouter: Boolean(parsed.openrouter),
-        };
-      }
-    } catch {}
-    return { claude: false, gemini: false, chatgpt: false, openrouter: false };
-  });
 
   const [responseLang, setResponseLang] = useState<string>('auto');
   const [results, setResults] = useState<AIAnalysisResult[]>([]);
@@ -511,16 +513,6 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Sync sessionStorage when rememberSession is toggled
-  useEffect(() => {
-    try {
-      if (rememberSession) {
-        sessionStorage.setItem(SESSION_KEY_STORAGE, JSON.stringify(apiKeys));
-      } else {
-        sessionStorage.removeItem(SESSION_KEY_STORAGE);
-      }
-    } catch {}
-  }, [rememberSession, apiKeys]);
 
   const getEffectiveModel = useCallback(
     (p: AIProvider) =>
@@ -537,12 +529,9 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   const effectiveLang = responseLang === 'auto' ? lang : responseLang;
 
   const handleKeyChange = (provider: AIProvider, val: string) => {
-    setApiKeys(prev => ({ ...prev, [provider]: val }));
-    setTestStatus(prev => ({ ...prev, [provider]: { loading: false } }));
     // Auto-enable provider when a key is pasted/entered
-    if (val.trim().length > 0 && !enabledProviders[provider]) {
-      setEnabledProviders(prev => ({ ...prev, [provider]: true }));
-    }
+    keyStore.setKey(provider, val, { enable: val.trim().length > 0 ? true : enabledProviders[provider] });
+    setTestStatus(prev => ({ ...prev, [provider]: { loading: false } }));
   };
 
   const handleTestConnection = async (provider: AIProvider) => {
@@ -589,8 +578,8 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
 
   const handleMoveKey = (from: AIProvider, to: AIProvider) => {
     const key = sanitizeApiKey(apiKeys[from]);
-    setApiKeys(prev => ({ ...prev, [from]: '', [to]: key }));
-    setEnabledProviders(prev => ({ ...prev, [from]: false, [to]: true }));
+    keyStore.setKeys(prev => ({ ...prev, [from]: '', [to]: key }));
+    keyStore.setEnabled(prev => ({ ...prev, [from]: false, [to]: true }));
     setTestStatus(prev => ({ ...prev, [from]: { loading: false }, [to]: { loading: false } }));
   };
 

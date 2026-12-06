@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.1.0] - 2026-12-06
+### Added
+- **AI setup screen** on first visit: paste one key from Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) or OpenRouter; the provider is recognised from the key prefix, the connection can be tested, and the screen can be reopened from the header's AI button. Keys are held in memory for the tab, optionally in `sessionStorage`; a shared key store (`services/apiKeyStore.ts`) keeps the setup screen and the AI Intertextuality panel in sync.
+- **Findings panel** (`services/insights.ts`): window matches merged into parallel passages; order preserved (length-weighted longest increasing subsequence, Kendall τ); transposed passages with drift; material unique to each witness (longest unmatched spans); recurring formulae.
+- **Match Table & Export**: virtualised, sortable table with keyboard navigation; exports as CSV (matches or passages, UTF-8 BOM), JSON, and TEI P5 alignment (`<w xml:id>` for both witnesses, one `<link>` per passage with `range()` pointers).
+- **Similarity Distribution**: lower strip showing the share of matches that survive each threshold.
+- **Large-input notice** when the indexed engine was used or the match budget was reached.
+
+### Changed
+- **Scale-safe collation engine** (`services/collationEngine.ts`): runs in a Web Worker (`collation.worker.ts`, `collationClient.ts`) with progress, cancel and main-thread fallback; interned typed-array tokens; exhaustive comparison below 250k window pairs, otherwise an inverted index (rare-word anchors, idf weighting, similar-type trigram index, exact-window hashing); budget of the strongest 30,000 matches; seeded, cell-budgeted Smith–Waterman. Results on the bundled examples are identical to v3.0.0 except where a floating-point boundary previously excluded matches exactly at the threshold.
+- **Rendering at scale**: lazily mounted, event-delegated Parallel Text Reader with a canvas minimap; progressively rendered Match Gallery; canvas heatmap with quadtree hit-testing above 1,500 matches; per-pixel aggregation in the Witness Dispersion plot; point cap in the Quadrant explorer; linear-time binning in the density landscape; ONNX semantic mode with adaptive stride, cancellation and the same match budget.
+- **Tailwind CSS** moved from the CDN runtime to a build-time setup (`tailwind.config.js`, `postcss.config.js`).
+- Unified visual system for all charts (`components/chartTheme.ts`, `VizUI.tsx`): teal similarity ramp, violet transposition ramp, α blue / β amber identity, in-figure legends carried into SVG/PNG exports, localised subtitles.
+- New UI strings in all seven languages (`services/i18nExtra.ts`).
+
 ## [2.9.0] - 2026-03-30
 ### Added
 - **Inline Diff View** in Match Gallery: for matches below 100%, word-level LCS diff shows common text, deletions (red strikethrough, Witness α only), and insertions (green, Witness β only). Supports all Unicode scripts.

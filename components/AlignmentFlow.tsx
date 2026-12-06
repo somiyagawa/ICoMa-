@@ -1,7 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
-import ChartTooltip, { TooltipState, getSimilarityColor } from './ChartTooltip';
+import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import {
+  CHROME,
+  INK,
+  SELECTION,
+  WITNESS,
+  addSwatchLabel,
+  addText,
+  clipText,
+  drawSimilarityLegend,
+  drawTranspositionLegend,
+  isSameMatch,
+  positionalShift,
+  similarityColor,
+  styleSvgRoot,
+  transpositionColor,
+} from './chartTheme';
+import { ChartControlsRow, SegmentedControl } from './VizUI';
 
 interface AlignmentFlowProps {
   matches: Match[];
@@ -15,6 +33,9 @@ interface AlignmentFlowProps {
 
 type ColorMode = 'similarity' | 'transposition';
 
+const MAX_RIBBONS = 350;
+const RIBBON_OPACITY = 0.22;
+
 const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
   matches,
   sourceLength,
@@ -27,220 +48,135 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>('similarity');
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 0, height: 280 });
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 270 }));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const isSameMatch = (a: Match | null, b: Match) =>
-    !!a &&
-    (a === b ||
-      (a.sourcePosition === b.sourcePosition &&
-        a.targetPosition === b.targetPosition &&
-        a.sourcePhrase === b.sourcePhrase));
-
-  const getTranspositionColor = (m: Match) => {
-    const normA = m.sourcePosition / Math.max(1, sourceLength);
-    const normB = m.targetPosition / Math.max(1, targetLength);
-    const delta = Math.abs(normA - normB);
-    if (delta < 0.12) return '#059669'; // Linear / parallel (emerald)
-    if (delta < 0.3) return '#2563eb'; // Moderate shift (blue)
-    return '#9333ea'; // Major transposition (purple)
-  };
+  const dims = useChartSize(containerRef, 280);
 
   useEffect(() => {
     if (!containerRef.current || sourceLength === 0 || targetLength === 0 || dims.width < 100) return;
 
     d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
 
-    const margin = { top: 46, right: 24, bottom: 48, left: 24 };
-    const width = Math.max(200, dims.width - margin.left - margin.right);
-    const height = Math.max(150, dims.height - margin.top - margin.bottom);
+    const W = dims.width;
+    const H = dims.height;
+    const padX = 2;
+    const width = Math.max(200, W - padX * 2);
+    const barH = 8;
+    const yTopBar = 40;
+    const yBotBar = H - 40 - barH;
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
-      .attr('width', width + margin.left + margin.right)
-      .attr('height', height + margin.top + margin.bottom)
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
+      .attr('width', W)
+      .attr('height', H)
       .style('display', 'block')
       .on('click', () => onSelectMatch(null));
 
-    const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+    const g = svg.append('g').attr('transform', `translate(${padX},0)`);
 
-    const xScaleA = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
-    const xScaleB = d3.scaleLinear().domain([0, targetLength]).range([0, width]);
+    const xA = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
+    const xB = d3.scaleLinear().domain([0, targetLength]).range([0, width]);
 
-    const barH = 12;
+    // ---- Witness keys (ink text + identity swatch) and legend ----------------
+    const legendW = colorMode === 'similarity' ? 170 : 250;
+    const labelRoom = Math.max(120, width - legendW - 24);
+    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipText(witnessAlphaName, labelRoom - 80), { suffix: `${sourceLength} tokens` });
+    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipText(witnessBetaName, width - 100), { suffix: `${targetLength} tokens` });
 
-    // === Source Bar (Top) ===
-    g.append('text')
-      .attr('x', width / 2)
-      .attr('y', -28)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '11px')
-      .attr('font-weight', '700')
-      .attr('fill', '#2563eb')
-      .text(`${witnessAlphaName} (${sourceLength} tokens)`);
+    if (colorMode === 'similarity') drawSimilarityLegend(g, width, 4, { anchor: 'end' });
+    else drawTranspositionLegend(g, width, 10, { anchor: 'end' });
 
-    g.append('rect')
-      .attr('width', width)
-      .attr('height', barH)
-      .attr('fill', '#eff6ff')
-      .attr('stroke', '#2563eb')
-      .attr('stroke-width', 1.5)
-      .attr('rx', 4);
+    // ---- Tracks + percentage ticks ------------------------------------------
+    const ticks = [0, 0.25, 0.5, 0.75, 1];
+    const drawTrack = (y: number, labelY: number) => {
+      g.append('rect').attr('x', 0).attr('y', y).attr('width', width).attr('height', barH).attr('rx', barH / 2).attr('fill', CHROME.track);
+      ticks.forEach(p =>
+        addText(g, p * width, labelY, `${Math.round(p * 100)}%`, {
+          anchor: p === 0 ? 'start' : p === 1 ? 'end' : 'middle',
+          size: 9,
+          weight: 500,
+          color: INK.muted,
+        })
+      );
+    };
+    drawTrack(yTopBar, yTopBar - 7);
+    drawTrack(yBotBar, yBotBar + barH + 14);
 
-    // Position ticks on Source bar
-    [0, 0.25, 0.5, 0.75, 1].forEach(pct => {
-      const tx = pct * width;
-      g.append('line')
-        .attr('x1', tx)
-        .attr('x2', tx)
-        .attr('y1', -4)
-        .attr('y2', 0)
-        .attr('stroke', '#93c5fd');
-      g.append('text')
-        .attr('x', tx)
-        .attr('y', -8)
-        .attr('text-anchor', pct === 0 ? 'start' : pct === 1 ? 'end' : 'middle')
-        .attr('font-size', '8.5px')
-        .attr('font-family', 'monospace')
-        .attr('fill', '#64748b')
-        .text(pct === 0 ? '0%' : pct === 1 ? '100%' : `${Math.round(pct * 100)}%`);
-    });
-
-    // === Target Bar (Bottom) ===
-    g.append('rect')
-      .attr('y', height - barH)
-      .attr('width', width)
-      .attr('height', barH)
-      .attr('fill', '#fffbeb')
-      .attr('stroke', '#d97706')
-      .attr('stroke-width', 1.5)
-      .attr('rx', 4);
-
-    [0, 0.25, 0.5, 0.75, 1].forEach(pct => {
-      const tx = pct * width;
-      g.append('line')
-        .attr('x1', tx)
-        .attr('x2', tx)
-        .attr('y1', height)
-        .attr('y2', height + 4)
-        .attr('stroke', '#fcd34d');
-      g.append('text')
-        .attr('x', tx)
-        .attr('y', height + 14)
-        .attr('text-anchor', pct === 0 ? 'start' : pct === 1 ? 'end' : 'middle')
-        .attr('font-size', '8.5px')
-        .attr('font-family', 'monospace')
-        .attr('fill', '#64748b')
-        .text(pct === 0 ? '0%' : pct === 1 ? '100%' : `${Math.round(pct * 100)}%`);
-    });
-
-    g.append('text')
-      .attr('x', width / 2)
-      .attr('y', height + 32)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '11px')
-      .attr('font-weight', '700')
-      .attr('fill', '#d97706')
-      .text(`${witnessBetaName} (${targetLength} tokens)`);
-
-    // Filter down if massive dataset, keeping highest similarity + selectedMatch
+    // ---- Matches (cap for very large results, never dropping the selection) ---
     const displayMatches =
-      matches.length > 350
-        ? [...matches]
-            .sort((a, b) => b.similarity - a.similarity)
-            .slice(0, 350)
-            .reverse()
+      matches.length > MAX_RIBBONS
+        ? [...matches].sort((a, b) => b.similarity - a.similarity).slice(0, MAX_RIBBONS).reverse()
         : [...matches].sort((a, b) => a.similarity - b.similarity);
+    if (selectedMatch && !displayMatches.some(d => isSameMatch(selectedMatch, d))) {
+      const sel = matches.find(d => isSameMatch(selectedMatch, d));
+      if (sel) displayMatches.push(sel); // a selection made in another panel must stay visible here
+    }
 
-    // Draw filled Sankey-style ribbons
-    const ribbonG = g.append('g');
-
-    const ribbonPath = (d: Match) => {
+    const span = (d: Match) => {
       const len = Math.max(1, d.length || 2);
-      const x1a = xScaleA(d.sourcePosition);
-      const x1b = Math.max(x1a + 2.5, xScaleA(Math.min(sourceLength, d.sourcePosition + len)));
-      const x2a = xScaleB(d.targetPosition);
-      const x2b = Math.max(x2a + 2.5, xScaleB(Math.min(targetLength, d.targetPosition + len)));
-
-      const yTop = barH;
-      const yBot = height - barH;
-      const midY = (yTop + yBot) / 2;
-
-      return `M ${x1a} ${yTop}
-              C ${x1a} ${midY}, ${x2a} ${midY}, ${x2a} ${yBot}
-              L ${x2b} ${yBot}
-              C ${x2b} ${midY}, ${x1b} ${midY}, ${x1b} ${yTop}
-              Z`;
+      const a0 = xA(d.sourcePosition);
+      const a1 = Math.max(a0 + 2, xA(Math.min(sourceLength, d.sourcePosition + len)));
+      const b0 = xB(d.targetPosition);
+      const b1 = Math.max(b0 + 2, xB(Math.min(targetLength, d.targetPosition + len)));
+      return { a0, a1, b0, b1 };
     };
 
-    const getFill = (d: Match) => {
-      if (isSameMatch(selectedMatch, d)) return '#c9302c';
-      return colorMode === 'similarity' ? getSimilarityColor(d.similarity) : getTranspositionColor(d);
+    // Coverage marks on the tracks: overlapping marks darken where reuse is dense.
+    const coverage = g.append('g').style('pointer-events', 'none');
+    displayMatches.forEach(d => {
+      const { a0, a1, b0, b1 } = span(d);
+      coverage.append('rect').attr('x', a0).attr('y', yTopBar).attr('width', a1 - a0).attr('height', barH).attr('fill', WITNESS.alpha).attr('opacity', 0.32);
+      coverage.append('rect').attr('x', b0).attr('y', yBotBar).attr('width', b1 - b0).attr('height', barH).attr('fill', WITNESS.beta).attr('opacity', 0.32);
+    });
+
+    const yTop = yTopBar + barH + 2;
+    const yBot = yBotBar - 2;
+    const midY = (yTop + yBot) / 2;
+    const ribbonPath = (d: Match) => {
+      const { a0, a1, b0, b1 } = span(d);
+      return `M${a0},${yTop}C${a0},${midY} ${b0},${midY} ${b0},${yBot}L${b1},${yBot}C${b1},${midY} ${a1},${midY} ${a1},${yTop}Z`;
     };
 
-    const ribbons = ribbonG
+    const baseFill = (d: Match) =>
+      colorMode === 'similarity'
+        ? similarityColor(d.similarity)
+        : transpositionColor(positionalShift(d.sourcePosition, d.targetPosition, sourceLength, targetLength));
+    const fillOf = (d: Match) => (isSameMatch(selectedMatch, d) ? SELECTION.fill : baseFill(d));
+    const restingOpacity = (d: Match) => (selectedMatch ? (isSameMatch(selectedMatch, d) ? 0.9 : 0.07) : RIBBON_OPACITY);
+
+    const ribbons = g
+      .append('g')
       .selectAll<SVGPathElement, Match>('path.ribbon')
       .data(displayMatches)
       .join('path')
       .attr('class', 'ribbon')
       .attr('d', ribbonPath)
-      .attr('fill', getFill)
-      .attr('fill-opacity', d => {
-        if (selectedMatch) return isSameMatch(selectedMatch, d) ? 0.85 : 0.12;
-        return 0.32;
-      })
-      .attr('stroke', d => (isSameMatch(selectedMatch, d) ? '#991b1b' : getFill(d)))
-      .attr('stroke-width', d => (isSameMatch(selectedMatch, d) ? 1.5 : 0.4))
-      .attr('stroke-opacity', d => (selectedMatch ? (isSameMatch(selectedMatch, d) ? 1 : 0.15) : 0.45))
+      .attr('fill', fillOf)
+      .attr('fill-opacity', restingOpacity)
+      .attr('stroke', d => (isSameMatch(selectedMatch, d) ? SELECTION.ring : 'none'))
+      .attr('stroke-width', 1)
       .style('cursor', 'pointer')
-      .style('transition', 'fill-opacity 120ms ease')
       .on('mouseenter', function (event, d) {
-        ribbons.attr('fill-opacity', r => (r === d || isSameMatch(selectedMatch, r) ? 0.85 : 0.08));
-        d3.select(this).raise().attr('stroke-width', 1.6).attr('stroke-opacity', 1);
+        ribbons.attr('fill-opacity', r => (r === d ? 0.85 : isSameMatch(selectedMatch, r) ? 0.6 : 0.05));
+        d3.select(this).raise();
 
-        const normA = (d.sourcePosition / Math.max(1, sourceLength)) * 100;
-        const normB = (d.targetPosition / Math.max(1, targetLength)) * 100;
-        const shift = normB - normA;
+        const shift =
+          (d.targetPosition / Math.max(1, targetLength) - d.sourcePosition / Math.max(1, sourceLength)) * 100;
         const shiftLabel =
           Math.abs(shift) < 5
             ? 'Linear correspondence'
             : shift > 0
-            ? `Shifted +${shift.toFixed(0)}% later in Target`
-            : `Shifted ${shift.toFixed(0)}% earlier in Target`;
+            ? `Appears ${shift.toFixed(0)}% later in ${witnessBetaName}`
+            : `Appears ${Math.abs(shift).toFixed(0)}% earlier in ${witnessBetaName}`;
 
-        setTooltip({
-          visible: true,
-          x: event.clientX,
-          y: event.clientY,
-          match: d,
-          title: 'Alignment Flow',
-          subtitle: shiftLabel,
-        });
+        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: 'Alignment', subtitle: shiftLabel });
       })
-      .on('mousemove', (event, d) => {
+      .on('mousemove', event => {
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
       })
-      .on('mouseleave', function (_event, d) {
-        ribbons
-          .attr('fill-opacity', r => {
-            if (selectedMatch) return isSameMatch(selectedMatch, r) ? 0.85 : 0.12;
-            return 0.32;
-          })
-          .attr('stroke-width', r => (isSameMatch(selectedMatch, r) ? 1.5 : 0.4))
-          .attr('stroke-opacity', r => (selectedMatch ? (isSameMatch(selectedMatch, r) ? 1 : 0.15) : 0.45));
+      .on('mouseleave', () => {
+        ribbons.attr('fill-opacity', restingOpacity);
+        ribbons.filter(r => isSameMatch(selectedMatch, r)).raise();
         setTooltip(null);
       })
       .on('click', (event, d) => {
@@ -248,89 +184,44 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
         onSelectMatch(d);
       });
 
-    // Render colored segment markers on top and bottom bars for matches
-    displayMatches.forEach(d => {
-      const len = Math.max(1, d.length || 2);
-      const x1 = xScaleA(d.sourcePosition);
-      const w1 = Math.max(2, xScaleA(Math.min(sourceLength, d.sourcePosition + len)) - x1);
-      const x2 = xScaleB(d.targetPosition);
-      const w2 = Math.max(2, xScaleB(Math.min(targetLength, d.targetPosition + len)) - x2);
-      const sel = isSameMatch(selectedMatch, d);
-      const col = sel ? '#c9302c' : '#2563eb';
-      const colB = sel ? '#c9302c' : '#d97706';
+    // Selected span: emphasise on both tracks
+    if (selectedMatch) {
+      const sel = displayMatches.find(d => isSameMatch(selectedMatch, d));
+      if (sel) {
+        const { a0, a1, b0, b1 } = span(sel);
+        g.append('rect').attr('x', a0).attr('y', yTopBar - 1).attr('width', a1 - a0).attr('height', barH + 2).attr('rx', 1.5).attr('fill', SELECTION.fill).style('pointer-events', 'none');
+        g.append('rect').attr('x', b0).attr('y', yBotBar - 1).attr('width', b1 - b0).attr('height', barH + 2).attr('rx', 1.5).attr('fill', SELECTION.fill).style('pointer-events', 'none');
+      }
+    }
 
-      g.append('rect')
-        .attr('x', x1)
-        .attr('y', 0)
-        .attr('width', w1)
-        .attr('height', barH)
-        .attr('fill', col)
-        .attr('opacity', sel ? 1 : 0.35)
-        .attr('rx', 1)
-        .style('pointer-events', 'none');
-
-      g.append('rect')
-        .attr('x', x2)
-        .attr('y', height - barH)
-        .attr('width', w2)
-        .attr('height', barH)
-        .attr('fill', colB)
-        .attr('opacity', sel ? 1 : 0.35)
-        .attr('rx', 1)
-        .style('pointer-events', 'none');
-    });
-
-    // Bring selected ribbon to front
     ribbons.filter(d => isSameMatch(selectedMatch, d)).raise();
   }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, dims]);
 
   return (
-    <div className="w-full bg-white rounded-md overflow-hidden flex flex-col">
-      {/* Mode & Legend bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 text-[10px]">
-        <div className="flex items-center gap-1.5 bg-gray-100 p-0.5 rounded">
-          <button
-            onClick={() => setColorMode('similarity')}
-            className={`px-2 py-0.5 rounded font-semibold transition-all ${
-              colorMode === 'similarity' ? 'bg-white text-academic-blue shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Color: Similarity
-          </button>
-          <button
-            onClick={() => setColorMode('transposition')}
-            className={`px-2 py-0.5 rounded font-semibold transition-all ${
-              colorMode === 'transposition' ? 'bg-white text-academic-blue shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Color: Transposition
-          </button>
-        </div>
-
-        <div className="flex items-center gap-3 text-[9px] text-gray-500 font-mono">
-          {colorMode === 'similarity' ? (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#1e3a8a]" /> 95%+</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#2563eb]" /> 85-94%</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#0d9488]" /> 70-84%</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#d97706]" /> &lt;70%</span>
-            </>
-          ) : (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#059669]" /> Parallel</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#2563eb]" /> Shifted</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2 rounded-sm bg-[#9333ea]" /> Transposed</span>
-            </>
-          )}
-          {matches.length > 350 && (
-            <span className="text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-              Top 350 / {matches.length}
+    <div className="w-full flex flex-col">
+      <ChartControlsRow
+        left={
+          <SegmentedControl<ColorMode>
+            ariaLabel="Colour ribbons by"
+            value={colorMode}
+            onChange={setColorMode}
+            options={[
+              { value: 'similarity', label: 'Similarity' },
+              { value: 'transposition', label: 'Transposition' },
+            ]}
+          />
+        }
+        right={
+          <>
+            <span className="tabular-nums">
+              {Math.min(matches.length, MAX_RIBBONS)} of {matches.length} matches
             </span>
-          )}
-        </div>
-      </div>
-
-      <div ref={containerRef} className="w-full h-[270px] min-w-[300px] viz-canvas-bg rounded border border-gray-100" />
+            <span className="text-slate-300">·</span>
+            <span>Click a ribbon to inspect</span>
+          </>
+        }
+      />
+      <div ref={containerRef} className="w-full min-w-[300px]" style={{ height: dims.height }} />
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

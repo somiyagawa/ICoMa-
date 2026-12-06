@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
-import ChartTooltip, { TooltipState, getSimilarityColor } from './ChartTooltip';
+import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipText, drawSimilarityLegend, similarityColor, styleSvgRoot } from './chartTheme';
+import { ChartControlsRow, ChipToggle, SegmentedControl } from './VizUI';
 
 interface NetworkGraphProps {
   matches: Match[];
@@ -26,32 +29,29 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   const linkSelectionRef = useRef<any>(null);
   const nodeSelectionRef = useRef<any>(null);
   const labelSelectionRef = useRef<any>(null);
-  const labelBgSelectionRef = useRef<any>(null);
 
   const [isEmpty, setIsEmpty] = useState(false);
   const [maxEdges, setMaxEdges] = useState<number>(60);
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 0, height: 340 });
+  const dims = useChartSize(containerRef, 380);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 350 }));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  // D3 handlers are created once per layout, so they must read the *current*
+  // selection through a ref. (They used to close over the selection at build time:
+  // hovering a node after selecting a match wiped the highlight.)
+  const selectedRef = useRef<Match | null>(selectedMatch);
+  selectedRef.current = selectedMatch;
+  const showLabelsRef = useRef(showLabels);
+  showLabelsRef.current = showLabels;
+  const updateLabelsRef = useRef<(() => void) | null>(null);
+  const applySelectionRef = useRef<((animate: boolean) => void) | null>(null);
+  const fitRef = useRef<((duration: number) => void) | null>(null);
+  const focusRef = useRef<((m: Match, duration: number) => void) | null>(null);
 
   const handleResetView = () => {
-    if (!svgRef.current || !zoomBehaviorRef.current) return;
-    const svg = d3.select(svgRef.current);
-    svg.transition().duration(450).ease(d3.easeCubicInOut).call(zoomBehaviorRef.current.transform as any, d3.zoomIdentity);
+    // "Fit" = frame the whole graph (the identity transform left most nodes off-canvas)
+    fitRef.current?.(450);
   };
 
   const handleZoomBy = (factor: number) => {
@@ -80,18 +80,22 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
     if (relevantMatches.length === 0) {
       setIsEmpty(true);
+      applySelectionRef.current = null;
+      fitRef.current = null;
+      focusRef.current = null;
       d3.select(containerRef.current).selectAll('*').remove();
       return;
     }
     setIsEmpty(false);
 
     d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
     const width = dims.width;
     const height = dims.height;
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', '100%')
       .attr('height', height)
       .attr('viewBox', [0, 0, width, height])
@@ -104,7 +108,12 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.2, 6])
-      .on('zoom', event => g.attr('transform', event.transform));
+      .on('zoom', event => {
+        g.attr('transform', event.transform);
+        zoomK = event.transform.k;
+        updateLabelsRef.current?.();
+      });
+    let zoomK = 1;
     svg.call(zoom);
     zoomBehaviorRef.current = zoom;
 
@@ -136,19 +145,36 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
     nodesDataRef.current = nodes;
 
-    const radiusFor = (d: any) => Math.min(16, 6 + Math.sqrt(d.degree) * 2.4);
+    const radiusFor = (d: any) => Math.min(12, 4.5 + Math.sqrt(d.degree) * 1.8);
+    // Link weight follows similarity (1px at ≤60%, 2.5px at 100%)
+    const linkWidth = (d: any) => 1 + Math.max(0, Math.min(1, (d.value - 60) / 40)) * 1.5;
 
+    // Layout tuned for typical results (dozens of mostly disjoint α–β pairs).
+    // The former strong, unbounded repulsion (−240) spread 60 pairs over ~1450×1450 px,
+    // so on a 650×350 canvas only ~1 node in 8 was visible. Bounded charge plus
+    // aspect-aware centring keeps the cloud compact and canvas-shaped.
+    const aspect = width / Math.max(1, height);
+    const strengthY = 0.16;
+    const strengthX = Math.max(0.03, Math.min(strengthY, strengthY / (aspect * aspect)));
     const simulation = d3
       .forceSimulation(nodes)
-      .force('link', d3.forceLink(links).id((d: any) => d.id).distance(85))
-      .force('charge', d3.forceManyBody().strength(-240))
+      .force('link', d3.forceLink(links).id((d: any) => d.id).distance(55))
+      .force('charge', d3.forceManyBody().strength(-60).distanceMax(150))
       .force('center', d3.forceCenter(width / 2, height / 2))
-      .force('x', d3.forceX(width / 2).strength(0.05))
-      .force('y', d3.forceY(height / 2).strength(0.05))
-      .force('collide', d3.forceCollide((d: any) => radiusFor(d) + 18));
+      .force('x', d3.forceX(width / 2).strength(strengthX))
+      .force('y', d3.forceY(height / 2).strength(strengthY))
+      .force('collide', d3.forceCollide((d: any) => radiusFor(d) + 14));
 
     simulationRef.current = simulation;
-    setIsPaused(false);
+
+    // Settle the layout synchronously before the first paint (a few ms for ≤240
+    // nodes), so it can be framed immediately instead of drifting off-canvas while
+    // the live simulation cools down. Dragging or ▶ still re-runs the physics.
+    simulation.stop();
+    const settleTicks = Math.ceil(Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay()));
+    for (let i = 0; i < settleTicks; i++) simulation.tick();
+    simulation.on('end', () => setIsPaused(true));
+    setIsPaused(true);
 
     // Adjacency lookup for hover highlighting
     const adjacency = new Set<string>();
@@ -162,12 +188,13 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('stroke', (d: any) => getSimilarityColor(d.value))
-      .attr('stroke-opacity', 0.45)
-      .attr('stroke-width', (d: any) => Math.max(1.2, (d.value - 40) / 14))
+      .attr('stroke', (d: any) => similarityColor(d.value))
+      .attr('stroke-opacity', 0.55)
+      .attr('stroke-width', linkWidth)
+      .attr('stroke-linecap', 'round')
       .style('cursor', 'pointer')
       .on('mouseenter', function (event, d: any) {
-        d3.select(this).attr('stroke-opacity', 1).attr('stroke-width', 3.5);
+        d3.select(this).attr('stroke-opacity', 1).attr('stroke-width', 3);
         setTooltip({
           visible: true,
           x: event.clientX,
@@ -179,10 +206,8 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .on('mousemove', event => {
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
       })
-      .on('mouseleave', function (_event, d: any) {
-        d3.select(this)
-          .attr('stroke-opacity', 0.45)
-          .attr('stroke-width', Math.max(1.2, (d.value - 40) / 14));
+      .on('mouseleave', () => {
+        applySelectionRef.current?.(false);
         setTooltip(null);
       })
       .on('click', (event, d: any) => {
@@ -198,9 +223,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .data(nodes)
       .join('circle')
       .attr('r', radiusFor)
-      .attr('fill', (d: any) => (d.group === 'alpha' ? '#2563eb' : '#d97706'))
-      .attr('stroke', '#ffffff')
-      .attr('stroke-width', 2)
+      .attr('fill', (d: any) => (d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta))
+      .attr('stroke', CHROME.surface)
+      .attr('stroke-width', 1.5)
       .style('cursor', 'pointer')
       .on('mouseenter', function (event, d: any) {
         node.attr('opacity', (n: any) =>
@@ -209,6 +234,8 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         link.attr('stroke-opacity', (l: any) =>
           l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.06
         );
+        hoverIds = new Set(nodes.filter((n: any) => n.id === d.id || adjacency.has(`${d.id}|${n.id}`)).map((n: any) => n.id));
+        updateLabels();
         setTooltip({
           visible: true,
           x: event.clientX,
@@ -217,7 +244,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
           subtitle: `"${d.label}"`,
           badge: {
             label: `${d.maxSim.toFixed(1)}%`,
-            color: d.group === 'alpha' ? '#2563eb' : '#d97706',
+            color: d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta,
           },
           lines: [
             { label: 'Connections (degree)', value: String(d.degree) },
@@ -229,10 +256,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
       })
       .on('mouseleave', () => {
-        if (!selectedMatch) {
-          node.attr('opacity', 1);
-          link.attr('stroke-opacity', 0.45);
-        }
+        hoverIds = new Set();
+        applySelectionRef.current?.(false);
+        updateLabels();
         setTooltip(null);
       })
       .on('click', (event, d: any) => {
@@ -243,7 +269,10 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         d3
           .drag<any, any>()
           .on('start', (event, d) => {
-            if (!event.active) simulation.alphaTarget(0.3).restart();
+            if (!event.active) {
+              simulation.alphaTarget(0.3).restart();
+              setIsPaused(false);
+            }
             d.fx = d.x;
             d.fy = d.y;
           })
@@ -260,31 +289,38 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
     nodeSelectionRef.current = node;
 
-    const labelBg = g
-      .append('g')
-      .selectAll('rect')
-      .data(nodes)
-      .join('rect')
-      .attr('fill', 'rgba(255,255,255,0.88)')
-      .attr('rx', 3)
-      .style('pointer-events', 'none')
-      .style('display', showLabels ? null : 'none');
-
-    labelBgSelectionRef.current = labelBg;
-
+    // Labels carry a white halo (paint-order: stroke) instead of boxed backgrounds
     const label = g
       .append('g')
       .selectAll('text')
       .data(nodes)
       .join('text')
-      .text((d: any) => (d.label.length > 16 ? d.label.substring(0, 14) + '…' : d.label))
-      .attr('font-size', '8.5px')
-      .attr('fill', '#334155')
+      .text((d: any) => (d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label))
+      .attr('font-size', 9)
+      .attr('font-weight', 500)
+      .attr('fill', INK.secondary)
       .attr('text-anchor', 'middle')
+      .attr('stroke', CHROME.surface)
+      .attr('stroke-width', 3)
+      .attr('stroke-linejoin', 'round')
+      .style('paint-order', 'stroke')
       .style('pointer-events', 'none')
       .style('display', showLabels ? null : 'none');
 
     labelSelectionRef.current = label;
+
+    // Semantic zoom for labels: at the fitted overview only phrases shared by several
+    // matches (degree ≥ 2), the selection and the hovered neighbourhood are named;
+    // zooming in past 1.3× reveals every label.
+    let hoverIds = new Set<string>();
+    const updateLabels = () => {
+      const sel = selectedRef.current;
+      const selIds = sel ? new Set([`A::${sel.sourcePhrase}`, `B::${sel.targetPhrase}`]) : new Set<string>();
+      label.style('display', (d: any) =>
+        showLabelsRef.current && (zoomK >= 1.3 || d.degree >= 2 || selIds.has(d.id) || hoverIds.has(d.id)) ? null : 'none'
+      );
+    };
+    updateLabelsRef.current = updateLabels;
 
     const labelWidths = new Map<string, { w: number; h: number }>();
     label.each(function (this: SVGTextElement, d: any) {
@@ -292,186 +328,193 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       labelWidths.set(d.id, { w: bbox.width + 6, h: bbox.height + 2 });
     });
 
-    labelBg
-      .attr('width', (d: any) => labelWidths.get(d.id)?.w || 0)
-      .attr('height', (d: any) => labelWidths.get(d.id)?.h || 0);
 
-    simulation.on('tick', () => {
+    const ticked = () => {
       link
         .attr('x1', (d: any) => d.source.x)
         .attr('y1', (d: any) => d.source.y)
         .attr('x2', (d: any) => d.target.x)
         .attr('y2', (d: any) => d.target.y);
       node.attr('cx', (d: any) => d.x).attr('cy', (d: any) => d.y);
-      label.attr('x', (d: any) => d.x).attr('y', (d: any) => d.y + radiusFor(d) + 11);
-      labelBg
-        .attr('x', (d: any) => d.x - (labelWidths.get(d.id)?.w || 0) / 2)
-        .attr('y', (d: any) => d.y + radiusFor(d) + 2);
-    });
+      label.attr('x', (d: any) => d.x).attr('y', (d: any) => d.y + radiusFor(d) + 10);
+    };
+    simulation.on('tick', ticked);
+    ticked();
 
-    // Compact legend
-    const legend = svg.append('g').attr('transform', `translate(12, 14)`);
-    legend.append('circle').attr('cx', 0).attr('cy', 0).attr('r', 5).attr('fill', '#2563eb');
-    legend
-      .append('text')
-      .attr('x', 10)
-      .attr('y', 3.5)
-      .text(witnessAlphaName.length > 18 ? witnessAlphaName.slice(0, 16) + '…' : witnessAlphaName)
-      .attr('font-size', '9px')
-      .attr('fill', '#2563eb')
-      .attr('font-weight', 'bold');
-    legend.append('circle').attr('cx', 0).attr('cy', 16).attr('r', 5).attr('fill', '#d97706');
-    legend
-      .append('text')
-      .attr('x', 10)
-      .attr('y', 19.5)
-      .text(witnessBetaName.length > 18 ? witnessBetaName.slice(0, 16) + '…' : witnessBetaName)
-      .attr('font-size', '9px')
-      .attr('fill', '#d97706')
-      .attr('font-weight', 'bold');
+    // --- View helpers -------------------------------------------------------
+    const TOP_RESERVED = 24; // witness keys
+    const BOTTOM_RESERVED = 26; // similarity legend
+    const applyTransform = (t: d3.ZoomTransform, duration: number) => {
+      if (duration > 0) svg.transition().duration(duration).ease(d3.easeCubicInOut).call(zoom.transform, t);
+      else svg.call(zoom.transform, t);
+    };
+
+    const fitToContent = (duration: number) => {
+      if (nodes.length === 0) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      nodes.forEach((n: any) => {
+        const r = radiusFor(n);
+        const half = Math.max(r, (showLabels ? labelWidths.get(n.id)?.w || 0 : 0) / 2);
+        x0 = Math.min(x0, n.x - half);
+        x1 = Math.max(x1, n.x + half);
+        y0 = Math.min(y0, n.y - r);
+        y1 = Math.max(y1, n.y + r + (showLabels ? 16 : 0));
+      });
+      const pad = 14;
+      const availH = Math.max(40, height - TOP_RESERVED - BOTTOM_RESERVED - 2 * pad);
+      const k = Math.max(0.2, Math.min(2, (width - 2 * pad) / Math.max(1, x1 - x0), availH / Math.max(1, y1 - y0)));
+      const tx = width / 2 - (k * (x0 + x1)) / 2;
+      const ty = (TOP_RESERVED + height - BOTTOM_RESERVED) / 2 - (k * (y0 + y1)) / 2;
+      applyTransform(d3.zoomIdentity.translate(tx, ty).scale(k), duration);
+    };
+
+    const focusOn = (m: Match, duration: number) => {
+      const found = [
+        nodes.find((n: any) => n.id === `A::${m.sourcePhrase}`),
+        nodes.find((n: any) => n.id === `B::${m.targetPhrase}`),
+      ].filter((n: any) => n && Number.isFinite(n.x) && Number.isFinite(n.y));
+      if (found.length === 0) return;
+      // Freeze physics so the target does not drift away during the camera move
+      if (simulationRef.current) {
+        simulationRef.current.stop();
+        setIsPaused(true);
+      }
+      let cx: number, cy: number, k: number;
+      if (found.length === 2) {
+        cx = (found[0].x + found[1].x) / 2;
+        cy = (found[0].y + found[1].y) / 2;
+        const dist = Math.hypot(found[0].x - found[1].x, found[0].y - found[1].y);
+        k = Math.min(2.6, Math.max(1.2, 180 / Math.max(dist, 1)));
+      } else {
+        cx = found[0].x;
+        cy = found[0].y;
+        k = 2.0;
+      }
+      applyTransform(d3.zoomIdentity.translate(width / 2, height / 2).scale(k).translate(-cx, -cy), duration);
+    };
+
+    const applySelection = (animate: boolean) => {
+      const sel = selectedRef.current;
+      const alphaId = sel ? `A::${sel.sourcePhrase}` : null;
+      const betaId = sel ? `B::${sel.targetPhrase}` : null;
+      const isSelected = (d: any) => !!alphaId && (d.id === alphaId || d.id === betaId);
+      const isMatchedLink = (d: any) =>
+        !!sel && d.matchData && d.matchData.sourcePhrase === sel.sourcePhrase && d.matchData.targetPhrase === sel.targetPhrase;
+      const isConnectedLink = (d: any) => {
+        const srcId = typeof d.source === 'object' ? d.source.id : d.source;
+        const tgtId = typeof d.target === 'object' ? d.target.id : d.target;
+        return srcId === alphaId || tgtId === betaId || srcId === betaId || tgtId === alphaId;
+      };
+      const tr = (selection: any) => (animate ? selection.transition().duration(350) : selection.interrupt());
+
+      tr(node)
+        .attr('stroke', (d: any) => (isSelected(d) ? SELECTION.fill : CHROME.surface))
+        .attr('stroke-width', (d: any) => (isSelected(d) ? 3 : 1.5))
+        .attr('opacity', (d: any) => (!sel ? 1 : isSelected(d) ? 1 : 0.16));
+      tr(link)
+        .attr('stroke', (d: any) => {
+          if (!sel) return similarityColor(d.value);
+          if (isMatchedLink(d)) return SELECTION.fill;
+          if (isConnectedLink(d)) return '#f87171';
+          return '#cbd5e1';
+        })
+        .attr('stroke-opacity', (d: any) => {
+          if (!sel) return 0.55;
+          if (isMatchedLink(d)) return 1;
+          if (isConnectedLink(d)) return 0.6;
+          return 0.06;
+        })
+        .attr('stroke-width', (d: any) => (sel && isMatchedLink(d) ? 3.5 : linkWidth(d)));
+      tr(label)
+        .attr('fill', (d: any) => (isSelected(d) ? SELECTION.ring : INK.secondary))
+        .attr('font-weight', (d: any) => (isSelected(d) ? 700 : 500))
+        .attr('opacity', (d: any) => (!sel ? 1 : isSelected(d) ? 1 : 0.16));
+    };
+
+    fitRef.current = fitToContent;
+    focusRef.current = focusOn;
+    applySelectionRef.current = (animate: boolean) => {
+      applySelection(animate);
+      updateLabels();
+    };
+
+    // Initial view: keep an existing selection highlighted (e.g. after changing
+    // "Top N" or resizing), otherwise frame the whole graph.
+    applySelection(false);
+    updateLabels();
+    if (selectedRef.current) focusOn(selectedRef.current, 0);
+    else fitToContent(0);
+
+    // Keys (top-left) and similarity legend (bottom-left) stay fixed while the graph pans
+    const keys = svg.append('g').style('pointer-events', 'none');
+    const keyA = addSwatchLabel(keys, 4, 10, WITNESS.alpha, clipText(witnessAlphaName, width / 2 - 40), { size: 10 });
+    const keyAWidth = (keyA.node() as SVGGElement | null)?.getBBox().width ?? 120;
+    addSwatchLabel(keys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipText(witnessBetaName, width / 2 - 40), { size: 10 });
+    drawSimilarityLegend(keys, 4, height - 18, { caption: 'Link similarity' });
 
     return () => {
       simulation.stop();
+      svg.interrupt();
     };
+    // showLabels is read for the initial fit only; toggling labels must not rebuild the layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches, witnessAlphaName, witnessBetaName, maxEdges, dims]);
 
   // Toggle labels without restarting simulation
   useEffect(() => {
-    if (labelSelectionRef.current) labelSelectionRef.current.style('display', showLabels ? null : 'none');
-    if (labelBgSelectionRef.current) labelBgSelectionRef.current.style('display', showLabels ? null : 'none');
+    updateLabelsRef.current?.();
   }, [showLabels]);
 
-  // Highlight selected match & auto-zoom
+  // Highlight selected match & auto-zoom (layout rebuilds re-apply this themselves)
   useEffect(() => {
-    if (!nodeSelectionRef.current || !linkSelectionRef.current || !labelSelectionRef.current) return;
+    if (!applySelectionRef.current) return;
+    applySelectionRef.current(true);
+    if (selectedMatch) focusRef.current?.(selectedMatch, 650);
+    else fitRef.current?.(450);
+  }, [selectedMatch]);
 
-    const alphaId = selectedMatch ? `A::${selectedMatch.sourcePhrase}` : null;
-    const betaId = selectedMatch ? `B::${selectedMatch.targetPhrase}` : null;
-    const isSelected = (d: any) => alphaId && (d.id === alphaId || d.id === betaId);
-
-    nodeSelectionRef.current
-      .transition()
-      .duration(350)
-      .attr('stroke', (d: any) => (isSelected(d) ? '#c9302c' : '#ffffff'))
-      .attr('stroke-width', (d: any) => (isSelected(d) ? 3.5 : 2))
-      .attr('opacity', (d: any) => (!selectedMatch ? 1 : isSelected(d) ? 1 : 0.16));
-
-    const isMatchedLink = (d: any) => {
-      if (!selectedMatch) return false;
-      const md = d.matchData;
-      return md && md.sourcePhrase === selectedMatch.sourcePhrase && md.targetPhrase === selectedMatch.targetPhrase;
-    };
-    const isConnectedLink = (d: any) => {
-      const srcId = typeof d.source === 'object' ? d.source.id : d.source;
-      const tgtId = typeof d.target === 'object' ? d.target.id : d.target;
-      return srcId === alphaId || tgtId === betaId || srcId === betaId || tgtId === alphaId;
-    };
-
-    linkSelectionRef.current
-      .transition()
-      .duration(350)
-      .attr('stroke', (d: any) => {
-        if (!selectedMatch) return getSimilarityColor(d.value);
-        if (isMatchedLink(d)) return '#c9302c';
-        if (isConnectedLink(d)) return '#f87171';
-        return '#cbd5e1';
-      })
-      .attr('stroke-opacity', (d: any) => {
-        if (!selectedMatch) return 0.45;
-        if (isMatchedLink(d)) return 1;
-        if (isConnectedLink(d)) return 0.6;
-        return 0.06;
-      })
-      .attr('stroke-width', (d: any) => {
-        if (selectedMatch && isMatchedLink(d)) return 4;
-        return Math.max(1.2, (d.value - 40) / 14);
-      });
-
-    labelSelectionRef.current
-      .transition()
-      .duration(350)
-      .attr('fill', (d: any) => (isSelected(d) ? '#c9302c' : '#334155'))
-      .attr('font-weight', (d: any) => (isSelected(d) ? 'bold' : 'normal'))
-      .attr('opacity', (d: any) => (!selectedMatch ? 1 : isSelected(d) ? 1 : 0.16));
-
-    if (selectedMatch && svgRef.current && zoomBehaviorRef.current && nodesDataRef.current.length > 0) {
-      if (simulationRef.current) simulationRef.current.stop();
-      setTimeout(() => {
-        if (!svgRef.current || !zoomBehaviorRef.current) return;
-        const alphaNodeZ = nodesDataRef.current.find((n: any) => n.id === alphaId);
-        const betaNodeZ = nodesDataRef.current.find((n: any) => n.id === betaId);
-        const foundNodes = [alphaNodeZ, betaNodeZ].filter(
-          (n: any) => n && typeof n.x === 'number' && !isNaN(n.x) && typeof n.y === 'number' && !isNaN(n.y)
-        );
-        if (foundNodes.length > 0) {
-          const svg = d3.select(svgRef.current);
-          const width = dims.width || 600;
-          const height = dims.height || 340;
-          let cx: number, cy: number, targetScale: number;
-          if (foundNodes.length === 2) {
-            cx = (foundNodes[0].x + foundNodes[1].x) / 2;
-            cy = (foundNodes[0].y + foundNodes[1].y) / 2;
-            const dist = Math.hypot(foundNodes[0].x - foundNodes[1].x, foundNodes[0].y - foundNodes[1].y);
-            targetScale = Math.min(2.6, Math.max(1.2, 180 / Math.max(dist, 1)));
-          } else {
-            cx = foundNodes[0].x;
-            cy = foundNodes[0].y;
-            targetScale = 2.0;
-          }
-          const transform = d3.zoomIdentity.translate(width / 2, height / 2).scale(targetScale).translate(-cx, -cy);
-          svg.transition().duration(650).ease(d3.easeCubicInOut).call(zoomBehaviorRef.current.transform as any, transform);
-        }
-      }, 80);
-    }
-
-    if (!selectedMatch && svgRef.current && zoomBehaviorRef.current) {
-      const svg = d3.select(svgRef.current);
-      svg.transition().duration(450).ease(d3.easeCubicInOut).call(zoomBehaviorRef.current.transform as any, d3.zoomIdentity);
-    }
-  }, [selectedMatch, dims]);
+  const iconBtn =
+    'w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 text-[11px] font-sans';
 
   return (
-    <div className="relative w-full h-[350px] viz-canvas-bg rounded border border-gray-100 overflow-hidden">
-      {/* Floating Control Overlay */}
-      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-md px-1.5 py-1 shadow-sm text-[9px]">
-        <select
-          value={maxEdges}
-          onChange={e => setMaxEdges(Number(e.target.value))}
-          className="bg-transparent text-gray-600 font-mono font-semibold focus:outline-none cursor-pointer pr-1"
-          title="Maximum top matches to display"
-        >
-          <option value={30}>Top 30</option>
-          <option value={60}>Top 60</option>
-          <option value={120}>Top 120</option>
-        </select>
-        <div className="w-px h-3 bg-gray-200" />
-        <button
-          onClick={() => setShowLabels(s => !s)}
-          className={`px-1.5 py-0.5 rounded font-semibold transition-colors ${
-            showLabels ? 'bg-academic-blue text-white' : 'text-gray-500 hover:bg-gray-100'
-          }`}
-          title="Toggle phrase labels"
-        >
-          Labels
-        </button>
-        <button
-          onClick={handleTogglePause}
-          className="px-1.5 py-0.5 rounded text-gray-600 hover:bg-gray-100 font-semibold"
-          title={isPaused ? 'Resume physics' : 'Pause physics'}
-        >
-          {isPaused ? '▶' : '⏸'}
-        </button>
-        <button onClick={() => handleZoomBy(1.3)} className="px-1.5 py-0.5 rounded text-gray-600 hover:bg-gray-100 font-bold" title="Zoom in">+</button>
-        <button onClick={() => handleZoomBy(0.75)} className="px-1.5 py-0.5 rounded text-gray-600 hover:bg-gray-100 font-bold" title="Zoom out">−</button>
-        <button onClick={handleResetView} className="px-1.5 py-0.5 rounded text-gray-600 hover:bg-gray-100 font-semibold" title="Reset view">Fit</button>
+    <div className="w-full flex flex-col">
+      <ChartControlsRow
+        left={
+          <>
+            <span className="text-[10.5px] text-slate-500 font-sans">Strongest</span>
+            <SegmentedControl<string>
+              ariaLabel="Number of strongest matches shown"
+              value={String(maxEdges)}
+              onChange={v => setMaxEdges(Number(v))}
+              options={[30, 60, 120].map(n => ({ value: String(n), label: String(n) }))}
+            />
+            <ChipToggle active={showLabels} onClick={() => setShowLabels(s => !s)} title="Phrase labels: shared phrases at overview, all phrases when zoomed in">
+              Labels
+            </ChipToggle>
+          </>
+        }
+        right={
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={handleTogglePause} className={iconBtn} title={isPaused ? 'Re-run the layout physics' : 'Pause the layout physics'}>
+              {isPaused ? '▶' : '❚❚'}
+            </button>
+            <button type="button" onClick={() => handleZoomBy(1.3)} className={iconBtn} title="Zoom in">+</button>
+            <button type="button" onClick={() => handleZoomBy(0.75)} className={iconBtn} title="Zoom out">−</button>
+            <button type="button" onClick={handleResetView} className={`${iconBtn} w-auto px-2`} title="Fit the whole graph">Fit</button>
+          </div>
+        }
+      />
+      <div className="relative w-full overflow-hidden" style={{ height: dims.height }}>
+        <div ref={containerRef} className="w-full h-full" />
+        {isEmpty && (
+          <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs font-sans">
+            No significant reuse clusters detected.
+          </div>
+        )}
       </div>
-
-      <div ref={containerRef} className="w-full h-full" />
-      {isEmpty && (
-        <div className="absolute inset-0 flex items-center justify-center text-gray-400 bg-gray-50/70 text-xs">
-          No significant reuse clusters detected.
-        </div>
-      )}
+      <div className="mt-1 text-[10.5px] text-slate-400 font-sans">
+        Hover a node to name it and its neighbours · scroll to zoom (labels appear from 1.3×) · drag nodes to rearrange
+      </div>
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

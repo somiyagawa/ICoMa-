@@ -121,6 +121,29 @@ function findChartSVG(container: HTMLElement): SVGSVGElement | null {
   return best;
 }
 
+/**
+ * Large charts paint marks on a <canvas> layered over the SVG. Exports serialise only
+ * the SVG, so copy each overlapping canvas into the clone as an <image>.
+ */
+function embedCanvases(container: HTMLElement, svg: SVGSVGElement, clone: SVGElement) {
+  const svgRect = svg.getBoundingClientRect();
+  container.querySelectorAll('canvas').forEach(cv => {
+    const r = cv.getBoundingClientRect();
+    if (r.width === 0 || r.right < svgRect.left || r.left > svgRect.right || r.bottom < svgRect.top || r.top > svgRect.bottom) return;
+    try {
+      const img = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      img.setAttribute('x', String(r.left - svgRect.left));
+      img.setAttribute('y', String(r.top - svgRect.top));
+      img.setAttribute('width', String(r.width));
+      img.setAttribute('height', String(r.height));
+      img.setAttribute('href', cv.toDataURL('image/png'));
+      clone.appendChild(img);
+    } catch {
+      /* tainted canvas — skip */
+    }
+  });
+}
+
 export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, filename }) => {
   const downloadSVG = () => {
     if (!containerRef.current) return;
@@ -131,6 +154,7 @@ export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, 
     if (!svgClone.getAttribute('xmlns')) {
       svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     }
+    embedCanvases(containerRef.current, svg, svgClone);
     // Force absolute pixel dimensions
     const rect = svg.getBoundingClientRect();
     if (rect.width > 0) svgClone.setAttribute('width', String(Math.round(rect.width)));
@@ -156,6 +180,7 @@ export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, 
 
     const svgClone = svg.cloneNode(true) as SVGElement;
     svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    embedCanvases(containerRef.current, svg, svgClone);
 
     const bbox = svg.getBoundingClientRect();
     const scale = 2;

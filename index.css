@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* ICoMa Global Styles & Academic Polish */
 
 :root {
@@ -43,7 +47,10 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    /* `none`, not translateY(0): with `forwards` the end state persists, and any
+       transform other than none makes this element the containing block for
+       every position:fixed descendant (tooltips, overlays) inside it. */
+    transform: none;
   }
 }
 
@@ -82,4 +89,40 @@
 /* Range input polish */
 input[type="range"] {
   accent-color: #8b7355;
+}
+
+/* ── Parallel Text Reader tokens (classes instead of per-token Tailwind strings:
+      smaller DOM, and hover is toggled directly without React re-renders) ── */
+.pv-block {
+  content-visibility: auto; /* skip layout/paint for blocks far off-screen */
+  contain-intrinsic-size: auto 600px;
+}
+.pv-tok {
+  display: inline-block;
+  position: relative;
+  border-bottom: 2px solid transparent;
+  border-radius: 2px 2px 0 0;
+  padding: 0 1px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.pv-none { cursor: text; color: rgba(55, 65, 81, 0.85); }
+.pv-none:hover { color: #030712; }
+.pv-dim { color: rgba(156, 163, 175, 0.45); }
+.pv-s1 { border-bottom: 2px dotted #5fb8a8; background: rgba(95, 184, 168, 0.08); }
+.pv-s2 { border-bottom-color: #14806f; background: rgba(20, 128, 111, 0.09); }
+.pv-s3 { border-bottom-color: #0b4a41; background: rgba(11, 74, 65, 0.1); }
+.pv-sel {
+  background: #c9302c;
+  color: #fff;
+  font-weight: 700;
+  border-bottom: 2px solid #7f1d1d;
+  box-shadow: 0 0 0 2px rgba(252, 165, 165, 0.6);
+  z-index: 10;
+}
+.pv-hover, .pv-link {
+  background: rgba(252, 211, 77, 0.6) !important;
+  color: #0f172a !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.6);
+  z-index: 20;
 }

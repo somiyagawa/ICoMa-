@@ -42,6 +42,17 @@ export interface AnalysisStats {
   meanSimilarity: number;
   coverage: number;
   uniqueNgrams: number;
+  /** How the result was computed (absent in sessions saved by older versions). */
+  engine?: {
+    mode: 'exhaustive' | 'indexed';
+    totalFound: number;
+    kept: number;
+    truncated: boolean;
+    maxMatches: number;
+    elapsedMs: number;
+    tokensA: number;
+    tokensB: number;
+  };
 }
 
 export interface AnalysisResult {

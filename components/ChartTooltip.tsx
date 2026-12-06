@@ -1,5 +1,8 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
+import { color as d3color } from 'd3';
 import { Match } from '../types';
+import { similarityColor } from './chartTheme';
 
 export interface TooltipState {
   visible: boolean;
@@ -18,23 +21,29 @@ interface ChartTooltipProps {
   witnessBetaName?: string;
 }
 
-export const getSimilarityColor = (sim: number): string => {
-  if (sim >= 95) return '#1e3a8a'; // Deep royal indigo
-  if (sim >= 85) return '#2563eb'; // Vibrant blue
-  if (sim >= 70) return '#0d9488'; // Teal
-  return '#d97706'; // Warm amber
-};
+/** @deprecated kept for existing imports — use `similarityColor` from ./chartTheme. */
+export const getSimilarityColor = (sim: number): string => similarityColor(sim);
 
 export const getSimilarityBg = (sim: number): string => {
-  if (sim >= 95) return '#eef2ff';
-  if (sim >= 85) return '#eff6ff';
-  if (sim >= 70) return '#f0fdfa';
-  return '#fffbeb';
+  // Very light tint of the same teal ramp (for chips / row backgrounds)
+  const c = d3color(similarityColor(sim));
+  if (!c) return '#f0faf8';
+  c.opacity = 0.12;
+  return c.formatRgb();
 };
+
+/** Text colour that stays legible on a similarity-ramp fill. */
+const onSimilarityFill = (sim: number) => (sim < 70 ? '#0b2f29' : '#ffffff');
 
 /**
  * Rich floating HTML tooltip for all D3 visualizations.
- * Positioned via fixed coordinates so it never clips inside overflow:hidden containers.
+ * Positioned via fixed (viewport) coordinates so it never clips inside overflow:hidden containers.
+ *
+ * Rendered through a portal: any ancestor with a CSS transform (the results
+ * container's fade-in animation, the per-panel zoom `scale()`) turns
+ * `position: fixed` into "fixed to that ancestor", which pushed tooltips far
+ * off-screen once the page was scrolled. In native fullscreen the portal
+ * target is the fullscreen element, because anything outside it is hidden.
  */
 const ChartTooltip: React.FC<ChartTooltipProps> = ({
   tooltip,
@@ -52,9 +61,14 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
 
   const m = tooltip.match;
 
-  return (
+  const portalTarget =
+    typeof document !== 'undefined'
+      ? ((document.fullscreenElement as HTMLElement | null) || document.body)
+      : null;
+
+  const node = (
     <div
-      className="fixed z-[9999] pointer-events-none transition-opacity duration-75"
+      className="fixed z-[9999] pointer-events-none transition-opacity duration-75 font-sans"
       style={{ left, top, maxWidth }}
     >
       <div className="bg-slate-900/95 backdrop-blur-md text-white rounded-md shadow-2xl border border-slate-700/80 px-3 py-2.5 text-[11px] leading-snug">
@@ -67,8 +81,8 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
             <span
               className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0"
               style={{
-                backgroundColor: tooltip.badge ? tooltip.badge.color : getSimilarityColor(m!.similarity),
-                color: '#fff',
+                backgroundColor: tooltip.badge ? tooltip.badge.color : similarityColor(m!.similarity),
+                color: tooltip.badge ? '#fff' : onSimilarityFill(m!.similarity),
               }}
             >
               {tooltip.badge ? tooltip.badge.label : `${m!.similarity.toFixed(1)}%`}
@@ -124,6 +138,8 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
       </div>
     </div>
   );
+
+  return portalTarget ? createPortal(node, portalTarget) : node;
 };
 
 export default ChartTooltip;

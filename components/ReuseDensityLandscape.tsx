@@ -2,6 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, addText, clipText, styleSvgRoot } from './chartTheme';
+import { ChartControlsRow, SegmentedControl } from './VizUI';
+
+interface DensityBin {
+  idx: number;
+  pct: number;
+  densityA: number;
+  densityB: number;
+  bestA: Match | null;
+  bestB: Match | null;
+}
 
 interface ReuseDensityLandscapeProps {
   matches: Match[];
@@ -25,20 +37,7 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [binsCount, setBinsCount] = useState<number>(40);
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 480, height: 260 });
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 250 }));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const dims = useChartSize(containerRef, 300);
 
   // Compute structural linearity (Pearson r between normalized source & target positions)
   const linearity = useMemo(() => {
@@ -59,154 +58,118 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
     return denom > 0 ? num / denom : 0;
   }, [matches, sourceLength, targetLength]);
 
-  useEffect(() => {
-    if (!containerRef.current || sourceLength === 0 || targetLength === 0 || dims.width < 120) return;
-    d3.select(containerRef.current).selectAll('*').remove();
+  // Density per slice is O(bins × matches × length): compute it once per data change,
+  // not on every selection click or resize.
+  const binData = useMemo<DensityBin[]>(() => {
+    if (sourceLength === 0 || targetLength === 0) return [];
+    // Linear time: mark covered tokens (and the strongest match per token) once,
+    // then sum per slice — O(matches × length + tokens), independent of the bin count.
+    const perToken = (side: 'A' | 'B', total: number) => {
+      const best = new Int32Array(total).fill(-1);
+      matches.forEach((m, k) => {
+        const start = side === 'A' ? m.sourcePosition : m.targetPosition;
+        const len = Math.max(1, m.length || 1);
+        for (let p = start; p < Math.min(total, start + len); p++)
+          if (best[p] < 0 || matches[best[p]].similarity < m.similarity) best[p] = k;
+      });
+      return best;
+    };
+    const bestA = perToken('A', sourceLength);
+    const bestB = perToken('B', targetLength);
+    const slice = (best: Int32Array, total: number, idx: number) => {
+      const start = Math.floor((idx / binsCount) * total);
+      const end = Math.max(start + 1, Math.ceil(((idx + 1) / binsCount) * total));
+      let covered = 0;
+      let top = -1;
+      for (let p = start; p < Math.min(total, end); p++) {
+        const k = best[p];
+        if (k < 0) continue;
+        covered++;
+        if (top < 0 || matches[k].similarity > matches[top].similarity) top = k;
+      }
+      return { density: Math.min(100, (covered / (end - start)) * 100), best: top >= 0 ? matches[top] : null };
+    };
+    return Array.from({ length: binsCount }, (_, idx): DensityBin => {
+      const a = slice(bestA, sourceLength, idx);
+      const b = slice(bestB, targetLength, idx);
+      return { idx, pct: ((idx + 0.5) / binsCount) * 100, densityA: a.density, densityB: b.density, bestA: a.best, bestB: b.best };
+    });
+  }, [matches, sourceLength, targetLength, binsCount]);
 
-    const margin = { top: 22, right: 20, bottom: 26, left: 42 };
+  useEffect(() => {
+    if (!containerRef.current || sourceLength === 0 || targetLength === 0 || dims.width < 120 || binData.length === 0) return;
+    d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
+
+    // Witness keys get their own rows (top: α, bottom: β), ticks sit under the plot.
+    const margin = { top: 24, right: 8, bottom: 40, left: 38 };
     const width = Math.max(160, dims.width - margin.left - margin.right);
-    const height = Math.max(160, dims.height - margin.top - margin.bottom);
+    const height = Math.max(140, dims.height - margin.top - margin.bottom);
     const midY = height / 2;
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', dims.width)
       .attr('height', dims.height)
       .style('display', 'block');
-
-    const defs = svg.append('defs');
-    const gradA = defs.append('linearGradient').attr('id', 'ridgeGradA').attr('x1', '0').attr('y1', '0').attr('x2', '0').attr('y2', '1');
-    gradA.append('stop').attr('offset', '0%').attr('stop-color', '#1d4ed8').attr('stop-opacity', 0.85);
-    gradA.append('stop').attr('offset', '100%').attr('stop-color', '#60a5fa').attr('stop-opacity', 0.15);
-
-    const gradB = defs.append('linearGradient').attr('id', 'ridgeGradB').attr('x1', '0').attr('y1', '0').attr('x2', '0').attr('y2', '1');
-    gradB.append('stop').attr('offset', '0%').attr('stop-color', '#fbbf24').attr('stop-opacity', 0.15);
-    gradB.append('stop').attr('offset', '100%').attr('stop-color', '#d97706').attr('stop-opacity', 0.85);
-
     const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
 
-    // Build per-bin density (0–100% token coverage per slice) + best match per bin
-    const binData = Array.from({ length: binsCount }, (_, idx) => {
-      const startPct = idx / binsCount;
-      const endPct = (idx + 1) / binsCount;
-      const aStart = Math.floor(startPct * sourceLength);
-      const aEnd = Math.max(aStart + 1, Math.ceil(endPct * sourceLength));
-      const bStart = Math.floor(startPct * targetLength);
-      const bEnd = Math.max(bStart + 1, Math.ceil(endPct * targetLength));
-
-      const covA = new Set<number>();
-      const covB = new Set<number>();
-      let bestA: Match | null = null;
-      let bestB: Match | null = null;
-
-      matches.forEach(m => {
-        const len = Math.max(1, m.length || 1);
-        const mAEnd = m.sourcePosition + len;
-        if (mAEnd > aStart && m.sourcePosition < aEnd) {
-          for (let p = Math.max(aStart, m.sourcePosition); p < Math.min(aEnd, mAEnd); p++) covA.add(p);
-          if (!bestA || m.similarity > bestA.similarity) bestA = m;
-        }
-        const mBEnd = m.targetPosition + len;
-        if (mBEnd > bStart && m.targetPosition < bEnd) {
-          for (let p = Math.max(bStart, m.targetPosition); p < Math.min(bEnd, mBEnd); p++) covB.add(p);
-          if (!bestB || m.similarity > bestB.similarity) bestB = m;
-        }
-      });
-
-      return {
-        idx,
-        pct: ((idx + 0.5) / binsCount) * 100,
-        densityA: Math.min(100, (covA.size / (aEnd - aStart)) * 100),
-        densityB: Math.min(100, (covB.size / (bEnd - bStart)) * 100),
-        bestA,
-        bestB,
-      };
-    });
-
     const x = d3.scaleLinear().domain([0, 100]).range([0, width]);
-    const yA = d3.scaleLinear().domain([0, 100]).range([midY - 2, 4]);
-    const yB = d3.scaleLinear().domain([0, 100]).range([midY + 2, height - 4]);
+    const yA = d3.scaleLinear().domain([0, 100]).range([midY - 1, 2]);
+    const yB = d3.scaleLinear().domain([0, 100]).range([midY + 1, height - 2]);
 
-    // Subtle horizontal guide lines
+    // Hairline guides at 50% and 100% on both sides, spine at 0
     [50, 100].forEach(v => {
-      g.append('line').attr('x1', 0).attr('x2', width).attr('y1', yA(v)).attr('y2', yA(v)).attr('stroke', '#f1f5f9');
-      g.append('line').attr('x1', 0).attr('x2', width).attr('y1', yB(v)).attr('y2', yB(v)).attr('stroke', '#f1f5f9');
+      [yA(v), yB(v)].forEach(yy => g.append('line').attr('x1', 0).attr('x2', width).attr('y1', yy).attr('y2', yy).attr('stroke', CHROME.grid));
     });
+    [
+      { y: yA(100), t: '100%' },
+      { y: yA(50), t: '50%' },
+      { y: midY, t: '0' },
+      { y: yB(50), t: '50%' },
+      { y: yB(100), t: '100%' },
+    ].forEach(l => addText(g, -6, l.y, l.t, { anchor: 'end', size: 9, weight: 500, color: INK.muted, baseline: 'middle' }));
 
-    // Center spine
-    g.append('line').attr('x1', 0).attr('x2', width).attr('y1', midY).attr('y2', midY).attr('stroke', '#cbd5e1').attr('stroke-width', 1.2);
+    type Bin = (typeof binData)[number];
+    const curve = d3.curveMonotoneX;
+    const areaA = d3.area<Bin>().x(d => x(d.pct)).y0(midY).y1(d => yA(d.densityA)).curve(curve);
+    const lineA = d3.line<Bin>().x(d => x(d.pct)).y(d => yA(d.densityA)).curve(curve);
+    const areaB = d3.area<Bin>().x(d => x(d.pct)).y0(midY).y1(d => yB(d.densityB)).curve(curve);
+    const lineB = d3.line<Bin>().x(d => x(d.pct)).y(d => yB(d.densityB)).curve(curve);
 
-    // Upper area (Source)
-    const areaA = d3.area<typeof binData[0]>()
-      .x(d => x(d.pct))
-      .y0(midY - 1)
-      .y1(d => yA(d.densityA))
-      .curve(d3.curveMonotoneX);
+    // Pad the series to the plot edges so the shape starts at 0% and ends at 100%
+    const padded: Bin[] = [{ ...binData[0], pct: 0 }, ...binData, { ...binData[binData.length - 1], pct: 100 }];
 
-    g.append('path').datum(binData).attr('d', areaA).attr('fill', 'url(#ridgeGradA)');
-    g.append('path')
-      .datum(binData)
-      .attr('d', d3.line<typeof binData[0]>().x(d => x(d.pct)).y(d => yA(d.densityA)).curve(d3.curveMonotoneX))
-      .attr('fill', 'none')
-      .attr('stroke', '#2563eb')
-      .attr('stroke-width', 1.8);
+    g.append('path').datum(padded).attr('d', areaA).attr('fill', WITNESS.alpha).attr('fill-opacity', 0.14);
+    g.append('path').datum(padded).attr('d', lineA).attr('fill', 'none').attr('stroke', WITNESS.alpha).attr('stroke-width', 2).attr('stroke-linejoin', 'round');
+    g.append('path').datum(padded).attr('d', areaB).attr('fill', WITNESS.beta).attr('fill-opacity', 0.14);
+    g.append('path').datum(padded).attr('d', lineB).attr('fill', 'none').attr('stroke', WITNESS.beta).attr('stroke-width', 2).attr('stroke-linejoin', 'round');
+    g.append('line').attr('x1', 0).attr('x2', width).attr('y1', midY).attr('y2', midY).attr('stroke', CHROME.axis);
 
-    // Lower mirrored area (Target)
-    const areaB = d3.area<typeof binData[0]>()
-      .x(d => x(d.pct))
-      .y0(midY + 1)
-      .y1(d => yB(d.densityB))
-      .curve(d3.curveMonotoneX);
-
-    g.append('path').datum(binData).attr('d', areaB).attr('fill', 'url(#ridgeGradB)');
-    g.append('path')
-      .datum(binData)
-      .attr('d', d3.line<typeof binData[0]>().x(d => x(d.pct)).y(d => yB(d.densityB)).curve(d3.curveMonotoneX))
-      .attr('fill', 'none')
-      .attr('stroke', '#d97706')
-      .attr('stroke-width', 1.8);
-
-    // Selected match markers
+    // Selected match: where it sits in each witness
     if (selectedMatch) {
       const sx = x((selectedMatch.sourcePosition / sourceLength) * 100);
       const tx = x((selectedMatch.targetPosition / targetLength) * 100);
-      g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', 0).attr('y2', midY).attr('stroke', '#c9302c').attr('stroke-width', 2).attr('stroke-dasharray', '3,2');
-      g.append('line').attr('x1', tx).attr('x2', tx).attr('y1', midY).attr('y2', height).attr('stroke', '#c9302c').attr('stroke-width', 2).attr('stroke-dasharray', '3,2');
+      g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', 0).attr('y2', midY).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5);
+      g.append('line').attr('x1', tx).attr('x2', tx).attr('y1', midY).attr('y2', height).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5);
+      g.append('circle').attr('cx', sx).attr('cy', midY).attr('r', 3).attr('fill', SELECTION.fill);
+      g.append('circle').attr('cx', tx).attr('cy', midY).attr('r', 3).attr('fill', SELECTION.fill);
     }
 
-    // Y-axis labels
-    g.append('text').attr('x', -6).attr('y', 10).attr('text-anchor', 'end').attr('font-size', '8.5px').attr('font-family', 'monospace').attr('fill', '#2563eb').text('100%');
-    g.append('text').attr('x', -6).attr('y', midY + 3).attr('text-anchor', 'end').attr('font-size', '8.5px').attr('font-family', 'monospace').attr('fill', '#94a3b8').text('0%');
-    g.append('text').attr('x', -6).attr('y', height - 4).attr('text-anchor', 'end').attr('font-size', '8.5px').attr('font-family', 'monospace').attr('fill', '#d97706').text('100%');
+    // Position ticks (under the plot) and witness keys
+    [0, 25, 50, 75, 100].forEach(p =>
+      addText(g, x(p), height + 13, `${p}%`, { anchor: p === 0 ? 'start' : p === 100 ? 'end' : 'middle', size: 9, weight: 500, color: INK.muted })
+    );
+    addSwatchLabel(g, 0, -13, WITNESS.alpha, clipText(witnessAlphaName, width - 120), { suffix: 'reuse density ▲', size: 10 });
+    addSwatchLabel(g, 0, height + 30, WITNESS.beta, clipText(witnessBetaName, width - 120), { suffix: 'reuse density ▼', size: 10 });
 
-    // Top/bottom witness labels
-    g.append('text').attr('x', 4).attr('y', -6).attr('font-size', '9.5px').attr('font-weight', '700').attr('fill', '#2563eb').text(`▲ ${witnessAlphaName} Density`);
-    g.append('text').attr('x', 4).attr('y', height + 18).attr('font-size', '9.5px').attr('font-weight', '700').attr('fill', '#d97706').text(`▼ ${witnessBetaName} Density`);
-
-    // X-axis percentage ticks
-    [0, 25, 50, 75, 100].forEach(pct => {
-      g.append('text')
-        .attr('x', x(pct))
-        .attr('y', -6)
-        .attr('text-anchor', pct === 0 ? 'start' : pct === 100 ? 'end' : 'middle')
-        .attr('font-size', '8px')
-        .attr('font-family', 'monospace')
-        .attr('fill', '#94a3b8')
-        .text(pct === 0 ? '' : `${pct}%`);
-    });
-
-    // Interactive hover cursor & click overlay
-    const hoverLine = g
-      .append('line')
-      .attr('y1', 0)
-      .attr('y2', height)
-      .attr('stroke', '#334155')
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', '3,3')
-      .style('display', 'none')
-      .style('pointer-events', 'none');
-
+    // Hover readout + click-to-jump
+    const hoverLine = g.append('line').attr('y1', 0).attr('y2', height).attr('stroke', INK.secondary).attr('stroke-width', 1).attr('opacity', 0.5).style('display', 'none').style('pointer-events', 'none');
+    const binAt = (mx: number) => {
+      const pct = Math.max(0, Math.min(99.9, x.invert(mx)));
+      return { pct, b: binData[Math.min(binsCount - 1, Math.floor((pct / 100) * binsCount))] };
+    };
     g.append('rect')
       .attr('width', width)
       .attr('height', height)
@@ -214,23 +177,17 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
       .style('cursor', 'crosshair')
       .on('mousemove', event => {
         const [mx] = d3.pointer(event);
-        const pct = Math.max(0, Math.min(99.9, x.invert(mx)));
-        const bIdx = Math.min(binsCount - 1, Math.floor((pct / 100) * binsCount));
-        const b = binData[bIdx];
+        const { pct, b } = binAt(mx);
         hoverLine.attr('x1', mx).attr('x2', mx).style('display', null);
         setTooltip({
           visible: true,
           x: event.clientX,
           y: event.clientY,
-          title: `Text Region ~${Math.round(pct)}%`,
-          badge: {
-            label: `Peak ${Math.max(b.densityA, b.densityB).toFixed(0)}%`,
-            color: b.densityA >= b.densityB ? '#2563eb' : '#d97706',
-          },
+          title: `Around ${Math.round(pct)}% of the text`,
           lines: [
-            { label: `${witnessAlphaName} Reuse`, value: `${b.densityA.toFixed(0)}%`, color: '#93c5fd' },
-            { label: `${witnessBetaName} Reuse`, value: `${b.densityB.toFixed(0)}%`, color: '#fcd34d' },
-            ...(b.bestA || b.bestB ? [{ label: 'Click region', value: 'Jump to peak match', color: '#e2e8f0' }] : []),
+            { label: witnessAlphaName, value: `${b.densityA.toFixed(0)}% reused`, color: '#93c5fd' },
+            { label: witnessBetaName, value: `${b.densityB.toFixed(0)}% reused`, color: '#fcd34d' },
+            ...(b.bestA || b.bestB ? [{ label: 'Click', value: 'select strongest match here', color: '#cbd5e1' }] : []),
           ],
         });
       })
@@ -240,50 +197,45 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
       })
       .on('click', event => {
         const [mx, my] = d3.pointer(event);
-        const pct = Math.max(0, Math.min(99.9, x.invert(mx)));
-        const bIdx = Math.min(binsCount - 1, Math.floor((pct / 100) * binsCount));
-        const b = binData[bIdx];
-        const target = my < midY ? (b.bestA || b.bestB) : (b.bestB || b.bestA);
+        const { b } = binAt(mx);
+        const target = my < midY ? b.bestA || b.bestB : b.bestB || b.bestA;
         if (target) onSelectMatch(target);
       });
-  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, binsCount, dims]);
+  }, [binData, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, binsCount, dims]);
 
   const linearityLabel =
     linearity === null
-      ? 'N/A'
+      ? 'n/a'
       : linearity > 0.75
-      ? 'Strong Linear Order'
+      ? 'strong linear order'
       : linearity > 0.3
-      ? 'Moderate Linear Order'
+      ? 'moderate linear order'
       : linearity < -0.3
-      ? 'Inverted Order'
-      : 'Reordered / Patchwork';
+      ? 'inverted order'
+      : 'reordered / patchwork';
 
   return (
     <div className="w-full flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-[10px]">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-semibold border border-slate-200">
-            Structural Linearity r = {linearity !== null ? linearity.toFixed(2) : '—'}
+      <ChartControlsRow
+        left={
+          <span className="text-[11px] text-slate-600 font-sans" title="Pearson correlation between the relative positions of each match in α and β">
+            Structural linearity <span className="font-semibold text-slate-800 tabular-nums">r = {linearity !== null ? linearity.toFixed(2) : '—'}</span>
+            <span className="text-slate-400"> · {linearityLabel}</span>
           </span>
-          <span className="text-[10px] text-gray-500 font-medium">{linearityLabel}</span>
-        </div>
-        <div className="flex items-center gap-1 text-[9px] text-gray-500 font-mono">
-          <span>Resolution:</span>
-          {[20, 40, 80].map(n => (
-            <button
-              key={n}
-              onClick={() => setBinsCount(n)}
-              className={`px-1.5 py-0.5 rounded border ${
-                binsCount === n ? 'bg-academic-blue text-white border-academic-blue' : 'bg-white text-gray-500 border-gray-200'
-              }`}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div ref={containerRef} className="w-full h-[250px] viz-canvas-bg rounded border border-gray-100" />
+        }
+        right={
+          <>
+            <span>Resolution</span>
+            <SegmentedControl<string>
+              ariaLabel="Number of slices"
+              value={String(binsCount)}
+              onChange={v => setBinsCount(Number(v))}
+              options={[20, 40, 80].map(n => ({ value: String(n), label: String(n) }))}
+            />
+          </>
+        }
+      />
+      <div ref={containerRef} className="w-full" style={{ height: dims.height }} />
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

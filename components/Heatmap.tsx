@@ -1,9 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
-import { Language, t } from '../services/i18n';
-import ChartToolbar from './ChartControls';
-import ChartTooltip, { TooltipState, getSimilarityColor } from './ChartTooltip';
+import { Language } from '../services/i18n';
+import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import {
+  CHROME,
+  INK,
+  SELECTION,
+  WITNESS,
+  addSwatchLabel,
+  clipText,
+  drawSimilarityLegend,
+  isSameMatch,
+  similarityColor,
+  styleAxis,
+  styleSvgRoot,
+} from './chartTheme';
+import { ChartControlsRow, ChipToggle } from './VizUI';
 
 interface HeatmapProps {
   matches: Match[];
@@ -20,7 +34,7 @@ interface HeatmapProps {
 const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => (
   <button
     onClick={() => onClick(topic)}
-    className="text-gray-400 hover:text-academic-blue transition-colors ml-1 focus:outline-none"
+    className="text-gray-400 hover:text-academic-blue transition-colors focus:outline-none"
     title="Help"
   >
     <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -29,6 +43,14 @@ const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string
   </button>
 );
 
+/**
+ * Position-correspondence matrix: one cell per match at (α position, β position),
+ * with marginal reuse histograms. Panel chrome (title, export, fullscreen) is
+ * provided by the surrounding VizPanel.
+ */
+/** Above this many matches, cells are drawn on a canvas instead of as SVG rects. */
+const CANVAS_THRESHOLD = 1500;
+
 const Heatmap: React.FC<HeatmapProps> = ({
   matches,
   sourceLength,
@@ -36,264 +58,254 @@ const Heatmap: React.FC<HeatmapProps> = ({
   onSelectMatch,
   selectedMatch,
   onHelpClick,
-  lang = 'en' as Language,
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [showDiagonal, setShowDiagonal] = useState(true);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [widthPx, setWidthPx] = useState<number>(480);
   const zoomResetRef = useRef<(() => void) | null>(null);
-  const CHART_HEIGHT = 340;
+  // Width-driven sizing (fixed base height; grows only in native fullscreen)
+  const { width: widthPx, height: CHART_HEIGHT } = useChartSize(containerRef, 404, { minWidth: 60 });
 
-  // Responsive ResizeObserver (width-only to prevent vertical feedback loops)
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 60) setWidthPx(prev => (prev === w ? prev : w));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  // The SVG is rebuilt whenever the selection changes (clicking a cell). Keep the
+  // user's zoom/pan across those rebuilds; reset it only when the data changes.
+  const zoomTransformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+  const zoomScopeRef = useRef<{ matches: Match[]; layout: string } | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || sourceLength === 0 || targetLength === 0 || widthPx < 60) return;
 
+    // Pixel transforms are only meaningful for the same data and plot size.
+    const layout = `${sourceLength}|${targetLength}|${widthPx}|${CHART_HEIGHT}`;
+    const scope = zoomScopeRef.current;
+    if (!scope || scope.matches !== matches || scope.layout !== layout) {
+      zoomTransformRef.current = d3.zoomIdentity;
+    }
+    zoomScopeRef.current = { matches, layout };
+
     d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
 
-    const margin = { top: 34, right: 36, bottom: 32, left: 46 };
+    const margin = { top: 30, right: 30, bottom: 58, left: 46 };
     const width = Math.max(120, widthPx - margin.left - margin.right);
-    const height = Math.max(180, CHART_HEIGHT - margin.top - margin.bottom);
+    const height = Math.max(160, CHART_HEIGHT - margin.top - margin.bottom);
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', width + margin.left + margin.right)
       .attr('height', height + margin.top + margin.bottom)
       .style('display', 'block');
 
     const clipId = `heatmap-clip-${Math.random().toString(36).slice(2, 8)}`;
-    svg
-      .append('defs')
-      .append('clipPath')
-      .attr('id', clipId)
-      .append('rect')
-      .attr('width', width)
-      .attr('height', height);
+    svg.append('defs').append('clipPath').attr('id', clipId).append('rect').attr('width', width).attr('height', height);
 
     const rootG = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
 
     const x = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
     const y = d3.scaleLinear().domain([0, targetLength]).range([0, height]);
 
-    // Marginal density histograms (Top = Source density, Right = Target density)
-    const mBins = 24;
+    // ---- Marginal reuse histograms (top = α, right = β) ----------------------
+    const mBins = Math.max(12, Math.min(40, Math.round(width / 18)));
     const histX = new Array(mBins).fill(0);
     const histY = new Array(mBins).fill(0);
     matches.forEach(m => {
-      const bx = Math.min(mBins - 1, Math.floor((m.sourcePosition / Math.max(1, sourceLength)) * mBins));
-      const by = Math.min(mBins - 1, Math.floor((m.targetPosition / Math.max(1, targetLength)) * mBins));
-      histX[bx]++;
-      histY[by]++;
+      histX[Math.min(mBins - 1, Math.floor((m.sourcePosition / Math.max(1, sourceLength)) * mBins))]++;
+      histY[Math.min(mBins - 1, Math.floor((m.targetPosition / Math.max(1, targetLength)) * mBins))]++;
     });
     const maxHX = Math.max(1, ...histX);
     const maxHY = Math.max(1, ...histY);
+    const stripH = 18;
 
-    const topStripH = 22;
-    const rightStripW = 22;
-    const topG = rootG.append('g').attr('transform', `translate(0, ${-topStripH - 4})`);
+    const topG = rootG.append('g').attr('transform', `translate(0, ${-stripH - 5})`).style('pointer-events', 'none');
+    const bwX = width / mBins;
     histX.forEach((cnt, i) => {
-      if (cnt === 0) return;
-      const bw = width / mBins;
-      const bh = (cnt / maxHX) * topStripH;
-      topG.append('rect')
-        .attr('x', i * bw + 0.5)
-        .attr('y', topStripH - bh)
-        .attr('width', Math.max(1, bw - 1))
-        .attr('height', bh)
-        .attr('rx', 1)
-        .attr('fill', '#2563eb')
-        .attr('opacity', 0.45);
+      if (!cnt) return;
+      const bh = Math.max(1.5, (cnt / maxHX) * stripH);
+      topG.append('rect').attr('x', i * bwX + 1).attr('y', stripH - bh).attr('width', Math.max(1, bwX - 2)).attr('height', bh).attr('rx', 1).attr('fill', WITNESS.alpha).attr('opacity', 0.5);
     });
-
-    const rightG = rootG.append('g').attr('transform', `translate(${width + 4}, 0)`);
+    const rightG = rootG.append('g').attr('transform', `translate(${width + 5}, 0)`).style('pointer-events', 'none');
+    const bhY = height / mBins;
     histY.forEach((cnt, i) => {
-      if (cnt === 0) return;
-      const bh = height / mBins;
-      const bw = (cnt / maxHY) * rightStripW;
-      rightG.append('rect')
-        .attr('x', 0)
-        .attr('y', i * bh + 0.5)
-        .attr('width', bw)
-        .attr('height', Math.max(1, bh - 1))
-        .attr('rx', 1)
-        .attr('fill', '#d97706')
-        .attr('opacity', 0.45);
+      if (!cnt) return;
+      const bw = Math.max(1.5, (cnt / maxHY) * stripH);
+      rightG.append('rect').attr('x', 0).attr('y', i * bhY + 1).attr('width', bw).attr('height', Math.max(1, bhY - 2)).attr('rx', 1).attr('fill', WITNESS.beta).attr('opacity', 0.5);
     });
 
-    // Subtle background & grid
+    // ---- Large results: cells are painted on a canvas above the plot -------------
+    // (tens of thousands of SVG rects re-joined on every zoom event froze the page).
+    // Hover/click use a quadtree in data space; the plot background receives the events.
+    const useCanvas = matches.length > CANVAS_THRESHOLD;
+    const dpr = window.devicePixelRatio || 1;
+    const canvas = useCanvas
+      ? d3
+          .select(containerRef.current)
+          .style('position', 'relative')
+          .append('canvas')
+          .attr('width', Math.round(width * dpr))
+          .attr('height', Math.round(height * dpr))
+          .style('position', 'absolute')
+          .style('left', `${margin.left}px`)
+          .style('top', `${margin.top}px`)
+          .style('width', `${width}px`)
+          .style('height', `${height}px`)
+          .style('pointer-events', 'none')
+          .node()
+      : null;
+    const ctx = canvas?.getContext('2d') ?? null;
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const tree = useCanvas
+      ? d3.quadtree<Match>().x(d => d.sourcePosition).y(d => d.targetPosition).addAll(matches)
+      : null;
+    let curX = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
+    let curY = d3.scaleLinear().domain([0, targetLength]).range([0, height]);
+    const nearest = (event: MouseEvent): Match | null => {
+      if (!tree) return null;
+      const [px, py] = d3.pointer(event, rootG.node());
+      const x0 = curX.invert(px);
+      const y0 = curY.invert(py);
+      const r = Math.max(Math.abs(curX.invert(px + 7) - x0), Math.abs(curY.invert(py + 7) - y0));
+      return tree.find(x0, y0, r) ?? null;
+    };
+
+    // ---- Plot frame, grid, axes -------------------------------------------------
     rootG
       .append('rect')
       .attr('width', width)
       .attr('height', height)
-      .attr('fill', '#fafaf9')
-      .attr('stroke', '#e5e7eb')
-      .attr('rx', 2)
+      .attr('fill', CHROME.surface)
+      .attr('stroke', CHROME.axis)
+      .attr('stroke-width', 1)
       .style('cursor', 'crosshair')
-      .on('click', () => onSelectMatch(null));
+      .on('click', event => {
+        const hit = nearest(event);
+        onSelectMatch(hit);
+      })
+      .on('mousemove', event => {
+        if (!useCanvas) return;
+        const hit = nearest(event);
+        if (!hit) {
+          crosshairG.style('display', 'none');
+          setTooltip(null);
+          return;
+        }
+        crossV.attr('x1', curX(hit.sourcePosition)).attr('x2', curX(hit.sourcePosition));
+        crossH.attr('y1', curY(hit.targetPosition)).attr('y2', curY(hit.targetPosition));
+        crosshairG.style('display', null);
+        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: hit, title: 'Position correspondence' });
+      })
+      .on('mouseleave', () => {
+        if (!useCanvas) return;
+        crosshairG.style('display', 'none');
+        setTooltip(null);
+      });
 
-    const gridG = rootG.append('g').attr('clip-path', `url(#${clipId})`);
+    const gridG = rootG.append('g').attr('clip-path', `url(#${clipId})`).style('pointer-events', 'none');
     const plotG = rootG.append('g').attr('clip-path', `url(#${clipId})`);
+    const xAxisG = rootG.append('g').attr('transform', `translate(0,${height})`);
+    const yAxisG = rootG.append('g');
 
-    const xAxisG = rootG
-      .append('g')
-      .attr('transform', `translate(0,${height})`)
-      .attr('class', 'text-gray-400');
+    const crosshairG = rootG.append('g').attr('clip-path', `url(#${clipId})`).style('pointer-events', 'none').style('display', 'none');
+    const crossV = crosshairG.append('line').attr('y1', 0).attr('y2', height).attr('stroke', INK.muted).attr('stroke-width', 1).attr('opacity', 0.6);
+    const crossH = crosshairG.append('line').attr('x1', 0).attr('x2', width).attr('stroke', INK.muted).attr('stroke-width', 1).attr('opacity', 0.6);
 
-    const yAxisG = rootG.append('g').attr('class', 'text-gray-400');
-
-    // Crosshair group
-    const crosshairG = rootG
-      .append('g')
-      .attr('clip-path', `url(#${clipId})`)
-      .style('pointer-events', 'none')
-      .style('display', 'none');
-
-    const crossV = crosshairG
-      .append('line')
-      .attr('y1', 0)
-      .attr('y2', height)
-      .attr('stroke', '#94a3b8')
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', '3,3');
-
-    const crossH = crosshairG
-      .append('line')
-      .attr('x1', 0)
-      .attr('x2', width)
-      .attr('stroke', '#94a3b8')
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', '3,3');
-
-    // Diagonal reference line (linear correspondence)
+    // 1 : 1 reference — where a perfectly linear re-use would fall
     const diagLine = plotG
       .append('line')
-      .attr('stroke', '#cbd5e1')
-      .attr('stroke-width', 1.2)
-      .attr('stroke-dasharray', '5,4')
+      .attr('stroke', CHROME.reference)
+      .attr('stroke-width', 1)
       .style('pointer-events', 'none')
       .style('display', showDiagonal ? null : 'none');
 
-    // Sort matches ascending by similarity so high-similarity matches render on top
+    // Ascending similarity, so strong matches paint on top
     const orderedMatches = [...matches].sort((a, b) => a.similarity - b.similarity);
 
-    const isSameMatch = (a: Match | null, b: Match) =>
-      !!a &&
-      (a === b ||
-        (a.sourcePosition === b.sourcePosition &&
-          a.targetPosition === b.targetPosition &&
-          a.sourcePhrase === b.sourcePhrase));
-
     const draw = (zx: d3.ScaleLinear<number, number>, zy: d3.ScaleLinear<number, number>, k: number) => {
-      xAxisG.call(d3.axisBottom(zx).ticks(Math.min(8, Math.floor(width / 55))).tickSizeOuter(0));
-      yAxisG.call(d3.axisLeft(zy).ticks(Math.min(7, Math.floor(height / 40))).tickSizeOuter(0));
-      xAxisG.selectAll('text').attr('font-size', '9px').attr('fill', '#64748b');
-      yAxisG.selectAll('text').attr('font-size', '9px').attr('fill', '#64748b');
-      xAxisG.selectAll('path, line').attr('stroke', '#cbd5e1');
-      yAxisG.selectAll('path, line').attr('stroke', '#cbd5e1');
+      xAxisG.call(d3.axisBottom(zx).ticks(Math.min(8, Math.floor(width / 60))).tickSize(4).tickSizeOuter(0));
+      yAxisG.call(d3.axisLeft(zy).ticks(Math.min(7, Math.floor(height / 40))).tickSize(4).tickSizeOuter(0));
+      styleAxis(xAxisG, { hideDomain: true });
+      styleAxis(yAxisG, { hideDomain: true });
 
-      // Subtle gridlines
       gridG.selectAll('*').remove();
-      gridG
-        .selectAll('line.gx')
-        .data(zx.ticks(6))
-        .enter()
-        .append('line')
-        .attr('class', 'gx')
-        .attr('x1', d => zx(d))
-        .attr('x2', d => zx(d))
-        .attr('y1', 0)
-        .attr('y2', height)
-        .attr('stroke', '#f1f5f9')
-        .attr('stroke-width', 1);
-      gridG
-        .selectAll('line.gy')
-        .data(zy.ticks(5))
-        .enter()
-        .append('line')
-        .attr('class', 'gy')
-        .attr('x1', 0)
-        .attr('x2', width)
-        .attr('y1', d => zy(d))
-        .attr('y2', d => zy(d))
-        .attr('stroke', '#f1f5f9')
-        .attr('stroke-width', 1);
+      gridG.selectAll('line.gx').data(zx.ticks(Math.min(8, Math.floor(width / 60)))).enter().append('line')
+        .attr('x1', d => zx(d)).attr('x2', d => zx(d)).attr('y1', 0).attr('y2', height).attr('stroke', CHROME.grid);
+      gridG.selectAll('line.gy').data(zy.ticks(Math.min(7, Math.floor(height / 40)))).enter().append('line')
+        .attr('x1', 0).attr('x2', width).attr('y1', d => zy(d)).attr('y2', d => zy(d)).attr('stroke', CHROME.grid);
 
-      diagLine
-        .attr('x1', zx(0))
-        .attr('y1', zy(0))
-        .attr('x2', zx(sourceLength))
-        .attr('y2', zy(targetLength));
+      diagLine.attr('x1', zx(0)).attr('y1', zy(0)).attr('x2', zx(sourceLength)).attr('y2', zy(targetLength));
 
-      const baseCellW = Math.max(5, ((width / sourceLength) * 2.5) * Math.sqrt(k));
-      const baseCellH = Math.max(5, ((height / targetLength) * 2.5) * Math.sqrt(k));
+      // Cells grow gently with zoom so isolated matches stay findable
+      const baseCellW = Math.max(useCanvas ? 2 : 4, (width / sourceLength) * 2 * Math.sqrt(k));
+      const baseCellH = Math.max(useCanvas ? 2 : 4, (height / targetLength) * 2 * Math.sqrt(k));
+      curX = zx;
+      curY = zy;
 
-      const cells = plotG.selectAll<SVGRectElement, Match>('rect.match-cell').data(orderedMatches);
+      if (ctx) {
+        ctx.clearRect(0, 0, width, height);
+        let sel: Match | null = null;
+        for (const d of orderedMatches) {
+          const x0 = zx(d.sourcePosition);
+          const y0 = zy(d.targetPosition);
+          if (x0 > width || y0 > height) continue;
+          const w = Math.max(baseCellW, Math.abs(zx(d.sourcePosition + (d.length || 1)) - x0));
+          const h = Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.length || 1)) - y0));
+          if (x0 + w < 0 || y0 + h < 0) continue;
+          if (isSameMatch(selectedMatch, d)) sel = d;
+          ctx.globalAlpha = selectedMatch ? 0.3 : 0.88;
+          ctx.fillStyle = similarityColor(d.similarity);
+          ctx.fillRect(x0, y0, w, h);
+        }
+        if (sel) {
+          const x0 = zx(sel.sourcePosition);
+          const y0 = zy(sel.targetPosition);
+          const w = Math.max(baseCellW + 2, Math.abs(zx(sel.sourcePosition + (sel.length || 1)) - x0));
+          const h = Math.max(baseCellH + 2, Math.abs(zy(sel.targetPosition + (sel.length || 1)) - y0));
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = SELECTION.fill;
+          ctx.fillRect(x0, y0, w, h);
+          ctx.strokeStyle = SELECTION.ring;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x0, y0, w, h);
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
 
-      cells
+      plotG
+        .selectAll<SVGRectElement, Match>('rect.match-cell')
+        .data(orderedMatches)
         .join('rect')
         .attr('class', 'match-cell')
         .attr('x', d => zx(d.sourcePosition))
         .attr('y', d => zy(d.targetPosition))
         .attr('width', d => Math.max(baseCellW, Math.abs(zx(d.sourcePosition + (d.length || 1)) - zx(d.sourcePosition))))
         .attr('height', d => Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.length || 1)) - zy(d.targetPosition))))
-        .attr('rx', 1.5)
-        .attr('fill', d => (isSameMatch(selectedMatch, d) ? '#c9302c' : getSimilarityColor(d.similarity)))
-        .attr('stroke', d => (isSameMatch(selectedMatch, d) ? '#7f1d1d' : '#ffffff'))
-        .attr('stroke-width', d => (isSameMatch(selectedMatch, d) ? 2 : 0.5))
-        .attr('opacity', d => (selectedMatch && !isSameMatch(selectedMatch, d) ? 0.28 : 0.88))
+        .attr('rx', 1)
+        .attr('fill', d => (isSameMatch(selectedMatch, d) ? SELECTION.fill : similarityColor(d.similarity)))
+        .attr('stroke', d => (isSameMatch(selectedMatch, d) ? SELECTION.ring : 'none'))
+        .attr('stroke-width', 1.5)
+        .attr('opacity', d => (selectedMatch && !isSameMatch(selectedMatch, d) ? 0.3 : 0.88))
         .style('cursor', 'pointer')
         .on('mouseenter', function (event, d) {
-          d3.select(this)
-            .raise()
-            .attr('stroke', '#0f172a')
-            .attr('stroke-width', 1.8)
-            .attr('opacity', 1);
+          d3.select(this).raise().attr('stroke', INK.primary).attr('stroke-width', 1).attr('opacity', 1);
           const cx = zx(d.sourcePosition);
           const cy = zy(d.targetPosition);
           crossV.attr('x1', cx).attr('x2', cx);
           crossH.attr('y1', cy).attr('y2', cy);
           crosshairG.style('display', null);
-          setTooltip({
-            visible: true,
-            x: event.clientX,
-            y: event.clientY,
-            match: d,
-            title: 'Position Correspondence',
-          });
+          setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: 'Position correspondence' });
         })
-        .on('mousemove', (event, d) => {
-          setTooltip({
-            visible: true,
-            x: event.clientX,
-            y: event.clientY,
-            match: d,
-            title: 'Position Correspondence',
-          });
+        .on('mousemove', event => {
+          setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
         })
         .on('mouseleave', function (_event, d) {
           const sel = isSameMatch(selectedMatch, d);
           d3.select(this)
-            .attr('stroke', sel ? '#7f1d1d' : '#ffffff')
-            .attr('stroke-width', sel ? 2 : 0.5)
-            .attr('opacity', selectedMatch && !sel ? 0.28 : 0.88);
+            .attr('stroke', sel ? SELECTION.ring : 'none')
+            .attr('stroke-width', 1.5)
+            .attr('opacity', selectedMatch && !sel ? 0.3 : 0.88);
           crosshairG.style('display', 'none');
           setTooltip(null);
         })
@@ -302,117 +314,76 @@ const Heatmap: React.FC<HeatmapProps> = ({
           onSelectMatch(d);
         });
 
-      // Bring selected match to front
       plotG.selectAll<SVGRectElement, Match>('rect.match-cell').filter(d => isSameMatch(selectedMatch, d)).raise();
     };
 
     draw(x, y, 1);
 
-    // D3 Zoom & Pan
+    // ---- Zoom & pan --------------------------------------------------------------
+    // Bound to the plot group (not the <svg>) so pointer coordinates are in plot
+    // space; on the <svg> the wheel focus drifted by (k − 1) × margin.
     const zoom = d3
-      .zoom<SVGSVGElement, unknown>()
+      .zoom<SVGGElement, unknown>()
       .scaleExtent([1, 10])
-      .translateExtent([
-        [0, 0],
-        [width + margin.left + margin.right, height + margin.top + margin.bottom],
-      ])
+      .extent([[0, 0], [width, height]])
+      .translateExtent([[0, 0], [width, height]])
       .on('zoom', event => {
-        const tZoom = event.transform;
+        const tZoom = event.transform as d3.ZoomTransform;
+        zoomTransformRef.current = tZoom;
         setZoomLevel(tZoom.k);
-        const zx = tZoom.rescaleX(x);
-        const zy = tZoom.rescaleY(y);
-        draw(zx, zy, tZoom.k);
+        draw(tZoom.rescaleX(x), tZoom.rescaleY(y), tZoom.k);
       });
 
-    svg.call(zoom);
+    rootG.call(zoom);
+    if (zoomTransformRef.current.k !== 1 || zoomTransformRef.current.x !== 0 || zoomTransformRef.current.y !== 0) {
+      rootG.call(zoom.transform, zoomTransformRef.current);
+    } else {
+      setZoomLevel(1);
+    }
     zoomResetRef.current = () => {
-      svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
+      rootG.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
     };
 
-    // Axis labels
-    rootG
-      .append('text')
-      .attr('x', width / 2)
-      .attr('y', height + 26)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '9px')
-      .attr('font-weight', '600')
-      .attr('fill', '#2563eb')
-      .text(`${witnessAlphaName} (Token Pos)`);
-
-    rootG
-      .append('text')
-      .attr('transform', 'rotate(-90)')
-      .attr('x', -height / 2)
-      .attr('y', -34)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '9px')
-      .attr('font-weight', '600')
-      .attr('fill', '#d97706')
-      .text(`${witnessBetaName} (Token Pos)`);
-  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, witnessAlphaName, witnessBetaName]);
+    // ---- Axis titles + legend (inside the SVG so exports keep them) ---------------
+    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipText(witnessAlphaName, width - 200), { suffix: 'token position →', size: 10 });
+    const yTitle = rootG.append('g').attr('transform', `translate(${-34}, ${height}) rotate(-90)`);
+    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipText(witnessBetaName, height - 110), { suffix: 'token position →', size: 10 });
+    drawSimilarityLegend(rootG, width + margin.right - 4, height + 30, { anchor: 'end', width: 84 });
+  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName]);
 
   return (
-    <div ref={wrapperRef} className="bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-full min-h-[340px]">
-      <div className="bg-academic-paper px-4 py-2.5 border-b border-gray-200 shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-[11px] font-bold uppercase text-academic-blue tracking-widest flex items-center">
-            {t(lang, 'Position Correspondence (Heatmap)')}
-            {onHelpClick && <HelpButton topic="heatmapView" onClick={onHelpClick} />}
-          </span>
-          {/* Color Legend */}
-          <div className="flex items-center gap-1.5 text-[9px] text-gray-500 font-mono">
-            <span>Low</span>
-            <div
-              className="w-16 h-2 rounded-full"
-              style={{ background: 'linear-gradient(90deg, #d97706 0%, #0d9488 45%, #2563eb 75%, #1e3a8a 100%)' }}
-            />
-            <span>100%</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowDiagonal(d => !d)}
-            className={`text-[9px] font-semibold px-2 py-0.5 rounded border transition-colors ${
-              showDiagonal
-                ? 'bg-academic-blue text-white border-academic-blue'
-                : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
-            }`}
-            title="Toggle 1:1 diagonal correspondence reference line"
-          >
-            Diagonal
-          </button>
-          {zoomLevel > 1.05 && (
-            <button
-              onClick={() => zoomResetRef.current?.()}
-              className="text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
-            >
-              Reset {zoomLevel.toFixed(1)}×
-            </button>
-          )}
-          <ChartToolbar containerRef={wrapperRef} filename="icoma-heatmap" />
-        </div>
-      </div>
-
-      {/* Axis legend strip */}
-      <div className="px-4 py-1 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between text-[9px] text-gray-500 shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1">
-            <span className="inline-block w-2 h-2 rounded-sm bg-blue-600" />
-            X: {witnessAlphaName}
-            {onHelpClick && <HelpButton topic="heatmapAxisAlpha" onClick={onHelpClick} />}
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="inline-block w-2 h-2 rounded-sm bg-amber-600" />
-            Y: {witnessBetaName}
-            {onHelpClick && <HelpButton topic="heatmapAxisBeta" onClick={onHelpClick} />}
-          </span>
-        </div>
-        <span className="text-[9px] text-gray-400 hidden sm:inline">Scroll to zoom • Drag to pan</span>
-      </div>
-
-      {/* Chart Container */}
-      <div ref={containerRef} className="w-full h-[340px] overflow-hidden shrink-0" style={{ minWidth: 0 }} />
+    <div className="w-full flex flex-col min-w-0">
+      <ChartControlsRow
+        left={
+          <>
+            <ChipToggle active={showDiagonal} onClick={() => setShowDiagonal(d => !d)} title="Show the 1:1 line where linear re-use would fall">
+              1:1 diagonal
+            </ChipToggle>
+            {zoomLevel > 1.05 && (
+              <button
+                type="button"
+                onClick={() => zoomResetRef.current?.()}
+                className="px-2 py-1 rounded-md text-[10.5px] font-medium font-sans border border-slate-200 text-slate-600 hover:border-slate-300 tabular-nums"
+              >
+                Reset zoom · {zoomLevel.toFixed(1)}×
+              </button>
+            )}
+          </>
+        }
+        right={
+          <>
+            <span className="hidden sm:inline">Scroll to zoom · drag to pan</span>
+            {onHelpClick && (
+              <span className="flex items-center gap-1.5">
+                <span className="text-slate-300">·</span> Axes
+                <HelpButton topic="heatmapAxisAlpha" onClick={onHelpClick} />
+                <HelpButton topic="heatmapAxisBeta" onClick={onHelpClick} />
+              </span>
+            )}
+          </>
+        }
+      />
+      <div ref={containerRef} className="w-full overflow-hidden shrink-0" style={{ minWidth: 0, height: CHART_HEIGHT }} />
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

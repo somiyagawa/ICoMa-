@@ -1,13 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
-import ChartTooltip, { TooltipState, getSimilarityColor } from './ChartTooltip';
+import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import { CHROME, INK, SELECTION, TYPE, addText, isSameMatch, similarityColor, styleAxis, styleSvgRoot, topRoundedBar } from './chartTheme';
 
 interface SimilarityHistogramProps {
   matches: Match[];
   selectedMatch?: Match | null;
   onSelectMatch?: (match: Match | null) => void;
   threshold?: number;
+  /** Title of the lower strip (localised by the caller). */
+  survivalLabel?: string;
 }
 
 const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
@@ -15,238 +19,220 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
   selectedMatch,
   onSelectMatch,
   threshold,
+  survivalLabel = 'Matches kept at each threshold',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 0, height: 220 });
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 220 }));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const dims = useChartSize(containerRef, 414);
 
   useEffect(() => {
     if (!containerRef.current || dims.width < 80) return;
     d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
 
-    const margin = { top: 22, right: 24, bottom: 36, left: 38 };
+    const margin = { top: 30, right: 14, bottom: 38, left: 40 };
     const width = Math.max(120, dims.width - margin.left - margin.right);
-    const height = Math.max(110, dims.height - margin.top - margin.bottom);
+    const plotH = Math.max(190, dims.height - margin.top - margin.bottom);
+    // Two stacked plots on one x scale: the histogram, and below it the share of
+    // matches that survive each threshold (no second y axis on the same plot).
+    const survH = 58;
+    const survGap = 34;
+    const height = plotH - survH - survGap;
+    const survTop = height + survGap;
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', width + margin.left + margin.right)
-      .attr('height', height + margin.top + margin.bottom)
+      .attr('height', plotH + margin.top + margin.bottom)
       .style('display', 'block')
       .on('click', () => onSelectMatch?.(null));
-
     const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
 
-    const minScore = threshold !== undefined ? Math.max(0, Math.floor(threshold / 10) * 10 - 10) : 0;
+    // Lower bound: the lower of the current threshold and the lowest score present
+    // (the slider can move after a run; matches below the domain must not vanish).
+    const dataMin = matches.length > 0 ? d3.min(matches, m => m.similarity) ?? 100 : 100;
+    const floorScore = Math.min(threshold ?? dataMin, dataMin);
+    const minScore = Math.max(0, Math.min(90, Math.floor(floorScore / 10) * 10 - 10));
     const x = d3.scaleLinear().domain([minScore, 100]).range([0, width]);
 
-    const binCount = 20;
+    // Thresholds exclude the domain maximum, so 100% lands in the last real bin
+    // instead of a zero-width [100, 100] bin.
     const histogram = d3
       .bin<Match, number>()
       .value(d => d.similarity)
       .domain(x.domain() as [number, number])
-      .thresholds(x.ticks(binCount));
-
+      .thresholds(x.ticks(20).filter(t => t > minScore && t < 100));
     const bins = histogram(matches);
     const maxCount = d3.max(bins, d => d.length) || 1;
-    const y = d3.scaleLinear().domain([0, maxCount * 1.12]).range([height, 0]);
+    const y = d3.scaleLinear().domain([0, maxCount]).nice(4).range([height, 0]);
 
-    // Horizontal gridlines
-    g.append('g')
-      .selectAll('line')
-      .data(y.ticks(4))
-      .join('line')
-      .attr('x1', 0)
-      .attr('x2', width)
-      .attr('y1', d => y(d))
-      .attr('y2', d => y(d))
-      .attr('stroke', '#f1f5f9')
-      .attr('stroke-width', 1);
+    // Region below the current threshold (only visible if the slider moved after the run)
+    if (threshold !== undefined && threshold > minScore) {
+      g.append('rect').attr('x', 0).attr('y', 0).attr('width', x(Math.min(100, threshold))).attr('height', height).attr('fill', CHROME.track);
+      addText(g, x(Math.min(100, threshold)) - 4, height - 6, 'below threshold', { anchor: 'end', size: 9, color: INK.muted });
+    }
 
-    // Axes
-    const xAxis = g.append('g').attr('transform', `translate(0,${height})`).call(d3.axisBottom(x).ticks(8).tickFormat(d => `${d}%`));
-    xAxis.selectAll('text').attr('font-size', '9px').attr('fill', '#64748b');
-    xAxis.selectAll('path, line').attr('stroke', '#cbd5e1');
+    // Hairline grid + axes
+    g.append('g').selectAll('line').data(y.ticks(4)).join('line')
+      .attr('x1', 0).attr('x2', width).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', CHROME.grid);
+    const xTicks = Math.min(10, Math.floor(width / 55));
+    const xAxis = g.append('g').attr('transform', `translate(0,${height})`).call(d3.axisBottom(x).ticks(xTicks).tickSize(3).tickFormat(() => ''));
+    const yAxis = g.append('g').call(d3.axisLeft(y).ticks(4).tickSize(0).tickPadding(6).tickFormat(d3.format('d')));
+    styleAxis(xAxis);
+    styleAxis(yAxis, { hideDomain: true });
 
-    const yAxis = g.append('g').call(d3.axisLeft(y).ticks(4).tickFormat(d3.format('d')));
-    yAxis.selectAll('text').attr('font-size', '9px').attr('fill', '#64748b');
-    yAxis.selectAll('path, line').attr('stroke', '#cbd5e1');
-
-    // X-axis label
-    g.append('text')
-      .attr('x', width / 2)
-      .attr('y', height + 30)
-      .attr('text-anchor', 'middle')
-      .attr('fill', '#475569')
-      .attr('font-size', '9.5px')
-      .attr('font-weight', '600')
-      .text('Similarity Score (%)');
+    // ── Survival strip: share of matches with similarity ≥ x ──
+    const sorted = matches.map(m => m.similarity).sort((a, b) => a - b);
+    const n = sorted.length;
+    const keptAt = (v: number) => n - d3.bisectLeft(sorted, v);
+    const sy = d3.scaleLinear().domain([0, 1]).range([survTop + survH, survTop]);
+    const sg = g.append('g').attr('class', 'hist-survival');
+    addText(sg, 0, survTop - 9, survivalLabel, { size: 9.5, weight: 600, color: INK.secondary });
+    sg.append('g').selectAll('line').data([0, 0.5, 1]).join('line')
+      .attr('x1', 0).attr('x2', width).attr('y1', d => sy(d)).attr('y2', d => sy(d)).attr('stroke', CHROME.grid);
+    const sAxis = sg.append('g').call(d3.axisLeft(sy).tickValues([0, 0.5, 1]).tickSize(0).tickPadding(6).tickFormat(d => `${Math.round(+d * 100)}%`));
+    styleAxis(sAxis, { hideDomain: true });
+    if (n > 0) {
+      const [d0, d1] = x.domain();
+      const steps = Math.max(40, Math.min(400, Math.round(width / 2)));
+      const pts = d3.range(steps + 1).map(i => {
+        const v = d0 + ((d1 - d0) * i) / steps;
+        return [v, keptAt(v) / n] as [number, number];
+      });
+      sg.append('path')
+        .datum(pts)
+        .attr('d', d3.area<[number, number]>().x(d => x(d[0])).y0(sy(0)).y1(d => sy(d[1])).curve(d3.curveStepAfter))
+        .attr('fill', similarityColor(70))
+        .attr('opacity', 0.16);
+      sg.append('path')
+        .datum(pts)
+        .attr('d', d3.line<[number, number]>().x(d => x(d[0])).y(d => sy(d[1])).curve(d3.curveStepAfter))
+        .attr('fill', 'none')
+        .attr('stroke', similarityColor(90))
+        .attr('stroke-width', 2);
+      const cross = sg.append('line').attr('y1', survTop).attr('y2', survTop + survH).attr('stroke', INK.secondary).attr('stroke-width', 1).style('display', 'none').style('pointer-events', 'none');
+      const dot = sg.append('circle').attr('r', 4).attr('fill', similarityColor(90)).attr('stroke', CHROME.surface).attr('stroke-width', 2).style('display', 'none').style('pointer-events', 'none');
+      sg.append('rect')
+        .attr('class', 'hist-survival-hit')
+        .attr('x', 0).attr('y', survTop - 4).attr('width', width).attr('height', survH + 8)
+        .attr('fill', 'transparent')
+        .on('mousemove', event => {
+          const [mx] = d3.pointer(event);
+          const v = Math.round(Math.max(d0, Math.min(d1, x.invert(mx))));
+          const kept = keptAt(v);
+          cross.attr('x1', x(v)).attr('x2', x(v)).style('display', null);
+          dot.attr('cx', x(v)).attr('cy', sy(kept / n)).style('display', null);
+          setTooltip({
+            visible: true,
+            x: event.clientX,
+            y: event.clientY,
+            title: `≥ ${v}% similarity`,
+            badge: { label: `${((kept / n) * 100).toFixed(1)}%`, color: similarityColor(Math.max(60, v)) },
+            lines: [{ label: 'Matches kept', value: `${kept.toLocaleString()} of ${n.toLocaleString()}` }],
+          });
+        })
+        .on('mouseleave', () => {
+          cross.style('display', 'none');
+          dot.style('display', 'none');
+          setTooltip(null);
+        })
+        .on('click', event => event.stopPropagation());
+    }
+    const bAxis = g.append('g').attr('transform', `translate(0,${survTop + survH})`).call(d3.axisBottom(x).ticks(xTicks).tickSize(4).tickFormat(d => `${d}%`));
+    styleAxis(bAxis);
+    addText(g, width / 2, survTop + survH + 32, 'Similarity', { anchor: 'middle', size: TYPE.label, color: INK.secondary });
+    addText(g, 0, -16, `n = ${matches.length}`, { size: TYPE.annotation, weight: 600, color: INK.secondary });
 
     const selectedBinIndex = selectedMatch
-      ? bins.findIndex(bin => bin.some(m => m === selectedMatch || (m.sourcePosition === selectedMatch.sourcePosition && m.targetPosition === selectedMatch.targetPosition)))
+      ? bins.findIndex(bin => bin.some(m => isSameMatch(selectedMatch, m)))
       : -1;
+    const binMid = (d: d3.Bin<Match, number>) => ((d.x0 ?? 0) + (d.x1 ?? 0)) / 2;
+    const restOpacity = (i: number) => (selectedBinIndex >= 0 && i !== selectedBinIndex ? 0.35 : 1);
 
-    // Bars
-    g.selectAll('rect.hist-bar')
+    // Bars: 2px surface gap, 4px rounded data-end, square baseline
+    g.append('g')
+      .selectAll<SVGPathElement, d3.Bin<Match, number>>('path.hist-bar')
+      .data(bins)
+      .join('path')
+      .attr('class', 'hist-bar')
+      .attr('d', d => {
+        const x0 = x(d.x0 ?? 0) + 1;
+        const w = Math.max(1, x(d.x1 ?? 0) - x(d.x0 ?? 0) - 2);
+        return topRoundedBar(x0, y(d.length), w, height - y(d.length), 3);
+      })
+      .attr('fill', (d, i) => (i === selectedBinIndex ? SELECTION.fill : similarityColor(binMid(d))))
+      .attr('opacity', (_d, i) => restOpacity(i))
+      .style('cursor', onSelectMatch ? 'pointer' : 'default');
+
+    // Full-height hit targets so short bars are easy to hover and click
+    g.append('g')
+      .selectAll<SVGRectElement, d3.Bin<Match, number>>('rect.hist-hit')
       .data(bins)
       .join('rect')
-      .attr('class', 'hist-bar')
-      .attr('x', d => x(d.x0 || 0) + 1)
-      .attr('y', d => y(d.length))
-      .attr('width', d => Math.max(1, x(d.x1 || 0) - x(d.x0 || 0) - 2))
-      .attr('height', d => Math.max(0, height - y(d.length)))
-      .attr('rx', 2)
-      .attr('fill', (d, i) => {
-        if (selectedBinIndex >= 0 && i === selectedBinIndex) return '#c9302c';
-        if (selectedBinIndex >= 0) return '#cbd5e1';
-        const mid = ((d.x0 || 0) + (d.x1 || 0)) / 2;
-        return getSimilarityColor(mid);
-      })
-      .attr('opacity', (_d, i) => (selectedBinIndex >= 0 && i !== selectedBinIndex ? 0.45 : 0.85))
-      .style('cursor', onSelectMatch ? 'pointer' : 'default')
-      .on('mouseenter', function (event, d) {
-        d3.select(this).attr('opacity', 1);
+      .attr('class', 'hist-hit')
+      .attr('x', d => x(d.x0 ?? 0))
+      .attr('y', 0)
+      .attr('width', d => Math.max(1, x(d.x1 ?? 0) - x(d.x0 ?? 0)))
+      .attr('height', height)
+      .attr('fill', 'transparent')
+      .style('cursor', d => (onSelectMatch && d.length ? 'pointer' : 'default'))
+      .on('mouseenter', (event, d) => {
+        const i = bins.indexOf(d);
+        g.selectAll<SVGPathElement, d3.Bin<Match, number>>('path.hist-bar').attr('opacity', (_b, j) => (j === i ? 1 : 0.35));
         const pct = matches.length > 0 ? ((d.length / matches.length) * 100).toFixed(1) : '0.0';
         const best = d.length > 0 ? d.reduce((a, b) => (a.similarity > b.similarity ? a : b)) : null;
         setTooltip({
           visible: true,
           x: event.clientX,
           y: event.clientY,
-          title: `${(d.x0 || 0).toFixed(0)}% – ${(d.x1 || 0).toFixed(0)}% Similarity`,
-          badge: { label: `${d.length} matches`, color: getSimilarityColor(((d.x0 || 0) + (d.x1 || 0)) / 2) },
+          title: `${(d.x0 ?? 0).toFixed(0)}–${(d.x1 ?? 0).toFixed(0)}% similarity`,
+          badge: { label: `${d.length}`, color: similarityColor(binMid(d)) },
           lines: [
             { label: 'Share of matches', value: `${pct}%` },
-            ...(best ? [{ label: 'Top phrase', value: best.sourcePhrase.slice(0, 26) + (best.sourcePhrase.length > 26 ? '…' : ''), color: '#93c5fd' }] : []),
+            ...(best ? [{ label: 'Strongest', value: best.sourcePhrase.slice(0, 26) + (best.sourcePhrase.length > 26 ? '…' : ''), color: '#cbd5e1' }] : []),
           ],
         });
       })
-      .on('mousemove', event => {
-        setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
-      })
-      .on('mouseleave', function (_event, d) {
-        const i = bins.indexOf(d);
-        d3.select(this).attr('opacity', selectedBinIndex >= 0 && i !== selectedBinIndex ? 0.45 : 0.85);
+      .on('mousemove', event => setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null)))
+      .on('mouseleave', () => {
+        g.selectAll<SVGPathElement, d3.Bin<Match, number>>('path.hist-bar').attr('opacity', (_b, j) => restOpacity(j));
         setTooltip(null);
       })
       .on('click', (event, d) => {
         if (!onSelectMatch || d.length === 0) return;
         event.stopPropagation();
-        const best = d.reduce((a, b) => (a.similarity > b.similarity ? a : b));
-        onSelectMatch(best);
+        onSelectMatch(d.reduce((a, b) => (a.similarity > b.similarity ? a : b)));
       });
 
-    // Smooth trend / envelope curve over bin midpoints
-    if (bins.length > 2 && matches.length > 0) {
-      const lineGen = d3
-        .line<d3.Bin<Match, number>>()
-        .x(d => x(((d.x0 || 0) + (d.x1 || 0)) / 2))
-        .y(d => y(d.length))
-        .curve(d3.curveMonotoneX);
-
-      g.append('path')
-        .datum(bins)
-        .attr('fill', 'none')
-        .attr('stroke', '#1e293b')
-        .attr('stroke-width', 1.5)
-        .attr('stroke-opacity', 0.35)
-        .attr('d', lineGen)
-        .style('pointer-events', 'none');
-    }
-
-    // Mean & Median reference lines
+    // Mean & median: solid hairlines, labels above the plot (stacked when close)
     if (matches.length > 0) {
-      const scores = matches.map(m => m.similarity).sort((a, b) => a - b);
+      const scores = matches.map(m => m.similarity);
       const meanVal = d3.mean(scores) || 0;
       const medianVal = d3.median(scores) || 0;
-
-      g.append('line')
-        .attr('x1', x(meanVal))
-        .attr('x2', x(meanVal))
-        .attr('y1', 0)
-        .attr('y2', height)
-        .attr('stroke', '#0f766e')
-        .attr('stroke-width', 1.5)
-        .attr('stroke-dasharray', '3,3');
-
-      g.append('text')
-        .attr('x', x(meanVal))
-        .attr('y', -6)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', '8.5px')
-        .attr('font-weight', 'bold')
-        .attr('fill', '#0f766e')
-        .text(`μ ${meanVal.toFixed(1)}%`);
-
-      if (Math.abs(x(medianVal) - x(meanVal)) > 36) {
-        g.append('line')
-          .attr('x1', x(medianVal))
-          .attr('x2', x(medianVal))
-          .attr('y1', 0)
-          .attr('y2', height)
-          .attr('stroke', '#7c3aed')
-          .attr('stroke-width', 1.2)
-          .attr('stroke-dasharray', '2,2');
-
-        g.append('text')
-          .attr('x', x(medianVal))
-          .attr('y', -6)
-          .attr('text-anchor', 'middle')
-          .attr('font-size', '8.5px')
-          .attr('font-weight', 'bold')
-          .attr('fill', '#7c3aed')
-          .text(`M ${medianVal.toFixed(1)}%`);
-      }
+      const close = Math.abs(x(medianVal) - x(meanVal)) < 70;
+      const refs = [
+        { v: meanVal, label: `mean ${meanVal.toFixed(1)}`, dy: -4 },
+        { v: medianVal, label: `median ${medianVal.toFixed(1)}`, dy: close ? -16 : -4 },
+      ];
+      refs.forEach(r => {
+        const rx = x(r.v);
+        g.append('line').attr('x1', rx).attr('x2', rx).attr('y1', r.dy + 2).attr('y2', height).attr('stroke', INK.secondary).attr('stroke-width', 1).attr('opacity', 0.7).style('pointer-events', 'none');
+        const anchor = rx > width - 60 ? 'end' : rx < 60 ? 'start' : 'middle';
+        addText(g, rx + (anchor === 'end' ? -3 : anchor === 'start' ? 3 : 0), r.dy, r.label, { anchor, size: 9, weight: 600, color: INK.secondary });
+      });
     }
 
-    // Selected match vertical line
     if (selectedMatch) {
-      g.append('line')
-        .attr('x1', x(selectedMatch.similarity))
-        .attr('x2', x(selectedMatch.similarity))
-        .attr('y1', 0)
-        .attr('y2', height)
-        .attr('stroke', '#c9302c')
-        .attr('stroke-width', 2)
-        .attr('stroke-dasharray', '4,2');
-
-      g.append('text')
-        .attr('x', x(selectedMatch.similarity))
-        .attr('y', 11)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', '9px')
-        .attr('fill', '#c9302c')
-        .attr('font-weight', 'bold')
-        .text(`★ ${selectedMatch.similarity.toFixed(1)}%`);
+      const sx = x(selectedMatch.similarity);
+      g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', 0).attr('y2', height).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5).style('pointer-events', 'none');
+      g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', survTop).attr('y2', survTop + survH).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5).style('pointer-events', 'none');
     }
-
-    // Total n badge
-    g.append('text')
-      .attr('x', width)
-      .attr('y', -6)
-      .attr('text-anchor', 'end')
-      .attr('font-size', '9px')
-      .attr('font-family', 'monospace')
-      .attr('fill', '#64748b')
-      .text(`n=${matches.length}`);
-  }, [matches, selectedMatch, threshold, dims]);
+  }, [matches, selectedMatch, threshold, dims, survivalLabel]);
 
   return (
-    <div className="w-full overflow-hidden">
-      <div ref={containerRef} className="w-full h-[220px] min-w-[260px]" />
+    <div className="w-full">
+      <div ref={containerRef} className="w-full min-w-[260px]" style={{ height: dims.height }} />
       <ChartTooltip tooltip={tooltip} />
     </div>
   );

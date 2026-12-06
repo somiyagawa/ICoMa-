@@ -1,7 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
-import ChartTooltip, { TooltipState, getSimilarityColor } from './ChartTooltip';
+import ChartTooltip, { TooltipState } from './ChartTooltip';
+import useChartSize from './useChartSize';
+import {
+  INK,
+  SELECTION,
+  WITNESS,
+  addSwatchLabel,
+  addText,
+  clipText,
+  drawSimilarityLegend,
+  drawTranspositionLegend,
+  isSameMatch,
+  positionalShift,
+  similarityColor,
+  styleSvgRoot,
+  transpositionColor,
+} from './chartTheme';
+import { ChartControlsRow, RangeControl, SegmentedControl } from './VizUI';
 
 interface CircularArcDiagramProps {
   matches: Match[];
@@ -14,6 +31,9 @@ interface CircularArcDiagramProps {
 }
 
 type ColorMode = 'similarity' | 'transposition';
+
+const MAX_CHORDS = 260;
+const CHORD_OPACITY = 0.2;
 
 const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
   matches,
@@ -28,50 +48,25 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>('similarity');
   const [minSim, setMinSim] = useState<number>(0);
-  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 420, height: 380 });
+  const dims = useChartSize(containerRef, 380);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const w = Math.floor(el.clientWidth);
-      if (w > 80) setDims(prev => (prev.width === w ? prev : { width: w, height: 360 }));
-    };
-    updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const isSameMatch = (a: Match | null, b: Match) =>
-    !!a &&
-    (a === b ||
-      (a.sourcePosition === b.sourcePosition &&
-        a.targetPosition === b.targetPosition &&
-        a.sourcePhrase === b.sourcePhrase));
-
-  const getTranspositionColor = (m: Match) => {
-    const normA = m.sourcePosition / Math.max(1, sourceLength);
-    const normB = m.targetPosition / Math.max(1, targetLength);
-    const delta = Math.abs(normA - normB);
-    if (delta < 0.12) return '#059669';
-    if (delta < 0.3) return '#2563eb';
-    return '#9333ea';
-  };
+  const visibleCount = Math.min(MAX_CHORDS, matches.filter(m => m.similarity >= minSim).length);
 
   useEffect(() => {
     if (!containerRef.current || sourceLength === 0 || targetLength === 0 || dims.width < 120) return;
     d3.select(containerRef.current).selectAll('*').remove();
+    // The hovered element is about to be destroyed, so its mouseleave will never
+    // fire: drop the tooltip here or it stays pinned on screen.
+    setTooltip(null);
 
     const width = dims.width;
     const height = dims.height;
-    const outerR = Math.max(90, Math.min(width, height) / 2 - 42);
-    const innerR = outerR - 14;
-    const densityR = outerR + 10;
+    // Room for corner labels (top) and the legend (bottom) on narrow panels
+    const outerR = Math.max(90, Math.min(width, height) / 2 - (width < height + 260 ? 50 : 34));
+    const ringW = 6;
+    const innerR = outerR - ringW;
 
-    const svg = d3
-      .select(containerRef.current)
-      .append('svg')
+    const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', width)
       .attr('height', height)
       .style('display', 'block')
@@ -79,130 +74,86 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
 
     const g = svg.append('g').attr('transform', `translate(${width / 2},${height / 2})`);
 
-    // Left semicircle = Source (from -PI*0.92 to -PI*0.08, top-to-bottom left)
-    // Right semicircle = Target (from +PI*0.08 to +PI*0.92, top-to-bottom right)
-    // Using D3 arc angles where 0 is 12 o'clock, clockwise!
-    const gap = 0.14; // radians gap at top & bottom
+    // α on the left half, β on the right half; both read top → bottom.
+    // D3 arc convention: angle 0 = 12 o'clock, clockwise positive.
+    const gap = 0.14;
     const angleA = d3.scaleLinear().domain([0, sourceLength]).range([-gap, -(Math.PI - gap)]);
     const angleB = d3.scaleLinear().domain([0, targetLength]).range([gap, Math.PI - gap]);
-
-    // Helper: polar to cartesian (D3 angle convention: 0 = 12 o'clock)
     const polar = (r: number, a: number): [number, number] => [r * Math.sin(a), -r * Math.cos(a)];
 
-    // Base arcs
-    const arcGen = d3.arc<any>().innerRadius(innerR).outerRadius(outerR).cornerRadius(4);
+    // ---- Witness rings ------------------------------------------------------
+    const ring = d3.arc<any>().innerRadius(innerR).outerRadius(outerR).cornerRadius(ringW / 2);
+    g.append('path').attr('d', ring({ startAngle: -(Math.PI - gap), endAngle: -gap }) || '').attr('fill', WITNESS.alpha);
+    g.append('path').attr('d', ring({ startAngle: gap, endAngle: Math.PI - gap }) || '').attr('fill', WITNESS.beta);
 
-    g.append('path')
-      .attr('d', arcGen({ startAngle: -(Math.PI - gap), endAngle: -gap }) || '')
-      .attr('fill', '#eff6ff')
-      .attr('stroke', '#2563eb')
-      .attr('stroke-width', 1.5);
-
-    g.append('path')
-      .attr('d', arcGen({ startAngle: gap, endAngle: Math.PI - gap }) || '')
-      .attr('fill', '#fffbeb')
-      .attr('stroke', '#d97706')
-      .attr('stroke-width', 1.5);
-
-    // Outer density heat ring (binned 24 segments per side)
-    const bins = 24;
+    // ---- Reuse density (outer histogram ring) -------------------------------
+    const bins = 36;
     const densityA = new Array(bins).fill(0);
     const densityB = new Array(bins).fill(0);
-    const filtered = matches
-      .filter(m => m.similarity >= minSim)
-      .sort((a, b) => a.similarity - b.similarity);
-
+    const filtered = matches.filter(m => m.similarity >= minSim).sort((a, b) => a.similarity - b.similarity);
     filtered.forEach(m => {
-      const bA = Math.min(bins - 1, Math.floor((m.sourcePosition / Math.max(1, sourceLength)) * bins));
-      const bB = Math.min(bins - 1, Math.floor((m.targetPosition / Math.max(1, targetLength)) * bins));
-      densityA[bA] += 1;
-      densityB[bB] += 1;
+      densityA[Math.min(bins - 1, Math.floor((m.sourcePosition / Math.max(1, sourceLength)) * bins))] += 1;
+      densityB[Math.min(bins - 1, Math.floor((m.targetPosition / Math.max(1, targetLength)) * bins))] += 1;
     });
     const maxDens = Math.max(1, ...densityA, ...densityB);
-
-    const drawDensityRing = (dens: number[], scale: d3.ScaleLinear<number, number>, len: number, color: string) => {
+    const densityG = g.append('g').style('pointer-events', 'none');
+    const drawDensity = (dens: number[], scale: d3.ScaleLinear<number, number>, len: number, color: string) => {
       for (let i = 0; i < bins; i++) {
         if (dens[i] === 0) continue;
         const a0 = scale((i / bins) * len);
         const a1 = scale(((i + 1) / bins) * len);
-        const barH = 3 + (dens[i] / maxDens) * 11;
-        const dArc = d3.arc<any>()
-          .innerRadius(outerR + 2)
-          .outerRadius(outerR + 2 + barH);
-        g.append('path')
-          .attr('d', dArc({ startAngle: Math.min(a0, a1), endAngle: Math.max(a0, a1) }) || '')
+        const h = 2 + (dens[i] / maxDens) * 12;
+        const pad = 0.004; // hairline gap between bins
+        densityG
+          .append('path')
+          .attr('d', d3.arc<any>().innerRadius(outerR + 3).outerRadius(outerR + 3 + h)({
+            startAngle: Math.min(a0, a1) + pad,
+            endAngle: Math.max(a0, a1) - pad,
+          }) || '')
           .attr('fill', color)
-          .attr('opacity', 0.25 + (dens[i] / maxDens) * 0.65);
+          .attr('opacity', 0.45);
       }
     };
+    drawDensity(densityA, angleA, sourceLength, WITNESS.alpha);
+    drawDensity(densityB, angleB, targetLength, WITNESS.beta);
 
-    drawDensityRing(densityA, angleA, sourceLength, '#2563eb');
-    drawDensityRing(densityB, angleB, targetLength, '#d97706');
-
-    // Radial percentage ticks
-    [0, 0.25, 0.5, 0.75, 1].forEach(pct => {
-      const aA = angleA(pct * sourceLength);
-      const [x1A, y1A] = polar(outerR + 1, aA);
-      const [x2A, y2A] = polar(outerR + 6, aA);
-      const [lxA, lyA] = polar(densityR + 13, aA);
-      g.append('line').attr('x1', x1A).attr('y1', y1A).attr('x2', x2A).attr('y2', y2A).attr('stroke', '#93c5fd');
-      g.append('text')
-        .attr('x', lxA)
-        .attr('y', lyA + 3)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', '8px')
-        .attr('font-family', 'monospace')
-        .attr('fill', '#64748b')
-        .text(`${Math.round(pct * 100)}%`);
-
-      const aB = angleB(pct * targetLength);
-      const [x1B, y1B] = polar(outerR + 1, aB);
-      const [x2B, y2B] = polar(outerR + 6, aB);
-      const [lxB, lyB] = polar(densityR + 13, aB);
-      g.append('line').attr('x1', x1B).attr('y1', y1B).attr('x2', x2B).attr('y2', y2B).attr('stroke', '#fcd34d');
-      g.append('text')
-        .attr('x', lxB)
-        .attr('y', lyB + 3)
-        .attr('text-anchor', 'middle')
-        .attr('font-size', '8px')
-        .attr('font-family', 'monospace')
-        .attr('fill', '#64748b')
-        .text(`${Math.round(pct * 100)}%`);
+    // ---- Position ticks (quartiles) ------------------------------------------
+    // Labels sit just outside the density ring; on the flanks they are anchored
+    // away from the circle so they never overlap the density bars.
+    const tickR = outerR + 21;
+    [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+      [angleA(p * sourceLength), angleB(p * targetLength)].forEach(a => {
+        const [lx, ly] = polar(tickR, a);
+        const side = Math.sin(a);
+        const anchor = Math.abs(side) < 0.5 ? 'middle' : side > 0 ? 'start' : 'end';
+        addText(g, lx, ly, `${Math.round(p * 100)}%`, { anchor, size: 9, weight: 500, color: INK.muted, baseline: 'middle' });
+      });
     });
 
-    // Side labels
-    const shortA = witnessAlphaName.length > 20 ? witnessAlphaName.slice(0, 18) + '…' : witnessAlphaName;
-    const shortB = witnessBetaName.length > 20 ? witnessBetaName.slice(0, 18) + '…' : witnessBetaName;
+    // ---- Corner keys + legend (inside the SVG so exported figures keep them) -
+    const keyRoom = width / 2 - 70;
+    addSwatchLabel(svg, 6, 12, WITNESS.alpha, clipText(witnessAlphaName, keyRoom - 60), { suffix: `${sourceLength} tok.` });
+    addSwatchLabel(svg, width - 6, 12, WITNESS.beta, clipText(witnessBetaName, keyRoom - 60), { anchor: 'end', suffix: `${targetLength} tok.` });
+    if (colorMode === 'similarity') drawSimilarityLegend(svg, 6, height - 18);
+    else drawTranspositionLegend(svg, 6, height - 12);
 
-    g.append('text')
-      .attr('x', -outerR * 0.55)
-      .attr('y', -outerR - 22)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '10px')
-      .attr('font-weight', '700')
-      .attr('fill', '#2563eb')
-      .text(`◀ ${shortA}`);
+    // ---- Chords ----------------------------------------------------------------
+    const displayMatches = filtered.length > MAX_CHORDS ? filtered.slice(filtered.length - MAX_CHORDS) : filtered.slice();
+    if (selectedMatch && !displayMatches.some(d => isSameMatch(selectedMatch, d))) {
+      const sel = matches.find(d => isSameMatch(selectedMatch, d));
+      if (sel) displayMatches.push(sel); // never drop the cross-panel selection
+    }
 
-    g.append('text')
-      .attr('x', outerR * 0.55)
-      .attr('y', -outerR - 22)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '10px')
-      .attr('font-weight', '700')
-      .attr('fill', '#d97706')
-      .text(`${shortB} ▶`);
+    const baseFill = (d: Match) =>
+      colorMode === 'similarity'
+        ? similarityColor(d.similarity)
+        : transpositionColor(positionalShift(d.sourcePosition, d.targetPosition, sourceLength, targetLength));
+    const fillOf = (d: Match) => (isSameMatch(selectedMatch, d) ? SELECTION.fill : baseFill(d));
+    const restingOpacity = (d: Match) => (selectedMatch ? (isSameMatch(selectedMatch, d) ? 0.9 : 0.05) : CHORD_OPACITY);
 
-    // Cap chords for performance while keeping highest similarity
-    const displayMatches = filtered.length > 260 ? filtered.slice(filtered.length - 260) : filtered;
-
-    const getFill = (d: Match) => {
-      if (isSameMatch(selectedMatch, d)) return '#c9302c';
-      return colorMode === 'similarity' ? getSimilarityColor(d.similarity) : getTranspositionColor(d);
-    };
-
-    // Draw smooth quadratic bezier chords through center (0,0)
-    const chordG = g.append('g');
-    const chords = chordG
+    const chordR = innerR - 2;
+    const chords = g
+      .append('g')
       .selectAll<SVGPathElement, Match>('path.chord')
       .data(displayMatches)
       .join('path')
@@ -210,49 +161,42 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
       .attr('d', d => {
         const len = Math.max(1, d.length || 2);
         const a1 = angleA(d.sourcePosition);
-        const a2 = angleA(Math.min(sourceLength, d.sourcePosition + len));
+        const a2r = angleA(Math.min(sourceLength, d.sourcePosition + len));
         const b1 = angleB(d.targetPosition);
-        const b2 = angleB(Math.min(targetLength, d.targetPosition + len));
-
-        const [sx1, sy1] = polar(innerR, a1);
-        const [sx2, sy2] = polar(innerR, Math.abs(a2 - a1) < 0.015 ? a1 - 0.015 : a2);
-        const [tx1, ty1] = polar(innerR, b1);
-        const [tx2, ty2] = polar(innerR, Math.abs(b2 - b1) < 0.015 ? b1 + 0.015 : b2);
-
-        return `M ${sx1} ${sy1}
-                Q 0 0 ${tx1} ${ty1}
-                L ${tx2} ${ty2}
-                Q 0 0 ${sx2} ${sy2}
-                Z`;
+        const b2r = angleB(Math.min(targetLength, d.targetPosition + len));
+        const a2 = Math.abs(a2r - a1) < 0.012 ? a1 - 0.012 : a2r;
+        const b2 = Math.abs(b2r - b1) < 0.012 ? b1 + 0.012 : b2r;
+        const [sx1, sy1] = polar(chordR, a1);
+        const [sx2, sy2] = polar(chordR, a2);
+        const [tx1, ty1] = polar(chordR, b1);
+        const [tx2, ty2] = polar(chordR, b2);
+        // Follow the ring between the two edges of each end, then curve through the centre
+        return `M${sx1},${sy1}Q0,0 ${tx1},${ty1}A${chordR},${chordR} 0 0 1 ${tx2},${ty2}Q0,0 ${sx2},${sy2}A${chordR},${chordR} 0 0 1 ${sx1},${sy1}Z`;
       })
-      .attr('fill', getFill)
-      .attr('fill-opacity', d => {
-        if (selectedMatch) return isSameMatch(selectedMatch, d) ? 0.88 : 0.07;
-        return 0.32;
-      })
-      .attr('stroke', getFill)
-      .attr('stroke-width', d => (isSameMatch(selectedMatch, d) ? 1.5 : 0.4))
-      .attr('stroke-opacity', d => (selectedMatch ? (isSameMatch(selectedMatch, d) ? 1 : 0.1) : 0.5))
+      .attr('fill', fillOf)
+      .attr('fill-opacity', restingOpacity)
+      .attr('stroke', d => (isSameMatch(selectedMatch, d) ? SELECTION.ring : 'none'))
+      .attr('stroke-width', 1)
       .style('cursor', 'pointer')
       .on('mouseenter', function (event, d) {
-        chords.attr('fill-opacity', r => (r === d || isSameMatch(selectedMatch, r) ? 0.9 : 0.05));
-        d3.select(this).raise().attr('stroke-width', 1.8).attr('stroke-opacity', 1);
+        chords.attr('fill-opacity', r => (r === d ? 0.85 : isSameMatch(selectedMatch, r) ? 0.6 : 0.04));
+        d3.select(this).raise();
+        const shift = positionalShift(d.sourcePosition, d.targetPosition, sourceLength, targetLength);
         setTooltip({
           visible: true,
           x: event.clientX,
           y: event.clientY,
           match: d,
-          title: 'Circos Intertextual Chord',
+          title: 'Chord',
+          subtitle: `Positional shift ${(shift * 100).toFixed(0)}%`,
         });
       })
       .on('mousemove', event => {
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
       })
       .on('mouseleave', () => {
-        chords
-          .attr('fill-opacity', r => (selectedMatch ? (isSameMatch(selectedMatch, r) ? 0.88 : 0.07) : 0.32))
-          .attr('stroke-width', r => (isSameMatch(selectedMatch, r) ? 1.5 : 0.4))
-          .attr('stroke-opacity', r => (selectedMatch ? (isSameMatch(selectedMatch, r) ? 1 : 0.1) : 0.5));
+        chords.attr('fill-opacity', restingOpacity);
+        chords.filter(r => isSameMatch(selectedMatch, r)).raise();
         setTooltip(null);
       })
       .on('click', (event, d) => {
@@ -262,58 +206,33 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
 
     chords.filter(d => isSameMatch(selectedMatch, d)).raise();
 
-    // Center summary badge
-    g.append('circle').attr('r', 24).attr('fill', 'rgba(255,255,255,0.88)').attr('stroke', '#e2e8f0');
-    g.append('text')
-      .attr('y', -2)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '12px')
-      .attr('font-weight', '700')
-      .attr('fill', '#2c3e50')
-      .text(displayMatches.length);
-    g.append('text')
-      .attr('y', 10)
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '7.5px')
-      .attr('fill', '#64748b')
-      .text('chords');
+    // ---- Centre count ----------------------------------------------------------
+    const centre = g.append('g').style('pointer-events', 'none');
+    centre.append('circle').attr('r', 23).attr('fill', 'rgba(255,255,255,0.92)');
+    addText(centre, 0, -1, String(displayMatches.length), { anchor: 'middle', size: 15, weight: 600, color: INK.primary });
+    addText(centre, 0, 11, 'chords', { anchor: 'middle', size: 8.5, weight: 500, color: INK.muted });
   }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, minSim, dims]);
 
   return (
     <div className="w-full flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-[10px]">
-        <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded">
-          <button
-            onClick={() => setColorMode('similarity')}
-            className={`px-2 py-0.5 rounded font-semibold transition-all ${
-              colorMode === 'similarity' ? 'bg-white text-academic-blue shadow-sm' : 'text-gray-500'
-            }`}
-          >
-            Similarity
-          </button>
-          <button
-            onClick={() => setColorMode('transposition')}
-            className={`px-2 py-0.5 rounded font-semibold transition-all ${
-              colorMode === 'transposition' ? 'bg-white text-academic-blue shadow-sm' : 'text-gray-500'
-            }`}
-          >
-            Transposition
-          </button>
-        </div>
-        <label className="flex items-center gap-1.5 text-[9px] text-gray-500 font-mono">
-          <span>Min Sim: {minSim}%</span>
-          <input
-            type="range"
-            min={0}
-            max={95}
-            step={5}
-            value={minSim}
-            onChange={e => setMinSim(Number(e.target.value))}
-            className="w-20 h-1.5 cursor-pointer"
+      <ChartControlsRow
+        left={
+          <SegmentedControl<ColorMode>
+            ariaLabel="Colour chords by"
+            value={colorMode}
+            onChange={setColorMode}
+            options={[
+              { value: 'similarity', label: 'Similarity' },
+              { value: 'transposition', label: 'Transposition' },
+            ]}
           />
-        </label>
+        }
+        right={<RangeControl label="Min. similarity" value={minSim} min={0} max={95} step={5} format={v => `${v}%`} onChange={setMinSim} />}
+      />
+      <div ref={containerRef} className="w-full" style={{ height: dims.height }} />
+      <div className="mt-1 text-[10.5px] text-slate-400 font-sans tabular-nums">
+        {visibleCount < matches.length ? `${visibleCount} of ${matches.length} matches shown` : `${matches.length} matches`} · outer ring = reuse density along each witness
       </div>
-      <div ref={containerRef} className="w-full h-[360px] viz-canvas-bg rounded border border-gray-100" />
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>
   );

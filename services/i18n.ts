@@ -73,6 +73,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': 'Similarity Distribution',
     'Cluster View (Network Graph)': 'Cluster View (Network Graph)',
     'Witness Dispersion': 'Witness Dispersion',
+    'Circos Intertextuality Diagram': 'Circos Intertextuality Diagram',
+    'Reuse Density & Structural Landscape': 'Reuse Density & Structural Landscape',
+    'Quadrant & Transposition Drift Explorer': 'Quadrant & Transposition Drift Explorer',
+    'viz.sub.flow': 'Each ribbon joins a passage in Witness α to its parallel in Witness β; crossing ribbons signal re-ordering.',
+    'viz.sub.circos': 'Witness α on the left, Witness β on the right, both read top to bottom; chords join parallel passages.',
+    'viz.sub.heatmap': 'Each cell places a match by its position in α (across) and β (down); a run along the diagonal means the order is preserved.',
+    'viz.sub.landscape': 'Share of each slice of the text covered by matches: α above the spine, β mirrored below.',
+    'viz.sub.explorer': 'Long, highly similar passages are quotations; short or weak ones are formulae and echoes. Drift shows how far each passage moved.',
+    'viz.sub.network': 'Phrases as nodes (α blue, β amber), matches as links; connected groups are clusters of shared wording.',
+    'viz.sub.hist': 'How many matches fall at each similarity level (with mean and median); below, the share that would remain at each threshold.',
+    'viz.sub.dispersion': 'Where matched passages sit along each witness, with the share of tokens covered.',
 
     // Visualization Descriptions
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':
@@ -269,6 +280,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': '類似度分布',
     'Cluster View (Network Graph)': 'クラスタビュー（ネットワークグラフ）',
     'Witness Dispersion': '証拠文本分散',
+    'Circos Intertextuality Diagram': 'Circos 間テクスト性ダイアグラム',
+    'Reuse Density & Structural Landscape': '再利用密度と構造ランドスケープ',
+    'Quadrant & Transposition Drift Explorer': '象限・転置ドリフト・エクスプローラー',
+    'viz.sub.flow': '各リボンは証拠文本αの一節とβの対応箇所を結びます。リボンの交差は配列の入れ替えを示します。',
+    'viz.sub.circos': '左半円が証拠文本α、右半円がβ（いずれも上から下へ進行）。弦は対応する一節同士を結びます。',
+    'viz.sub.heatmap': '各セルはマッチをαでの位置（横）とβでの位置（縦）に置きます。対角線に沿った連なりは順序が保たれていることを示します。',
+    'viz.sub.landscape': 'テキストの各区間のうちマッチで覆われる割合。αは中心線の上、βは下に鏡像で示します。',
+    'viz.sub.explorer': '長く類似度の高い一節は引用、短い・弱い一節は定型句やエコーにあたります。ドリフト表示は各一節の位置のずれを示します。',
+    'viz.sub.network': '句をノード（α＝青、β＝琥珀）、マッチをリンクとして表示。連結したまとまりは共有表現のクラスタです。',
+    'viz.sub.hist': '類似度ごとのマッチ数（平均値・中央値つき）。下段は各閾値で残るマッチの割合。',
+    'viz.sub.dispersion': 'マッチした一節が各証拠文本のどこに位置するか、およびトークン被覆率。',
 
     // ビジュアライゼーション説明
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':
@@ -465,6 +487,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': '相似度分布',
     'Cluster View (Network Graph)': '集群视图（网络图）',
     'Witness Dispersion': '证人文本分散',
+    'Circos Intertextuality Diagram': 'Circos 互文性图',
+    'Reuse Density & Structural Landscape': '复用密度与结构景观',
+    'Quadrant & Transposition Drift Explorer': '象限与位移漂移探索器',
+    'viz.sub.flow': '每条带状连线将证据文本α中的段落与β中的对应段落相连；连线交叉表示顺序被调整。',
+    'viz.sub.circos': '左半圆为证据文本α，右半圆为β，均自上而下；弦连接相互对应的段落。',
+    'viz.sub.heatmap': '每个单元按匹配在α中的位置（横向）和在β中的位置（纵向）放置；沿对角线连续分布表示顺序得以保留。',
+    'viz.sub.landscape': '文本各区段被匹配覆盖的比例：α位于中线上方，β镜像于下方。',
+    'viz.sub.explorer': '长且相似度高的段落为引文；短或弱的段落为程式化用语与回响。漂移视图显示每个段落的位置偏移。',
+    'viz.sub.network': '短语为节点（α蓝、β琥珀），匹配为连线；相连的群组即共享措辞的聚类。',
+    'viz.sub.hist': '各相似度水平的匹配数量（附均值与中位数）；下方为各阈值下保留的匹配比例。',
+    'viz.sub.dispersion': '匹配段落在各证据文本中的位置，以及词元覆盖率。',
 
     // 可视化描述
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':
@@ -661,6 +694,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': '유사도 분포',
     'Cluster View (Network Graph)': '클러스터 보기（네트워크 그래프）',
     'Witness Dispersion': '증거 텍스트 분산',
+    'Circos Intertextuality Diagram': 'Circos 상호텍스트성 다이어그램',
+    'Reuse Density & Structural Landscape': '재사용 밀도 및 구조 지형',
+    'Quadrant & Transposition Drift Explorer': '사분면 및 전위 드리프트 탐색기',
+    'viz.sub.flow': '각 리본은 증거 텍스트 α의 구절과 β의 대응 구절을 잇습니다. 리본의 교차는 순서의 재배열을 나타냅니다.',
+    'viz.sub.circos': '왼쪽 반원은 증거 텍스트 α, 오른쪽 반원은 β이며 모두 위에서 아래로 읽습니다. 현은 대응 구절을 잇습니다.',
+    'viz.sub.heatmap': '각 셀은 일치 항목을 α에서의 위치(가로)와 β에서의 위치(세로)에 놓습니다. 대각선을 따른 연속은 순서가 유지됨을 뜻합니다.',
+    'viz.sub.landscape': '텍스트 각 구간 중 일치 항목이 덮는 비율: α는 중심선 위, β는 아래에 대칭으로 표시합니다.',
+    'viz.sub.explorer': '길고 유사도가 높은 구절은 인용이고, 짧거나 약한 구절은 정형구와 반향입니다. 드리프트 보기는 각 구절의 위치 이동을 보여 줍니다.',
+    'viz.sub.network': '구절은 노드(α 파랑, β 호박색), 일치는 링크입니다. 연결된 묶음은 공유 표현의 클러스터입니다.',
+    'viz.sub.hist': '유사도 수준별 일치 수(평균·중앙값 표시). 아래는 각 임계값에서 남는 일치의 비율.',
+    'viz.sub.dispersion': '일치한 구절이 각 증거 텍스트의 어디에 있는지와 토큰 포함 비율.',
 
     // 시각화 설명
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':
@@ -858,6 +902,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': 'Ähnlichkeitsverteilung',
     'Cluster View (Network Graph)': 'Clusterview (Netzwerkgraph)',
     'Witness Dispersion': 'Zeugentexte-Streuung',
+    'Circos Intertextuality Diagram': 'Circos-Intertextualitätsdiagramm',
+    'Reuse Density & Structural Landscape': 'Wiederverwendungsdichte & Strukturlandschaft',
+    'Quadrant & Transposition Drift Explorer': 'Quadranten- & Transpositionsdrift-Explorer',
+    'viz.sub.flow': 'Jedes Band verbindet eine Passage in Textzeuge α mit ihrer Parallele in Textzeuge β; sich kreuzende Bänder zeigen Umstellungen an.',
+    'viz.sub.circos': 'Textzeuge α links, Textzeuge β rechts, jeweils von oben nach unten gelesen; Sehnen verbinden parallele Passagen.',
+    'viz.sub.heatmap': 'Jede Zelle setzt einen Treffer nach seiner Position in α (waagerecht) und β (senkrecht); eine Folge entlang der Diagonale bedeutet erhaltene Reihenfolge.',
+    'viz.sub.landscape': 'Anteil jedes Textabschnitts, der von Treffern abgedeckt ist: α oberhalb der Mittellinie, β gespiegelt darunter.',
+    'viz.sub.explorer': 'Lange, sehr ähnliche Passagen sind Zitate; kurze oder schwache sind Formeln und Anklänge. Die Drift-Ansicht zeigt, wie weit sich jede Passage verschoben hat.',
+    'viz.sub.network': 'Phrasen als Knoten (α blau, β bernsteinfarben), Treffer als Kanten; verbundene Gruppen sind Cluster gemeinsamer Formulierungen.',
+    'viz.sub.hist': 'Anzahl der Treffer je Ähnlichkeitsstufe (mit Mittelwert und Median); darunter der Anteil, der bei jedem Schwellenwert verbliebe.',
+    'viz.sub.dispersion': 'Wo die gefundenen Passagen in jedem Textzeugen liegen, mit dem Anteil abgedeckter Token.',
 
     // Visualisierungsbeschreibungen
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':
@@ -1054,6 +1109,17 @@ export const translations: Record<Language, Record<string, string>> = {
     'Similarity Distribution': 'Distributio Similitudinis',
     'Cluster View (Network Graph)': 'Prospectiva Acervuli (Graphus Retis)',
     'Witness Dispersion': 'Dispersio Testimoniorum',
+    'Circos Intertextuality Diagram': 'Diagramma intertextuale Circos',
+    'Reuse Density & Structural Landscape': 'Densitas reusus et figura structurae',
+    'Quadrant & Transposition Drift Explorer': 'Explorator quadrantium et translationis',
+    'viz.sub.flow': 'Quaeque taenia locum testis α cum loco parallelo testis β coniungit; taeniae se secantes ordinem mutatum indicant.',
+    'viz.sub.circos': 'Testis α a sinistra, testis β a dextra, uterque a summo ad imum legitur; chordae locos parallelos coniungunt.',
+    'viz.sub.heatmap': 'Quaeque cellula concordantiam ponit secundum locum in α (transversum) et in β (deorsum); series per diagonalem ordinem servatum significat.',
+    'viz.sub.landscape': 'Pars cuiusque segmenti textus concordantiis tecta: α supra lineam mediam, β infra speculi modo.',
+    'viz.sub.explorer': 'Loci longi et simillimi citationes sunt; breves vel debiles formulae et echo. Aspectus translationis ostendit quantum quisque locus moveatur.',
+    'viz.sub.network': 'Locutiones ut nodi (α caeruleus, β sucineus), concordantiae ut nexus; greges coniuncti sunt acervi verborum communium.',
+    'viz.sub.hist': 'Numerus concordantiarum ad quemque gradum similitudinis (cum media et mediana); infra, pars quae ad quodque limen maneret.',
+    'viz.sub.dispersion': 'Ubi loci concordantes in quoque teste iaceant, cum parte vocabulorum tecta.',
 
     // Descriptiones Visualizationis
     'The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse.':

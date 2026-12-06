@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { memo, useState, useEffect, useRef, useMemo } from 'react';
 import { Token, Alignment, Match } from '../types';
-import { getSimilarityColor } from './ChartTooltip';
+import { SELECTION, similarityColor } from './chartTheme';
 
 interface ParallelViewerProps {
   tokensA: Token[];
@@ -15,6 +15,99 @@ interface ParallelViewerProps {
   onInspectMatch?: (match: Match) => void;
 }
 
+// ─── Scale-safe rendering helpers ──────────────────────────────────────────
+// Text is rendered in blocks of CHUNK tokens. A block mounts its words only when it
+// comes near the viewport (IntersectionObserver), and blocks are memoised, so a
+// selection change re-renders at most the two blocks it touches. Hover cross-links
+// and clicks use event delegation and direct class toggling: no React re-render.
+const CHUNK = 400;
+
+type Side = 'A' | 'B';
+
+/** Per-token presentation, computed once per result. */
+interface SideModel {
+  tokens: Token[];
+  best: Float32Array; // best alignment similarity per token (−1 = none)
+  matchAt: Int32Array; // index into `matches` of the strongest match covering the token (−1 = none)
+  links: Int32Array[]; // aligned token indices on the other side (for hover cross-links)
+}
+
+const tokenClass = (best: number, focusOnly: boolean) => {
+  if (best < 0) return focusOnly ? 'pv-tok pv-none pv-dim' : 'pv-tok pv-none';
+  return best >= 95 ? 'pv-tok pv-s3' : best >= 80 ? 'pv-tok pv-s2' : 'pv-tok pv-s1';
+};
+
+const TokenBlock = memo(function TokenBlock({
+  model,
+  from,
+  to,
+  focusOnly,
+  selFrom,
+  selTo,
+  mounted,
+  estHeight,
+}: {
+  model: SideModel;
+  from: number;
+  to: number;
+  focusOnly: boolean;
+  selFrom: number; // selection range clipped to this block (−1 when none)
+  selTo: number;
+  mounted: boolean;
+  estHeight: number;
+}) {
+  if (!mounted) return <div data-block-from={from} className="pv-block" style={{ height: estHeight }} />;
+  const out: React.ReactNode[] = [];
+  let lastEnd = from > 0 ? model.tokens[from - 1].end : 0;
+  for (let i = from; i < to; i++) {
+    const tok = model.tokens[i];
+    if (tok.start > lastEnd) out.push(' ');
+    lastEnd = tok.end;
+    const sel = i >= selFrom && i < selTo;
+    out.push(
+      <span key={i} data-token-index={i} className={sel ? 'pv-tok pv-sel' : tokenClass(model.best[i], focusOnly)}>
+        {tok.text}
+      </span>
+    );
+  }
+  return (
+    <div data-block-from={from} className="pv-block">
+      {out}
+    </div>
+  );
+});
+
+function buildSideModel(tokens: Token[], other: number, alignments: Alignment[], matches: Match[], side: Side): SideModel {
+  const n = tokens.length;
+  const best = new Float32Array(n).fill(-1);
+  const linkLists: number[][] = [];
+  for (const a of alignments) {
+    const i = side === 'A' ? a.sourceIndex : a.targetIndex;
+    const j = side === 'A' ? a.targetIndex : a.sourceIndex;
+    if (i < 0 || i >= n || j < 0 || j >= other) continue;
+    if (a.similarity > best[i]) best[i] = a.similarity;
+    (linkLists[i] || (linkLists[i] = [])).push(j);
+  }
+  const matchAt = new Int32Array(n).fill(-1);
+  const bestMatchSim = new Float32Array(n).fill(-1);
+  matches.forEach((m, k) => {
+    const start = side === 'A' ? m.sourcePosition : m.targetPosition;
+    const len = Math.max(1, m.length || 1);
+    for (let i = start; i < Math.min(n, start + len); i++) {
+      if (m.similarity > bestMatchSim[i]) {
+        bestMatchSim[i] = m.similarity;
+        matchAt[i] = k;
+      }
+    }
+  });
+  // Results without word alignments (semantic mode, compact history) still get highlighting
+  if (alignments.length === 0) for (let i = 0; i < n; i++) best[i] = bestMatchSim[i];
+  const empty = new Int32Array(0);
+  const links: Int32Array[] = new Array(n);
+  for (let i = 0; i < n; i++) links[i] = linkLists[i] ? Int32Array.from(linkLists[i]) : empty;
+  return { tokens, best, matchAt, links };
+}
+
 const ParallelViewer: React.FC<ParallelViewerProps> = ({
   tokensA,
   tokensB,
@@ -27,7 +120,6 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   fontSize = 15,
   onInspectMatch,
 }) => {
-  const [hoveredIdx, setHoveredIdx] = useState<{ side: 'A' | 'B'; index: number } | null>(null);
   const [syncScroll, setSyncScroll] = useState<boolean>(false);
   const [focusMatchesOnly, setFocusMatchesOnly] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -35,29 +127,70 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   const containerBRef = useRef<HTMLDivElement>(null);
   const isSyncingRef = useRef<boolean>(false);
 
-  // Sync scroll to selected match
+  const modelA = useMemo(() => buildSideModel(tokensA, tokensB.length, alignments, matches, 'A'), [tokensA, tokensB.length, alignments, matches]);
+  const modelB = useMemo(() => buildSideModel(tokensB, tokensA.length, alignments, matches, 'B'), [tokensB, tokensA.length, alignments, matches]);
+
+  // Which blocks have mounted their words (grows as the user scrolls; never shrinks)
+  const [mountedA, setMountedA] = useState<Set<number>>(() => new Set([0, 1, 2]));
+  const [mountedB, setMountedB] = useState<Set<number>>(() => new Set([0, 1, 2]));
   useEffect(() => {
-    if (selectedMatch) {
-      const scrollContainerToToken = (container: HTMLDivElement | null, tokenIndex: number) => {
+    setMountedA(new Set([0, 1, 2]));
+    setMountedB(new Set([0, 1, 2]));
+  }, [tokensA, tokensB]);
+  const blockHeight = Math.round(CHUNK * 1.9 * Math.max(12, fontSize + 1) * 0.42); // rough estimate for placeholders
+
+  const mountBlocks = (side: Side, blocks: number[]) => {
+    const set = side === 'A' ? setMountedA : setMountedB;
+    set(prev => {
+      if (blocks.every(b => prev.has(b))) return prev;
+      const next = new Set(prev);
+      blocks.forEach(b => next.add(b));
+      return next;
+    });
+  };
+
+  // Mount blocks that approach the viewport
+  useEffect(() => {
+    const observers: IntersectionObserver[] = [];
+    ([['A', containerARef], ['B', containerBRef]] as const).forEach(([side, ref]) => {
+      const root = ref.current;
+      if (!root) return;
+      const io = new IntersectionObserver(
+        entries => {
+          const hit = entries.filter(e => e.isIntersecting).map(e => Math.floor(Number((e.target as HTMLElement).dataset.blockFrom) / CHUNK));
+          if (hit.length) mountBlocks(side, hit);
+        },
+        { root, rootMargin: '1200px 0px' }
+      );
+      root.querySelectorAll('.pv-block').forEach(el => io.observe(el));
+      observers.push(io);
+    });
+    return () => observers.forEach(o => o.disconnect());
+    // re-observe after (un)mounting changes the placeholder set
+  }, [modelA, modelB, mountedA, mountedB]);
+
+  // Scroll both panes to the selected match (mounting its blocks first)
+  useEffect(() => {
+    if (!selectedMatch) return;
+    mountBlocks('A', [Math.floor(selectedMatch.sourcePosition / CHUNK)]);
+    mountBlocks('B', [Math.floor(selectedMatch.targetPosition / CHUNK)]);
+    const id = requestAnimationFrame(() => {
+      const scrollTo = (container: HTMLDivElement | null, tokenIndex: number) => {
         if (!container) return;
-        const tokenEl = container.querySelector(`[data-token-index="${tokenIndex}"]`) as HTMLElement;
-        if (tokenEl) {
-          const containerRect = container.getBoundingClientRect();
-          const tokenRect = tokenEl.getBoundingClientRect();
-          const offset = tokenRect.top - containerRect.top;
-          container.scrollTo({
-            top: container.scrollTop + offset - container.clientHeight / 2 + tokenEl.clientHeight / 2,
-            behavior: 'smooth',
-          });
-        }
+        const el = container.querySelector(`[data-token-index="${tokenIndex}"]`) as HTMLElement | null;
+        if (!el) return;
+        const offset = el.getBoundingClientRect().top - container.getBoundingClientRect().top;
+        container.scrollTo({ top: container.scrollTop + offset - container.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
       };
-      scrollContainerToToken(containerARef.current, selectedMatch.sourcePosition);
-      scrollContainerToToken(containerBRef.current, selectedMatch.targetPosition);
-    }
+      scrollTo(containerARef.current, selectedMatch.sourcePosition);
+      scrollTo(containerBRef.current, selectedMatch.targetPosition);
+    });
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMatch]);
 
   // Proportional synchronized scrolling between Source and Target
-  const handlePaneScroll = (source: 'A' | 'B') => {
+  const handlePaneScroll = (source: Side) => {
     if (!syncScroll || isSyncingRef.current) return;
     const from = source === 'A' ? containerARef.current : containerBRef.current;
     const to = source === 'A' ? containerBRef.current : containerARef.current;
@@ -72,34 +205,38 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
     });
   };
 
-  const alignmentMapA = useMemo(() => {
-    const map = new Map<number, Alignment[]>();
-    alignments.forEach(a => {
-      if (!map.has(a.sourceIndex)) map.set(a.sourceIndex, []);
-      map.get(a.sourceIndex)?.push(a);
-    });
-    return map;
-  }, [alignments]);
-
-  const alignmentMapB = useMemo(() => {
-    const map = new Map<number, Alignment[]>();
-    alignments.forEach(a => {
-      if (!map.has(a.targetIndex)) map.set(a.targetIndex, []);
-      map.get(a.targetIndex)?.push(a);
-    });
-    return map;
-  }, [alignments]);
-
-  const handleTokenClick = (index: number, side: 'A' | 'B') => {
-    const candidates = matches.filter(m => {
-      const start = side === 'A' ? m.sourcePosition : m.targetPosition;
-      const len = m.length || 1;
-      return index >= start && index < start + len;
-    });
-    if (candidates.length > 0) {
-      const bestMatch = candidates.reduce((prev, curr) => (prev.similarity > curr.similarity ? prev : curr));
-      onSelectMatch(bestMatch);
+  // ── Delegated hover: highlight the word and its aligned words on the other side ──
+  const hoverRef = useRef<HTMLElement[]>([]);
+  const clearHover = () => {
+    hoverRef.current.forEach(el => el.classList.remove('pv-hover', 'pv-link'));
+    hoverRef.current = [];
+  };
+  const handleOver = (side: Side) => (e: React.MouseEvent) => {
+    const el = (e.target as HTMLElement).closest('[data-token-index]') as HTMLElement | null;
+    if (!el) return;
+    clearHover();
+    const idx = Number(el.dataset.tokenIndex);
+    const model = side === 'A' ? modelA : modelB;
+    const otherRoot = side === 'A' ? containerBRef.current : containerARef.current;
+    el.classList.add('pv-hover');
+    hoverRef.current.push(el);
+    const links = model.links[idx];
+    if (otherRoot && links.length) {
+      for (let k = 0; k < Math.min(links.length, 200); k++) {
+        const o = otherRoot.querySelector(`[data-token-index="${links[k]}"]`) as HTMLElement | null;
+        if (o) {
+          o.classList.add('pv-link');
+          hoverRef.current.push(o);
+        }
+      }
     }
+  };
+
+  const handleClick = (side: Side) => (e: React.MouseEvent) => {
+    const el = (e.target as HTMLElement).closest('[data-token-index]') as HTMLElement | null;
+    if (!el) return;
+    const k = (side === 'A' ? modelA : modelB).matchAt[Number(el.dataset.tokenIndex)];
+    if (k >= 0) onSelectMatch(matches[k]);
   };
 
   const handleCopyMatch = () => {
@@ -111,105 +248,44 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
     });
   };
 
-  const getStyle = (tokenIdx: number, side: 'A' | 'B') => {
-    if (selectedMatch) {
-      const len = selectedMatch.length || 1;
-      const start = side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition;
-      if (tokenIdx >= start && tokenIdx < start + len) {
-        return 'bg-academic-red text-white px-1 rounded-sm shadow-sm border-b-2 border-red-900 z-10 font-bold ring-2 ring-red-300/60';
-      }
+  const renderTokens = (model: SideModel, side: Side) => {
+    const mounted = side === 'A' ? mountedA : mountedB;
+    const selStart = selectedMatch ? (side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition) : -1;
+    const selEnd = selectedMatch ? selStart + Math.max(1, selectedMatch.length || 1) : -1;
+    const blocks: React.ReactNode[] = [];
+    for (let from = 0; from < model.tokens.length; from += CHUNK) {
+      const to = Math.min(model.tokens.length, from + CHUNK);
+      const hit = selStart < to && selEnd > from;
+      blocks.push(
+        <TokenBlock
+          key={from}
+          model={model}
+          from={from}
+          to={to}
+          focusOnly={focusMatchesOnly}
+          selFrom={hit ? Math.max(from, selStart) : -1}
+          selTo={hit ? Math.min(to, selEnd) : -1}
+          mounted={mounted.has(from / CHUNK)}
+          estHeight={blockHeight}
+        />
+      );
     }
-    const map = side === 'A' ? alignmentMapA : alignmentMapB;
-    const currentAlignments = map.get(tokenIdx);
-    if (!currentAlignments || currentAlignments.length === 0) {
-      return focusMatchesOnly
-        ? 'border-transparent text-gray-400/40 hover:text-gray-700 transition-opacity'
-        : 'border-transparent text-gray-700/80 hover:text-gray-950';
-    }
-
-    const bestAlignment = currentAlignments.reduce((prev, curr) => (prev.similarity > curr.similarity ? prev : curr));
-    let isConnected = false;
-    if (hoveredIdx) {
-      if (hoveredIdx.side === side && hoveredIdx.index === tokenIdx) isConnected = true;
-      else if (hoveredIdx.side !== side) {
-        const otherMap = hoveredIdx.side === 'A' ? alignmentMapA : alignmentMapB;
-        if (otherMap.get(hoveredIdx.index)?.some(m => (side === 'A' ? m.sourceIndex : m.targetIndex) === tokenIdx)) {
-          isConnected = true;
-        }
-      }
-    }
-
-    const baseClass = 'cursor-pointer transition-all duration-150 border-b-[2px] rounded-t-sm px-0.5 ';
-    const connectionClass = isConnected ? 'bg-amber-300/60 text-slate-900 font-bold ring-1 ring-amber-500/60 z-20 ' : '';
-    const scoreClass =
-      bestAlignment.similarity >= 95
-        ? 'border-indigo-900/70 bg-indigo-50/70'
-        : bestAlignment.similarity >= 80
-        ? 'border-blue-500/70 bg-blue-50/60'
-        : 'border-teal-500/50 bg-teal-50/40 border-dotted';
-    return baseClass + connectionClass + scoreClass;
-  };
-
-  const renderMinimap = (side: 'A' | 'B', tokens: Token[]) => {
-    if (tokens.length === 0) return null;
-    return (
-      <div
-        className="w-3 bg-gray-100/90 relative h-full group-hover:w-4 transition-all overflow-hidden border-r border-gray-200 cursor-crosshair shrink-0"
-        title="Click colored markers to jump to parallel passages"
-      >
-        {matches.map((m, idx) => {
-          const pos = side === 'A' ? m.sourcePosition : m.targetPosition;
-          const topPercent = (pos / tokens.length) * 100;
-          const heightPercent = Math.max(0.9, ((m.length || 1) / tokens.length) * 100);
-          const isSelected =
-            selectedMatch &&
-            (selectedMatch === m ||
-              (selectedMatch.sourcePosition === m.sourcePosition && selectedMatch.targetPosition === m.targetPosition));
-          return (
-            <div
-              key={idx}
-              className={`absolute left-0 w-full transition-all ${isSelected ? 'z-30 shadow-sm' : 'opacity-65 hover:opacity-100 hover:z-20'}`}
-              style={{
-                top: `${topPercent}%`,
-                height: `${heightPercent}%`,
-                backgroundColor: isSelected ? '#c9302c' : getSimilarityColor(m.similarity),
-              }}
-              onClick={() => onSelectMatch(m)}
-              title={`Jump to match (${m.similarity.toFixed(0)}%)`}
-            />
-          );
-        })}
-      </div>
-    );
-  };
-
-  const renderTokens = (tokens: Token[], side: 'A' | 'B') => {
-    let lastPos = 0;
     return (
       <div
         className="font-coptic leading-relaxed text-justify p-1"
         style={{ fontSize: `${Math.max(12, fontSize + 1)}px` }}
+        onMouseOver={handleOver(side)}
+        onMouseLeave={clearHover}
+        onClick={handleClick(side)}
       >
-        {tokens.map((token, i) => {
-          const spacing = token.start > lastPos ? ' ' : '';
-          lastPos = token.end;
-          return (
-            <React.Fragment key={i}>
-              {spacing}
-              <span
-                data-token-index={i}
-                className={`inline-block relative select-text ${getStyle(i, side)}`}
-                onMouseEnter={() => setHoveredIdx({ side, index: i })}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => handleTokenClick(i, side)}
-              >
-                {token.text}
-              </span>
-            </React.Fragment>
-          );
-        })}
+        {blocks}
       </div>
     );
+  };
+
+  const renderMinimap = (side: Side, tokens: Token[]) => {
+    if (tokens.length === 0) return null;
+    return <MinimapCanvas side={side} total={tokens.length} matches={matches} selectedMatch={selectedMatch} onSelectMatch={onSelectMatch} model={side === 'A' ? modelA : modelB} />;
   };
 
   return (
@@ -260,7 +336,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 <span className="truncate">{witnessAlphaName}</span>
               </span>
               <span className="text-gray-500 font-mono text-[9px] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
-                {tokensA.length} tokens
+                {tokensA.length.toLocaleString()} tokens
               </span>
             </div>
             <div
@@ -268,7 +344,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
               onScroll={() => handlePaneScroll('A')}
               className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar"
             >
-              {renderTokens(tokensA, 'A')}
+              {renderTokens(modelA, 'A')}
             </div>
           </div>
         </div>
@@ -283,7 +359,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 <span className="truncate">{witnessBetaName}</span>
               </span>
               <span className="text-gray-500 font-mono text-[9px] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
-                {tokensB.length} tokens
+                {tokensB.length.toLocaleString()} tokens
               </span>
             </div>
             <div
@@ -291,7 +367,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
               onScroll={() => handlePaneScroll('B')}
               className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar"
             >
-              {renderTokens(tokensB, 'B')}
+              {renderTokens(modelB, 'B')}
             </div>
           </div>
         </div>
@@ -347,6 +423,97 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+/**
+ * Canvas minimap: one element regardless of match count (the old version rendered a
+ * <div> per match per side). Each pixel row shows the strongest match it covers.
+ */
+const MinimapCanvas: React.FC<{
+  side: Side;
+  total: number;
+  matches: Match[];
+  selectedMatch: Match | null;
+  onSelectMatch: (m: Match | null) => void;
+  model: SideModel;
+}> = ({ side, total, matches, selectedMatch, onSelectMatch, model }) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [h, setH] = useState(0);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setH(Math.floor(el.clientHeight)));
+    ro.observe(el);
+    setH(Math.floor(el.clientHeight));
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c || h <= 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = 16;
+    c.width = W * dpr;
+    c.height = h * dpr;
+    c.style.width = `${W}px`;
+    c.style.height = `${h}px`;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, h);
+    // Strongest similarity per pixel row (from the per-token best match)
+    const rows = new Float32Array(h).fill(-1);
+    for (let i = 0; i < total; i++) {
+      const k = model.matchAt[i];
+      if (k < 0) continue;
+      const y = Math.min(h - 1, Math.floor((i / total) * h));
+      const sim = matches[k].similarity;
+      if (sim > rows[y]) rows[y] = sim;
+    }
+    for (let y = 0; y < h; y++) {
+      if (rows[y] < 0) continue;
+      ctx.fillStyle = similarityColor(rows[y]);
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(0, y, W, 1.6);
+    }
+    ctx.globalAlpha = 1;
+    if (selectedMatch) {
+      const start = side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition;
+      const y0 = (start / total) * h;
+      const y1 = ((start + Math.max(1, selectedMatch.length || 1)) / total) * h;
+      ctx.fillStyle = SELECTION.fill;
+      ctx.fillRect(0, y0, W, Math.max(3, y1 - y0));
+    }
+  }, [h, total, matches, model, selectedMatch, side]);
+
+  const onClick = (e: React.MouseEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const frac = (e.clientY - rect.top) / Math.max(1, rect.height);
+    const center = Math.floor(frac * total);
+    // nearest token (within ±1% of the text) that belongs to a match
+    const radius = Math.max(2, Math.floor(total * 0.01));
+    for (let d = 0; d <= radius; d++) {
+      for (const i of [center - d, center + d]) {
+        if (i >= 0 && i < total && model.matchAt[i] >= 0) {
+          onSelectMatch(matches[model.matchAt[i]]);
+          return;
+        }
+      }
+    }
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      onClick={onClick}
+      className="w-4 bg-gray-100/90 relative h-full overflow-hidden border-r border-gray-200 cursor-crosshair shrink-0"
+      title="Click a strip to jump to that parallel passage"
+    >
+      <canvas ref={canvasRef} className="block" />
     </div>
   );
 };
