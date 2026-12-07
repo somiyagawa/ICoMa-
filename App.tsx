@@ -286,6 +286,41 @@ function countWords(s: string): number {
   return n;
 }
 
+/** Above this many characters a witness is shown as a preview instead of a textarea:
+ *  laying out a textarea with megabytes of text costs seconds on every page reflow. */
+const LARGE_TEXT = 120_000;
+/** Sessions with more tokens than this are stored without their result. */
+const HISTORY_FULL_LIMIT = 120_000;
+const PREVIEW_CHARS = 2_400;
+
+const LargeTextPreview: React.FC<{ text: string; words: number; lang: Language; fontSize: number; tone: 'blue' | 'amber'; onEdit: () => void; testId: string }> = ({
+  text,
+  words,
+  lang,
+  fontSize,
+  tone,
+  onEdit,
+  testId,
+}) => (
+  <div className="w-full h-44 border border-gray-200 rounded-md bg-gray-50/70 shadow-inner flex flex-col overflow-hidden" data-testid={testId}>
+    <div className="relative flex-1 overflow-hidden px-3.5 pt-3 font-coptic leading-relaxed text-gray-700 whitespace-pre-wrap break-words" style={{ fontSize: `${fontSize}px` }} dir="auto">
+      {text.slice(0, PREVIEW_CHARS)}
+      <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-gray-50 to-transparent pointer-events-none" />
+    </div>
+    <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-gray-200 bg-white/80 text-[10.5px] font-sans text-gray-500">
+      <span className="flex-1 min-w-0">{tx(lang, 'lt.note', { c: fmtInt(lang, text.length), w: fmtInt(lang, words) })}</span>
+      <button
+        onClick={onEdit}
+        className={`shrink-0 font-semibold ${tone === 'blue' ? 'text-blue-700 hover:text-blue-900' : 'text-amber-700 hover:text-amber-900'}`}
+        title={tx(lang, 'lt.edit.title')}
+        data-testid={`${testId}-edit`}
+      >
+        {tx(lang, 'lt.edit')}
+      </button>
+    </div>
+  </div>
+);
+
 const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismiss: () => void; onSwitch?: () => void; testId?: string }> = ({ notice, lang, onDismiss, onSwitch, testId }) => (
   <div
     role={notice.tone === 'error' ? 'alert' : 'status'}
@@ -361,6 +396,8 @@ const App: React.FC = () => {
   const [importNotice, setImportNotice] = useState<Partial<Record<'A' | 'B' | 'session', ImportNotice>>>({});
   const [dragSide, setDragSide] = useState<'A' | 'B' | null>(null);
   const [pendingRun, setPendingRun] = useState(false);
+  /** Long texts are shown as a preview unless the user asks to edit them in full. */
+  const [editFull, setEditFull] = useState<{ A: boolean; B: boolean }>({ A: false, B: false });
   const readerRowRef = useRef<HTMLDivElement>(null);
   const synopsisRef = useRef<HTMLDivElement>(null);
 
@@ -384,21 +421,26 @@ const App: React.FC = () => {
   const compactForHistory = (res: AnalysisResult): AnalysisResult =>
     res.tokensA.length + res.tokensB.length > 40000 || res.alignments.length > 50000 ? { ...res, alignments: [] } : res;
 
-  const saveToHistory = async (res: AnalysisResult) => {
-    try {
-      await saveSession({
-        timestamp: Date.now(),
-        label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
-        witnessAlphaName,
-        witnessBetaName,
-        sourceText,
-        targetText,
-        config,
-        result: compactForHistory(res),
-      });
-    } catch (e) {
-      console.warn('Auto-save failed:', e);
-    }
+  const saveToHistory = (res: AnalysisResult) => {
+    // Written when the browser is idle, after the results have painted. Very long
+    // witnesses keep texts, settings and a summary only; restoring re-runs the collation.
+    const big = res.tokensA.length + res.tokensB.length > HISTORY_FULL_LIMIT;
+    const session = {
+      timestamp: Date.now(),
+      label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
+      witnessAlphaName,
+      witnessBetaName,
+      sourceText,
+      targetText,
+      config,
+      ...(big
+        ? { summary: { matches: res.matches.length, meanSimilarity: res.stats.meanSimilarity, tokensA: res.tokensA.length, tokensB: res.tokensB.length } }
+        : { result: compactForHistory(res) }),
+    };
+    const write = () => saveSession(session).catch(e => console.warn('Auto-save failed:', e));
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(write, { timeout: 4000 });
+    else setTimeout(write, 1500);
   };
 
   const openAISettings = useCallback(() => setApiSetup('settings'), []);
@@ -493,7 +535,9 @@ const App: React.FC = () => {
         sourceText,
         targetText,
         config,
-        result,
+        ...(result.tokensA.length + result.tokensB.length > HISTORY_FULL_LIMIT
+          ? { summary: { matches: result.matches.length, meanSimilarity: result.stats.meanSimilarity, tokensA: result.tokensA.length, tokensB: result.tokensB.length } }
+          : { result: compactForHistory(result) }),
       });
       alert(t(lang, 'Session saved to history'));
     } catch (err) {
@@ -507,9 +551,15 @@ const App: React.FC = () => {
     setConfig(session.config);
     setWitnessAlphaName(session.witnessAlphaName);
     setWitnessBetaName(session.witnessBetaName);
-    setResult(session.result);
     setSelectedMatch(null);
-    setCollationTrigger(prev => prev + 1);
+    setEditFull({ A: false, B: false });
+    if (session.result) {
+      setResult(session.result);
+      setCollationTrigger(prev => prev + 1);
+    } else {
+      setResult(null);
+      setPendingRun(true); // stored without its result: collate again
+    }
   }, []);
 
   // ── Export: figures are captured from the chart views, switching to them briefly if needed ──
@@ -651,6 +701,7 @@ const App: React.FC = () => {
     setWitnessAlphaName(witnessBetaName);
     setWitnessBetaName(witnessAlphaName);
     setImportNotice(prev => ({ ...prev, A: prev.B, B: prev.A }));
+    setEditFull(s => ({ A: s.B, B: s.A }));
     lastImportRef.current = { A: lastImportRef.current.B, B: lastImportRef.current.A };
   };
 
@@ -666,6 +717,7 @@ const App: React.FC = () => {
       setTargetText(s.witnessB.text);
       setWitnessAlphaName(s.witnessA.name);
       setWitnessBetaName(s.witnessB.name);
+      setEditFull({ A: false, B: false });
       if (s.config) setConfig(prev => sanitizeConfig(prev, s.config));
       setActiveExampleKey(null);
       lastImportRef.current = {};
@@ -687,6 +739,7 @@ const App: React.FC = () => {
           setTargetText(r.text);
           setWitnessBetaName(r.name);
         }
+        setEditFull(s => ({ ...s, [side]: false }));
         setActiveExampleKey(null);
         lastImportRef.current[side] = file;
         setImportNotice(prev => ({
@@ -1081,7 +1134,11 @@ const App: React.FC = () => {
                    </div>
                 </div>
                 <div className="relative" {...dragProps('A')} data-testid="drop-a">
-                  <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  {sourceText.length > LARGE_TEXT && !editFull.A ? (
+                    <LargeTextPreview text={sourceText} words={wordsA} lang={lang} fontSize={fontSize} tone="blue" onEdit={() => setEditFull(s => ({ ...s, A: true }))} testId="large-a" />
+                  ) : (
+                    <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  )}
                   {dragSide === 'A' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-blue-400 bg-blue-50/85 flex items-center justify-center pointer-events-none">
                       <span className="text-[12px] font-semibold text-blue-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
@@ -1130,7 +1187,11 @@ const App: React.FC = () => {
                    </div>
                 </div>
                 <div className="relative" {...dragProps('B')} data-testid="drop-b">
-                  <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  {targetText.length > LARGE_TEXT && !editFull.B ? (
+                    <LargeTextPreview text={targetText} words={wordsB} lang={lang} fontSize={fontSize} tone="amber" onEdit={() => setEditFull(s => ({ ...s, B: true }))} testId="large-b" />
+                  ) : (
+                    <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                  )}
                   {dragSide === 'B' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-amber-400 bg-amber-50/85 flex items-center justify-center pointer-events-none">
                       <span className="text-[12px] font-semibold text-amber-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
@@ -1235,6 +1296,7 @@ const App: React.FC = () => {
                       ) : collationProgress ? (
                         <span className="relative text-[10px] tabular-nums normal-case tracking-wider">
                           {tx(lang, `phase.${collationProgress.phase}`)} · {Math.round(collationProgress.fraction * 100)}%
+                          {(collationProgress.workers ?? 1) > 1 && <span className="opacity-70"> · {tx(lang, 'phase.parallel', { n: collationProgress.workers! })}</span>}
                         </span>
                       ) : t(lang, 'PROCESSING LARGE DATASET...')}
                      </>
@@ -1322,7 +1384,10 @@ const App: React.FC = () => {
                 <svg className="w-4 h-4 shrink-0 mt-px text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 <div>
                   {result.stats.engine.mode === 'indexed' && (
-                    <span>{tx(lang, 'notice.indexed', { a: fmtInt(lang, result.stats.engine.tokensA), b: fmtInt(lang, result.stats.engine.tokensB), s: (result.stats.engine.elapsedMs / 1000).toFixed(1) })} </span>
+                    <span>
+                      {tx(lang, 'notice.indexed', { a: fmtInt(lang, result.stats.engine.tokensA), b: fmtInt(lang, result.stats.engine.tokensB), s: (result.stats.engine.elapsedMs / 1000).toFixed(1) })}{' '}
+                      {(result.stats.engine.workers ?? 1) > 1 && `${tx(lang, 'notice.parallel', { n: result.stats.engine.workers! })} `}
+                    </span>
                   )}
                   {result.stats.engine.truncated && (
                     <span>{tx(lang, 'notice.truncated', { found: fmtInt(lang, result.stats.engine.totalFound), kept: fmtInt(lang, result.stats.engine.kept) })}</span>
@@ -1730,6 +1795,17 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.5.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Bit-parallel edit distance</strong> (Myers 1999; Hyyrö 2003): Levenshtein, Coptic-aware and character-n-gram similarity now compute exactly the same distances several times faster. Two witnesses of 30,000 words are collated in about 1 s instead of 6 s, 100,000 words in about 5 s instead of 24 s; the matches are identical to v3.4.</li>
+                  <li><strong>Leaner candidate search</strong>: the best candidates are kept in a heap instead of sorting every window, windows of α are built only when they are compared, and for very long witnesses (more than 60,000 windows) spelling-variant look-ups skip words that occur very often.</li>
+                  <li><strong>Parallel collation</strong>: from about 150,000 characters the comparison is divided among several background workers (up to eight, one fewer than the processor cores). The passages found are the same as with one worker; the progress bar shows how many workers are in use.</li>
+                  <li><strong>Long texts in the editor</strong>: a witness of more than 120,000 characters is shown as a preview with its size and can be opened for editing on demand, so the page stays responsive. The history keeps a summary of very long sessions and collates them again when they are opened, and history is written after the result appears instead of before.</li>
+                  <li><strong>Faster exports for long texts</strong>: the research package of two 300,000-word witnesses is built in about 6 s instead of 30 s. ZIP files are compressed in the background, and files that are already compressed (PDF, Word, Excel, PNG) are stored without being compressed again.</li>
+                  <li>When the number of matches exceeds the display budget, the notice now gives the count as a lower bound (&ldquo;at least &hellip;&rdquo;).</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.4.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

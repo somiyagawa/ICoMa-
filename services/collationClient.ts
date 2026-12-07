@@ -8,12 +8,14 @@
  * - Falls back to the main thread when workers are unavailable (e.g. some embedded
  *   webviews), yielding once first so the progress UI can paint.
  */
-import { AnalysisResult } from '../types';
-import { collate, EngineConfig } from './collationEngine';
+import type { AnalysisResult, Match } from '../types';
+import { collate, mergeMatches, DEFAULT_MAX_MATCHES, type EngineConfig } from './collationEngine';
 
 export interface CollationProgress {
   fraction: number;
   phase: string;
+  /** Workers scanning α in parallel (1 = a single worker). */
+  workers?: number;
 }
 
 export interface RunOptions {
@@ -31,12 +33,39 @@ export class CollationAbortedError extends Error {
 
 let seq = 0;
 
+const makeWorker = () => new Worker(new URL('./collation.worker.ts', import.meta.url), { type: 'module' });
+
+/**
+ * How many workers to split α across. Each worker tokenises both texts and scans a
+ * slice of α against all of β (results are identical to one worker); the split pays
+ * off once α has some tens of thousands of words.
+ */
+export function parallelWorkers(textA: string, textB: string, config: EngineConfig): number {
+  if (config.algorithm === 'smith-waterman' || config.algorithm === 'onnx-semantic') return 1;
+  if (textA.length + textB.length < 150_000) return 1;
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+  const bySize = Math.max(1, Math.floor(textA.length / 50_000)); // ≥ ~8k words of α per worker
+  return Math.max(1, Math.min(cores - 1, 8, bySize));
+}
+
 export function runCollation(textA: string, textB: string, config: EngineConfig, opts: RunOptions = {}): Promise<AnalysisResult> {
   if (opts.signal?.aborted) return Promise.reject(new CollationAbortedError());
 
+  const W = parallelWorkers(textA, textB, config);
+  if (W > 1) {
+    const pool: Worker[] = [];
+    try {
+      for (let k = 0; k < W; k++) pool.push(makeWorker());
+    } catch {
+      pool.forEach(w => w.terminate());
+      pool.length = 0;
+    }
+    if (pool.length === W) return runParallel(pool, textA, textB, config, opts);
+  }
+
   let worker: Worker | null = null;
   try {
-    worker = new Worker(new URL('./collation.worker.ts', import.meta.url), { type: 'module' });
+    worker = makeWorker();
   } catch {
     worker = null;
   }
@@ -88,5 +117,67 @@ export function runCollation(textA: string, textB: string, config: EngineConfig,
       reject(new Error(e.message || 'Collation worker failed'));
     };
     w.postMessage({ id, textA, textB, config, maxMatches: opts.maxMatches });
+  });
+}
+
+/** Split α across several workers, merge their matches, let the first one finish. */
+function runParallel(pool: Worker[], textA: string, textB: string, config: EngineConfig, opts: RunOptions): Promise<AnalysisResult> {
+  const id = ++seq;
+  const W = pool.length;
+  const budget = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
+  return new Promise<AnalysisResult>((resolve, reject) => {
+    const fractions = new Array(W).fill(0);
+    const parts: (Match[] | null)[] = new Array(W).fill(null);
+    let found = 0;
+    let mode: 'exhaustive' | 'indexed' = 'indexed';
+    let remaining = W;
+    let finishing = false;
+    let settled = false;
+    const stopAll = () => pool.forEach(w => w.terminate());
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      opts.signal?.removeEventListener('abort', onAbort);
+      stopAll();
+      reject(err);
+    };
+    const onAbort = () => fail(new CollationAbortedError());
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+
+    pool.forEach((w, k) => {
+      w.onerror = e => fail(new Error(e.message || 'Collation worker failed'));
+      w.onmessage = (e: MessageEvent) => {
+        const msg = e.data;
+        if (msg.id !== id || settled) return;
+        if (msg.type === 'progress') {
+          if (finishing) opts.onProgress?.({ fraction: msg.fraction, phase: msg.phase, workers: W });
+          else {
+            fractions[k] = Math.min(0.9, msg.fraction);
+            const mean = fractions.reduce((a, b) => a + b, 0) / W;
+            opts.onProgress?.({ fraction: mean, phase: msg.phase, workers: W });
+          }
+        } else if (msg.type === 'part-done') {
+          parts[k] = msg.matches as Match[];
+          found += msg.found;
+          mode = msg.mode;
+          fractions[k] = 0.9;
+          if (k > 0) w.terminate();
+          if (--remaining === 0) {
+            finishing = true;
+            opts.onProgress?.({ fraction: 0.91, phase: 'Merging', workers: W });
+            const merged = mergeMatches(parts as Match[][], budget);
+            pool[0].postMessage({ id, type: 'finish', config, maxMatches: opts.maxMatches, matches: merged, found, mode });
+          }
+        } else if (msg.type === 'done') {
+          settled = true;
+          opts.signal?.removeEventListener('abort', onAbort);
+          stopAll();
+          const result = msg.result as AnalysisResult;
+          if (result.stats?.engine) result.stats.engine.workers = W;
+          resolve(result);
+        } else if (msg.type === 'error') fail(new Error(msg.message));
+      };
+      w.postMessage({ id, type: 'part', textA, textB, config, maxMatches: opts.maxMatches, from: k / W, to: (k + 1) / W, keep: k === 0 });
+    });
   });
 }

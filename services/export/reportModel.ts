@@ -13,7 +13,7 @@ import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 
-export const ICOMA_VERSION = '3.4.0';
+export const ICOMA_VERSION = '3.5.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 

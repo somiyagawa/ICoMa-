@@ -16,6 +16,7 @@ Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsuk
 *   **Import:** TXT/CSV (encoding detected), TEI/XML (normalised or diplomatic reading), Word, OpenDocument, HTML and Markdown; drag and drop.
 *   **Variant Typology:** orthographic / spelling / word-form / lexical variants and transpositions, with possible mechanical causes (homoeoteleuton, homoeoarcton, haplography, dittography); passages ranked by the information their shared words carry.
 *   **AI Integration:** streaming commentary on single passages and an intertextuality analysis grounded in ICoMa's own passages and apparatus (Claude, Gemini, ChatGPT, OpenRouter; keys stay in the browser).
+*   **Long Texts:** bit-parallel edit distance, an index of anchor words with heap-based candidate selection, and parallel background workers for long witnesses; texts of several hundred thousand words are collated in seconds while the page stays responsive.
 *   **Normalisation Profiles:** optional equivalences for matching (diacritics and strokes, Coptic spellings, Latin u/v and i/j, Hebrew/Arabic letter forms).
 *   **Advanced Visualizations:**
     *   **Alignment Flow:** Visualizes connections between source and target texts as ribbons.

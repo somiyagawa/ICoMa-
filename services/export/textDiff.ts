@@ -49,8 +49,14 @@ export const needsSpace = (prev: string, next: string) =>
   !(prev && next && SCRIPTIO_CONTINUA.test(prev[prev.length - 1]) && SCRIPTIO_CONTINUA.test(next[0]));
 /** Join tokens as they would be written: no space between CJK characters. */
 export function joinWords(words: readonly string[]): string {
+  // compare with the previous word, not the growing string: indexing a concatenated
+  // string flattens it, which made long joins quadratic
   let out = '';
-  for (const w of words) out += out && needsSpace(out, w) ? ' ' + w : w;
+  let last = '';
+  for (const w of words) {
+    out += out && needsSpace(last || out, w) ? ' ' + w : w;
+    if (w) last = w;
+  }
   return out;
 }
 

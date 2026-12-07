@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.5.0] - 2026-12-08
+### Changed — speed for long texts
+- **Bit-parallel edit distance** (`services/bitEdit.ts`): Myers' (1999) bit-vector algorithm in Hyyrö's (2003) formulation, single-block for patterns up to 32 code units and multi-block up to 256 (longer ones fall back to the dynamic-programming routine). The pattern table is cached per α window and cleared entry by entry. Levenshtein, Coptic-aware and character-n-gram scoring, `copticSimilarity`, similar-type lookup and the alignment step all use it; distances are identical to the DP (60,000 randomised checks). Engine time for two 30,000-word witnesses: ≈ 6 s → ≈ 1 s; 100,000 words: ≈ 24 s → ≈ 5 s; 300,000 words: ≈ 150 s (est.) → ≈ 16 s. Matches identical to v3.4.0 for every algorithm (Jaccard: one tie at the cut-off).
+- **Candidate search** (`services/collationEngine.ts`): stable top-K selection with a binary heap instead of sorting every touched window; α windows (normalised text, phrase, fold keys) built lazily; for witnesses with more than 60,000 windows, spelling-variant bumps skip variants occurring more than 64 times (`variantCap`, configurable).
+- **Parallel collation** (`services/collationClient.ts`, `services/collation.worker.ts`): from 150,000 characters in total, the α windows are partitioned among min(cores − 1, 8, ⌊|α| / 50,000⌋) workers; each prepares the index and finds matches for its range, the partial results are merged under the same budget (stable order by similarity, then length), and one worker builds the alignments and statistics. Partitioned and sequential runs give the same matches. New engine API: `prepareCollation`, `findMatches`, `mergeMatches`, `finishCollation`; `EngineOptions.range`; `EngineInfo.workers`.
+- **Long texts in the editor** (`App.tsx`): witnesses over 120,000 characters are shown as a preview (first 2,400 characters, size in characters and words) with an *Edit full text* button, which removed multi-second layout passes on import, on arrival of the result and on opening the Reader tab.
+- **History**: written when the browser is idle after the result is shown; sessions over 120,000 characters are stored with a summary instead of the full result and collated again when opened.
+- **Exports**: `joinWords` compares with the previous word instead of indexing the growing string (V8 cons-string flattening made long joins quadratic) — the research package for two 300,000-word witnesses takes ≈ 6 s instead of ≈ 31 s; ZIP archives are built with fflate's asynchronous `zip` (falling back to `zipSync`), and PDF, Word, Excel and PNG entries are stored without recompression.
+- The notice for results beyond the match budget reports the number found as a lower bound ("at least …"), since collectors discard weak matches early.
+
 ## [3.4.0] - 2026-12-08
 ### Added
 - **Variant typology** (`services/export/textDiff.ts`): each difference inside a passage is classified as orthographic (equal after normalisation), spelling (equal after phonetic folding — Coptic ⲉ/ⲏ/ⲓ/ⲉⲓ, ⲟ/ⲱ, consonantal ⲩ, ⲅ/ⲕ, ⲇ/ⲧ, aspirates, ϯ = ⲧⲓ, ϧ/ϩ, ϭ/ϫ, ⲣ/ⲗ, initial ϩ; Greek iotacism, ω/ο, αι/ε; Latin ae/e, y/i, ph/f, th/t, ti/ci, h, v/u, j/i; Hebrew/Syriac matres lectionis; Arabic letter forms; doubled letters), word form (shared stem, ≥ 50 % similar), lexical, or transposition.

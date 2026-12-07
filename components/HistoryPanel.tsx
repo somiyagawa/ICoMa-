@@ -188,10 +188,10 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ onLoadSession, isOpen, onCl
                       {session.config.algorithm}
                     </span>
                     <span className="text-gray-500">
-                      {session.result.matches.length} matches
+                      {session.result?.matches.length ?? session.summary?.matches ?? 0} matches
                     </span>
                     <span className="font-mono font-semibold" style={{ color: '#d97706' }}>
-                      {session.result.stats.meanSimilarity.toFixed(1)}%
+                      {(session.result?.stats.meanSimilarity ?? session.summary?.meanSimilarity ?? 0).toFixed(1)}%
                     </span>
                   </div>
 

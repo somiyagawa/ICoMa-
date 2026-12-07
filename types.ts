@@ -55,6 +55,8 @@ export interface AnalysisStats {
     elapsedMs: number;
     tokensA: number;
     tokensB: number;
+    /** Workers that scanned α in parallel. */
+    workers?: number;
   };
 }
 

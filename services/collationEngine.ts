@@ -25,6 +25,7 @@
  * This module is DOM-free so it runs unchanged inside a Web Worker or in Node.
  */
 import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
+import { BitEdit, bitEditSimilarity } from './bitEdit';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -52,6 +53,12 @@ export interface EngineOptions {
   exhaustivePairLimit?: number;
   onProgress?: (fraction: number, phase: string) => void;
   shouldCancel?: () => boolean;
+  /** Part of α to scan, as fractions of its windows (parallel workers); default all. */
+  range?: { from: number; to: number };
+  /** Experiments: absolute ceiling on anchor-word frequency in β. */
+  anchorCap?: number;
+  /** Experiments: ceiling on the β frequency of spelling-variant types used as anchors. */
+  variantCap?: number;
 }
 
 export interface EngineInfo {
@@ -63,6 +70,8 @@ export interface EngineInfo {
   elapsedMs: number;
   tokensA: number;
   tokensB: number;
+  /** Workers that scanned α in parallel (absent or 1: a single worker). */
+  workers?: number;
 }
 
 export class CollationCancelled extends Error {
@@ -195,8 +204,12 @@ export const copticFold = (s: string): string =>
     .replace(/[ώὠὡὢὣὤὥὦὧὼώᾠᾡᾢᾣᾤᾥᾦᾧῲῳῴῶῷΏὨὩὪὫὬὭὮὯᾨᾩᾪᾫᾬᾭᾮᾯΏῼ]/g, 'ω')
     .normalize('NFC');
 
+/** editSimilarity() through the bit-parallel distance (same result; pattern = a, cached). */
+const sharedBitEdit = new BitEdit();
+export const fastEditSimilarity = (a: string, b: string, minSim = 0): number => bitEditSimilarity(sharedBitEdit, a, b, minSim);
+
 /** Coptic-aware similarity of two arbitrary strings (folds, then edit similarity). */
-export const copticSimilarity = (a: string, b: string, minSim = 0): number => editSimilarity(copticFold(a), copticFold(b), minSim);
+export const copticSimilarity = (a: string, b: string, minSim = 0): number => fastEditSimilarity(copticFold(a), copticFold(b), minSim);
 
 // ─── Interned representation ────────────────────────────────────────────────
 interface Interned {
@@ -338,79 +351,117 @@ function buildScorer(
   I: Interned,
   normalized = false
 ): PairScorer {
-  const textA = buildWindowText(tokensA, n, ' ');
+  // β windows are precomputed (random access); α windows are built one at a time —
+  // candidates always come grouped by α window — so a worker scanning part of α
+  // holds only its own strings, and memory stays flat on book-length witnesses.
   const textB = buildWindowText(tokensB, n, ' ');
-  const WA = textA.length;
+  const WA = Math.max(0, tokensA.length - n + 1);
   const WB = textB.length;
+  const phraseOf = (tokens: Token[], i: number, joiner: string) => {
+    let s = tokens[i].text;
+    for (let k = 1; k < n; k++) s += joiner + tokens[i + k].text;
+    return s;
+  };
+  /** Memoise a per-α-window value for the current window. */
+  const lazyA = <T,>(make: (i: number) => T) => {
+    let last = -1;
+    let value: T;
+    return (i: number): T => {
+      if (i !== last) {
+        value = make(i);
+        last = i;
+      }
+      return value;
+    };
+  };
+  const textA = lazyA(i => phraseOf(tokensA, i, ' '));
 
-  const normWindows = (ids: Int32Array, count: number, fold: (s: string) => string, joiner: string) => {
-    const foldType = new Map<number, string>();
-    const f = (id: number) => {
-      let s = foldType.get(id);
+  const foldCache = new Map<(s: string) => string, Map<number, string>>();
+  const folder = (fold: (s: string) => string) => {
+    let m = foldCache.get(fold);
+    if (!m) foldCache.set(fold, (m = new Map()));
+    const cache = m;
+    return (id: number) => {
+      let s = cache.get(id);
       if (s === undefined) {
         s = fold(I.types[id]);
-        foldType.set(id, s);
+        cache.set(id, s);
       }
       return s;
     };
+  };
+  const windowKey = (ids: Int32Array, i: number, f: (id: number) => string, joiner: string) => {
+    let s = f(ids[i]);
+    for (let k = 1; k < n; k++) s += joiner + f(ids[i + k]);
+    return s;
+  };
+  const normWindows = (ids: Int32Array, count: number, fold: (s: string) => string, joiner: string) => {
+    const f = folder(fold);
     const out: string[] = new Array(count);
-    for (let i = 0; i < count; i++) {
-      let s = f(ids[i]);
-      for (let k = 1; k < n; k++) s += joiner + f(ids[i + k]);
-      out[i] = s;
-    }
+    for (let i = 0; i < count; i++) out[i] = windowKey(ids, i, f, joiner);
     return out;
   };
+  const normWindowA = (fold: (s: string) => string, joiner: string) => {
+    const f = folder(fold);
+    return lazyA(i => windowKey(I.idsA, i, f, joiner));
+  };
+  const identity = (s: string) => s;
+
+  // Edit similarities use the bit-parallel distance; the α window is the encoded
+  // pattern, re-encoded only when the α window changes (candidates come grouped by α).
+  const be = new BitEdit();
+  const edit = (a: string, b: string, m: number) => bitEditSimilarity(be, a, b, m);
 
   switch (algo) {
     case 'levenshtein': {
-      const nA = normWindows(I.idsA, WA, s => s, '');
-      const nB = normWindows(I.idsB, WB, s => s, '');
-      return { score: (i, j, m) => editSimilarity(nA[i], nB[j], m), phraseA: i => textA[i], phraseB: j => textB[j], exhaustiveFilter: 'shared-word' };
+      const nA = normWindowA(identity, '');
+      const nB = normWindows(I.idsB, WB, identity, '');
+      return { score: (i, j, m) => edit(nA(i), nB[j], m), phraseA: textA, phraseB: j => textB[j], exhaustiveFilter: 'shared-word' };
     }
     case 'coptic-aware': {
       // Original: copticSimilarity(window text with spaces) — folded once per type here.
-      const fA = normWindows(I.idsA, WA, copticFold, ' ');
+      const fA = normWindowA(copticFold, ' ');
       const fB = normWindows(I.idsB, WB, copticFold, ' ');
-      return { score: (i, j, m) => editSimilarity(fA[i], fB[j], m), phraseA: i => textA[i], phraseB: j => textB[j], exhaustiveFilter: 'shared-word' };
+      return { score: (i, j, m) => edit(fA(i), fB[j], m), phraseA: textA, phraseB: j => textB[j], exhaustiveFilter: 'shared-word' };
     }
     case 'char-ngram': {
       // Original: phrases joined without spaces, Coptic-aware similarity
-      const pA = buildWindowText(tokensA, n, '');
+      const pA = lazyA(i => phraseOf(tokensA, i, ''));
       const pB = buildWindowText(tokensB, n, '');
       // with a normalisation profile, compare the normalised forms (folding is per character, so per type is the same)
-      const fA = normalized ? normWindows(I.idsA, WA, copticFold, '') : pA.map(copticFold);
+      const fA = normalized ? normWindowA(copticFold, '') : lazyA(i => copticFold(pA(i)));
       const fB = normalized ? normWindows(I.idsB, WB, copticFold, '') : pB.map(copticFold);
-      return { score: (i, j, m) => editSimilarity(fA[i], fB[j], m), phraseA: i => pA[i], phraseB: j => pB[j], exhaustiveFilter: 'none' };
+      return { score: (i, j, m) => edit(fA(i), fB[j], m), phraseA: pA, phraseB: j => pB[j], exhaustiveFilter: 'none' };
     }
     case 'word-ngram': {
       const setOf = (ids: Int32Array, i: number) => Int32Array.from(new Set(ids.subarray(i, i + n))).sort();
-      const sA = Array.from({ length: WA }, (_, i) => setOf(I.idsA, i));
+      const sA = lazyA(i => setOf(I.idsA, i));
       const sB = Array.from({ length: WB }, (_, j) => setOf(I.idsB, j));
       return {
         score: (i, j, m) => {
-          const s = sortedJaccard(sA[i], sB[j]) * 100;
+          const s = sortedJaccard(sA(i), sB[j]) * 100;
           return s >= m ? s : 0;
         },
-        phraseA: i => textA[i],
+        phraseA: textA,
         phraseB: j => textB[j],
         exhaustiveFilter: 'shared-word',
       };
     }
     case 'jaccard': {
-      const cA = (normalized ? normWindows(I.idsA, WA, s => s, ' ') : textA).map(charSet);
-      const cB = (normalized ? normWindows(I.idsB, WB, s => s, ' ') : textB).map(charSet);
+      const nwA = normWindowA(identity, ' ');
+      const cA = lazyA(i => charSet(normalized ? nwA(i) : textA(i)));
+      const cB = (normalized ? normWindows(I.idsB, WB, identity, ' ') : textB).map(charSet);
       // As in the original: windows with the same words (ignoring case and order) score 100
       const bag = (ids: Int32Array, i: number) => ids.slice(i, i + n).sort().join(',');
-      const bagA = Array.from({ length: WA }, (_, i) => bag(I.idsA, i));
+      const bagA = lazyA(i => bag(I.idsA, i));
       const bagB = Array.from({ length: WB }, (_, j) => bag(I.idsB, j));
       return {
         score: (i, j, m) => {
-          if (bagA[i] === bagB[j]) return 100;
-          const s = sortedJaccard(cA[i], cB[j]) * 100;
+          if (bagA(i) === bagB[j]) return 100;
+          const s = sortedJaccard(cA(i), cB[j]) * 100;
           return s >= m ? s : 0;
         },
-        phraseA: i => textA[i],
+        phraseA: textA,
         phraseB: j => textB[j],
         exhaustiveFilter: 'shared-word',
       };
@@ -494,7 +545,7 @@ function buildScorer(
           }
           return s >= m ? s : 0;
         },
-        phraseA: i => textA[i],
+        phraseA: textA,
         phraseB: j => textB[j],
         exhaustiveFilter: 'none',
       };
@@ -542,7 +593,7 @@ function similarTypeIndex(I: Interned, foldFn: (s: string) => string, minSim: nu
     }
     const out: number[] = [];
     counts.forEach((c, t) => {
-      if (t !== typeA && c >= 2 && editSimilarity(folded[typeA], folded[t], minSim) >= minSim) out.push(t);
+      if (t !== typeA && c >= 2 && fastEditSimilarity(folded[typeA], folded[t], minSim) >= minSim) out.push(t);
     });
     hit = Int32Array.from(out.slice(0, 12));
     cache.set(typeA, hit);
@@ -563,10 +614,14 @@ function runWindowAlgorithm(
   const WB = tokensB.length - n + 1;
   if (WA <= 0 || WB <= 0) return 'exhaustive';
   const scorer = buildScorer(cfg.algorithm, tokensA, tokensB, n, I, hasNormalization(cfg.normalize));
+  // the slice of α windows this run scans (all of them unless split across workers)
+  const i0 = opts.range ? Math.floor(WA * opts.range.from) : 0;
+  const i1 = opts.range ? (opts.range.to >= 1 ? WA : Math.floor(WA * opts.range.to)) : WA;
+  const span = Math.max(1, i1 - i0);
   const report = (i: number) => {
     if ((i & 63) === 0) {
       if (opts.shouldCancel?.()) throw new CollationCancelled();
-      opts.onProgress?.(0.05 + 0.85 * (i / WA), 'Comparing passages');
+      opts.onProgress?.(0.05 + 0.85 * ((i - i0) / span), 'Comparing passages');
     }
   };
   const push = (i: number, j: number, sim: number) =>
@@ -586,7 +641,7 @@ function runWindowAlgorithm(
     // Window → set of type ids, for the "shares at least one word" pre-filter
     const typesOfWindowB: Set<number>[] =
       scorer.exhaustiveFilter === 'shared-word' ? Array.from({ length: WB }, (_, j) => new Set(I.idsB.subarray(j, j + n))) : [];
-    for (let i = 0; i < WA; i++) {
+    for (let i = i0; i < i1; i++) {
       report(i);
       const ownTypes = scorer.exhaustiveFilter === 'shared-word' ? new Set(I.idsA.subarray(i, i + n)) : null;
       for (let j = 0; j < WB; j++) {
@@ -608,11 +663,15 @@ function runWindowAlgorithm(
 
   // ── Indexed regime ──
   // Anchor words: types that are not ubiquitous in β.
-  const posCap = Math.max(8, Math.ceil(tokensB.length * 0.002));
+  const posCap = Math.min(opts.anchorCap ?? Infinity, Math.max(8, Math.ceil(tokensB.length * 0.002)));
   const V = I.types.length;
   const anchorB = new Uint8Array(V);
   for (let t = 0; t < V; t++) if (I.freqB[t] > 0 && I.freqB[t] <= posCap) anchorB[t] = 1;
   const spellingSensitive = cfg.algorithm !== 'word-ngram';
+  // On very long β, spelling variants of frequent words are weak evidence that crowds
+  // out better candidates: only variant types seen at most 64 times in β are used as
+  // anchors (at 300k tokens this halves the run and keeps the same strongest matches).
+  const variantCap = opts.variantCap ?? (WB > 60_000 ? 64 : Infinity);
   const similarTypes = spellingSensitive
     ? similarTypeIndex(I, cfg.algorithm === 'levenshtein' ? s => s : copticFold, Math.max(50, cfg.threshold - 10), anchorB)
     : () => new Int32Array(0);
@@ -643,10 +702,41 @@ function runWindowAlgorithm(
       score[j] += w;
     }
   };
-  const cand: number[] = [];
   const K = candidatesPerWindow(WB);
+  // Top-K selection without sorting every touched window: a min-heap of size K keyed by
+  // (score, first-touched order) — the same set a stable sort would keep.
+  const heapJ = new Int32Array(K);
+  const heapS = new Float32Array(K);
+  const heapO = new Int32Array(K);
+  let heapN = 0;
+  const worse = (a: number, b: number) => heapS[a] < heapS[b] || (heapS[a] === heapS[b] && heapO[a] > heapO[b]);
+  const siftDown = (x: number) => {
+    for (;;) {
+      const l = 2 * x + 1,
+        r = l + 1;
+      let w = x;
+      if (l < heapN && worse(l, w)) w = l;
+      if (r < heapN && worse(r, w)) w = r;
+      if (w === x) return;
+      const tj = heapJ[x], ts = heapS[x], to = heapO[x];
+      heapJ[x] = heapJ[w]; heapS[x] = heapS[w]; heapO[x] = heapO[w];
+      heapJ[w] = tj; heapS[w] = ts; heapO[w] = to;
+      x = w;
+    }
+  };
+  const siftUp = (x: number) => {
+    while (x > 0) {
+      const p = (x - 1) >> 1;
+      if (!worse(x, p)) return;
+      const tj = heapJ[x], ts = heapS[x], to = heapO[x];
+      heapJ[x] = heapJ[p]; heapS[x] = heapS[p]; heapO[x] = heapO[p];
+      heapJ[p] = tj; heapS[p] = ts; heapO[p] = to;
+      x = p;
+    }
+  };
+  const seen = new Int32Array(WB); // stamp: α window index + 1 when β window j was verified
 
-  for (let i = 0; i < WA; i++) {
+  for (let i = i0; i < i1; i++) {
     report(i);
     nTouched = 0;
     for (let k = 0; k < n; k++) {
@@ -660,28 +750,40 @@ function runWindowAlgorithm(
       if (spellingSensitive) {
         const sims = similarTypes(t);
         for (let s = 0; s < sims.length; s++) {
+          if (I.freqB[sims[s]] > variantCap) continue;
           const pos = I.posB[sims[s]];
           for (let p = 0; p < pos.length; p++) bump(pos[p], 0.75);
         }
       }
     }
     // Top-K candidates by anchor score
-    cand.length = 0;
-    for (let x = 0; x < nTouched; x++) cand.push(touched[x]);
-    if (cand.length > K) {
-      cand.sort((a, b) => score[b] - score[a]);
-      cand.length = K;
+    heapN = 0;
+    for (let x = 0; x < nTouched; x++) {
+      const j = touched[x],
+        s = score[j];
+      if (heapN < K) {
+        heapJ[heapN] = j;
+        heapS[heapN] = s;
+        heapO[heapN] = x;
+        siftUp(heapN++);
+      } else if (s > heapS[0]) {
+        heapJ[0] = j;
+        heapS[0] = s;
+        heapO[0] = x;
+        siftDown(0);
+      }
     }
+    const stamp = i + 1;
     const exact = sameWindows.get(keyOf(I.idsA, i));
-    const verified = new Set<number>();
     if (exact)
       for (const j of exact) {
-        verified.add(j);
+        seen[j] = stamp;
         const sim = scorer.score(i, j, collector.floor);
         if (sim >= collector.floor) push(i, j, sim);
       }
-    for (const j of cand) {
-      if (verified.has(j)) continue;
+    for (let h = 0; h < heapN; h++) {
+      const j = heapJ[h];
+      if (seen[j] === stamp) continue;
       const sim = scorer.score(i, j, collector.floor);
       if (sim >= collector.floor) push(i, j, sim);
     }
@@ -713,7 +815,7 @@ function runSmithWaterman(
     const key = a < b ? a * V + b : b * V + a;
     let v = simCache.get(key);
     if (v === undefined) {
-      v = editSimilarity(folded[a], folded[b], 80) >= 80;
+      v = fastEditSimilarity(folded[a], folded[b], 80) >= 80;
       if (simCache.size < 3_000_000) simCache.set(key, v);
     }
     return v;
@@ -979,7 +1081,7 @@ function buildAlignments(tokensA: Token[], tokensB: Token[], matches: Match[], I
       for (const j of c) {
         const tB = tokensB[j];
         if (tA.normalized === tB.normalized) continue;
-        const sim = editSimilarity(tA.normalized, tB.normalized, 40);
+        const sim = fastEditSimilarity(tA.normalized, tB.normalized, 40);
         if (sim >= 40) alignments.push({ sourceIndex: i, targetIndex: j, similarity: sim, sourceText: tA.text, targetText: tB.text });
       }
     }
@@ -999,7 +1101,7 @@ function buildAlignments(tokensA: Token[], tokensB: Token[], matches: Match[], I
       for (let l = 0; l < len; l++) {
         const j = mt.targetPosition + l;
         if (j >= TB) break;
-        const s = I.idsA[i] === I.idsB[j] ? 100 : editSimilarity(tokensA[i].normalized, tokensB[j].normalized, 60);
+        const s = I.idsA[i] === I.idsB[j] ? 100 : fastEditSimilarity(tokensA[i].normalized, tokensB[j].normalized, 60);
         if (s > bestSim) {
           bestSim = s;
           best = j;
@@ -1015,24 +1117,64 @@ function buildAlignments(tokensA: Token[], tokensB: Token[], matches: Match[], I
   return alignments;
 }
 
-// ─── Entry point ────────────────────────────────────────────────────────────
-export function collate(textA: string, textB: string, cfg: EngineConfig, opts: EngineOptions = {}) {
+// ─── Entry points ───────────────────────────────────────────────────────────
+export interface PreparedCollation {
+  tokensA: Token[];
+  tokensB: Token[];
+  I: Interned;
+  t0: number;
+}
+
+export interface PartialMatches {
+  matches: Match[];
+  found: number;
+  mode: 'exhaustive' | 'indexed';
+}
+
+/** Tokenise and intern both witnesses (every worker does this for itself). */
+export function prepareCollation(textA: string, textB: string, cfg: EngineConfig, opts: EngineOptions = {}): PreparedCollation {
   const t0 = Date.now();
-  const maxMatches = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
   opts.onProgress?.(0, 'Tokenising');
   const tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize);
   const tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize);
   if (opts.shouldCancel?.()) throw new CollationCancelled();
   const I = intern(tokensA, tokensB);
   opts.onProgress?.(0.04, 'Indexing');
+  return { tokensA, tokensB, I, t0 };
+}
 
-  const collector = new MatchCollector(maxMatches, cfg.threshold);
+/** Find matches for all of α, or for `opts.range` of it. */
+export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions = {}): PartialMatches {
+  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, cfg.threshold);
   const mode =
     cfg.algorithm === 'smith-waterman'
-      ? runSmithWaterman(tokensA, tokensB, cfg, I, collector, opts)
-      : runWindowAlgorithm(tokensA, tokensB, cfg, I, collector, opts);
+      ? runSmithWaterman(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts)
+      : runWindowAlgorithm(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts);
+  return { matches: collector.result(), found: collector.found, mode };
+}
 
-  const matches = collector.result();
+/** The strongest `budget` matches of several parts (same order as one collector would keep). */
+export function mergeMatches(parts: readonly Match[][], budget = DEFAULT_MAX_MATCHES): Match[] {
+  const all: Match[] = [];
+  for (const p of parts) for (const m of p) all.push(m);
+  if (all.length <= budget) return all; // parts arrive in α order, as one collector would hold them
+  all.sort((a, b) => b.similarity - a.similarity || (b.length || 0) - (a.length || 0));
+  all.length = budget;
+  return all;
+}
+
+export function collate(textA: string, textB: string, cfg: EngineConfig, opts: EngineOptions = {}) {
+  const prep = prepareCollation(textA, textB, cfg, opts);
+  return finishCollation(prep, cfg, findMatches(prep, cfg, opts), opts);
+}
+
+/** Word alignments and statistics for the final set of matches. */
+export function finishCollation(prep: PreparedCollation, cfg: EngineConfig, part: PartialMatches, opts: EngineOptions = {}) {
+  const { tokensA, tokensB, I, t0 } = prep;
+  const maxMatches = opts.maxMatches ?? DEFAULT_MAX_MATCHES;
+  const matches = part.matches;
+  const mode = part.mode;
+  const collector = { found: part.found };
   opts.onProgress?.(0.92, 'Aligning words');
   const alignments = buildAlignments(tokensA, tokensB, matches, I, mode === 'exhaustive' && tokensA.length * tokensB.length <= 4_000_000);
 

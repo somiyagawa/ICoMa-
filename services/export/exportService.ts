@@ -4,7 +4,7 @@
  * are assembled with fflate.
  */
 import { apparatusHeader, apparatusText } from './apparatus';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, zip, zipSync, type Zippable } from 'fflate';
 import type { DiffUnit } from './textDiff';
 import { dataUrlToBytes } from './figureCapture';
 import { ICOMA_REPO, ICOMA_URL, type ReportModel } from './reportModel';
@@ -180,7 +180,7 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
         'README.txt': strToU8(`Compile twice with XeLaTeX (or LuaLaTeX):\n\n  xelatex report.tex\n  xelatex report.tex\n\nFigures are in figures/. ${m.citation.text}\n`),
       };
       m.figures.forEach((f, i) => (files[figureFile(i, f.slug, 'png')] = dataUrlToBytes(f.png)));
-      return { name: `${stem}-latex.zip`, blob: bytesBlob(zipSync(files, { level: 6 }), MIME.zip) };
+      return { name: `${stem}-latex.zip`, blob: bytesBlob(await packZip(files), MIME.zip) };
     }
     case 'xlsx':
       return { name: `${stem}.xlsx`, blob: bytesBlob(buildWorkbook(m, diffs), MIME.xlsx) };
@@ -198,7 +198,7 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       const files = figureFiles(m);
       files['figures.tex'] = strToU8(figuresTex(m));
       files['README.txt'] = strToU8(figuresReadme(m));
-      return { name: `${stem}-figures.zip`, blob: bytesBlob(zipSync(files, { level: 6 }), MIME.zip) };
+      return { name: `${stem}-figures.zip`, blob: bytesBlob(await packZip(files), MIME.zip) };
     }
     case 'package': {
       const root = `${stem}/`;
@@ -266,9 +266,29 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       const names = Object.keys(files).map(k => k.slice(root.length));
       put('README.md', strToU8(packageReadme(m, names)));
       status('zip');
-      return { name: `${stem}-package.zip`, blob: bytesBlob(zipSync(files, { level: 6 }), MIME.zip) };
+      return { name: `${stem}-package.zip`, blob: bytesBlob(await packZip(files), MIME.zip) };
     }
   }
+}
+
+/** Entries that are already compressed are stored, not deflated again. */
+const STORED = /\.(png|jpe?g|webp|pdf|docx|xlsx|zip|gz)$/i;
+
+/**
+ * Builds a zip off the main thread where the browser allows it (fflate's async
+ * zip deflates large entries in workers) and falls back to the synchronous
+ * builder otherwise. Already-compressed entries are stored as they are.
+ */
+export function packZip(files: Record<string, Uint8Array>): Promise<Uint8Array> {
+  const z: Zippable = {};
+  for (const [name, data] of Object.entries(files)) z[name] = STORED.test(name) ? [data, { level: 0 }] : data;
+  return new Promise(resolve => {
+    try {
+      zip(z, { level: 6 }, (err, data) => resolve(err ? zipSync(z, { level: 6 }) : data));
+    } catch {
+      resolve(zipSync(z, { level: 6 }));
+    }
+  });
 }
 
 export function saveBlob(file: ExportFile) {

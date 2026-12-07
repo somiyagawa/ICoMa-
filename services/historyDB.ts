@@ -15,7 +15,11 @@ export interface HistorySession {
   sourceText: string;
   targetText: string;
   config: AnalysisConfig;
-  result: AnalysisResult;
+  /** Absent for very long witnesses: the collation is re-run on restore (seconds) instead of
+   *  storing tens of megabytes of tokens and matches. */
+  result?: AnalysisResult;
+  /** Summary kept when the result itself is not stored. */
+  summary?: { matches: number; meanSimilarity: number; tokensA: number; tokensB: number };
   aiAnalysis?: any;                // AI Intertextuality results (JSON)
 }
 

@@ -67,7 +67,7 @@ const en: Dict = {
 
   // large-input notice
   'notice.indexed': 'Large input ({a} × {b} tokens): candidate passages were located through an index instead of an exhaustive comparison ({s} s).',
-  'notice.truncated': '{found} matches met the threshold; the strongest {kept} are kept for display and export. Raise the threshold or the window size to narrow the result.',
+  'notice.truncated': "At least {found} matches met the threshold; the strongest {kept} are kept for display and export. Raise the threshold or the window size to narrow the result.",
 
   // AI setup screen
   'setup.kicker': 'Before you begin',
@@ -260,6 +260,13 @@ const en: Dict = {
   "aia.grounded": "Ground the analysis in ICoMa’s passages and apparatus (recommended)",
   "aia.grounded.note": "Sends the most significant parallel passages with their apparatus and variant labels along with the texts, so the model interprets measured parallels instead of searching blind; long texts are shortened accordingly.",
   "aia.grounded.none": "available after a collation",
+  "phase.Merging": "Merging",
+  "phase.parallel": "{n} parallel workers",
+  "lt.note": "Long text — {c} characters, {w} words. Only the beginning is shown so the page stays fast; the collation uses the whole text.",
+  "lt.edit": "Edit full text",
+  "lt.edit.title": "Show the whole text in an editable field (editing megabytes of text in a browser can be slow)",
+  "notice.parallel": "Compared in {n} parallel workers.",
+  "phase.Starting": "Starting",
 };
 
 const ja: Dict = {
@@ -317,7 +324,7 @@ const ja: Dict = {
   'phase.Aligning (Smith–Waterman)': '整列（Smith–Waterman）',
   'phase.Done': '完了',
   'notice.indexed': '大規模入力（{a} × {b} トークン）：候補の一節は総当たりではなく索引によって検出しました（{s} 秒）。',
-  'notice.truncated': '閾値を満たすマッチは {found} 件。表示とエクスポートには類似度の高い {kept} 件を保持しています。結果を絞るには閾値または窓サイズを上げてください。',
+  'notice.truncated': "閾値を満たすマッチは少なくとも {found} 件。表示とエクスポートには類似度の高い {kept} 件を保持しています。結果を絞るには閾値または窓サイズを上げてください。",
   'setup.kicker': 'はじめに',
   'setup.title': 'AI モデルを 1 つ接続する',
   'setup.lead':
@@ -500,6 +507,13 @@ const ja: Dict = {
   "aia.grounded": "ICoMa の並行箇所と校勘注に基づいて分析する（推奨）",
   "aia.grounded.note": "有意性の高い並行箇所を校勘注・異読ラベルとともに本文に添えて送ります。モデルは手探りで探すのではなく、計測済みの並行関係を解釈します。長いテクストはその分短縮されます。",
   "aia.grounded.none": "照合後に利用できます",
+  "phase.Merging": "統合中",
+  "phase.parallel": "{n} 並列",
+  "lt.note": "長いテクスト — {c} 文字・{w} 語。画面を軽く保つため冒頭のみ表示しています。照合には全文を使います。",
+  "lt.edit": "全文を編集",
+  "lt.edit.title": "全文を編集可能な欄に表示します（数 MB の文章をブラウザで編集すると動作が重くなることがあります）",
+  "notice.parallel": "{n} 個のワーカーで並列に比較しました。",
+  "phase.Starting": "開始",
 };
 
 const zh: Dict = {
@@ -557,7 +571,7 @@ const zh: Dict = {
   'phase.Aligning (Smith–Waterman)': '对齐（Smith–Waterman）',
   'phase.Done': '完成',
   'notice.indexed': '大规模输入（{a} × {b} 词元）：候选段落通过索引而非穷举比较定位（{s} 秒）。',
-  'notice.truncated': '共有 {found} 个匹配达到阈值；为显示与导出保留相似度最高的 {kept} 个。提高阈值或窗口大小可缩小结果。',
+  'notice.truncated': "至少 {found} 个匹配达到阈值；为显示与导出保留相似度最高的 {kept} 个。提高阈值或窗口大小可缩小结果。",
   'setup.kicker': '开始之前',
   'setup.title': '连接一个 AI 模型',
   'setup.lead': '校勘引擎完全在浏览器中运行，无需密钥。输入以下任一服务商的 API 密钥，即可使用 AI 互文性分析（对引用、暗指、回响与释义进行分类）。',
@@ -739,6 +753,13 @@ const zh: Dict = {
   "aia.grounded": "以 ICoMa 的平行段落与校勘记为依据进行分析（推荐）",
   "aia.grounded.note": "随文本一并发送最显著的平行段落及其校勘记与异文标签，使模型解释已测得的平行关系，而非盲目搜索；长文本会相应缩短。",
   "aia.grounded.none": "校勘后可用",
+  "phase.Merging": "合并中",
+  "phase.parallel": "{n} 路并行",
+  "lt.note": "长文本 — {c} 个字符，{w} 个词。为保持页面流畅仅显示开头；校勘使用全文。",
+  "lt.edit": "编辑全文",
+  "lt.edit.title": "在可编辑框中显示全文（在浏览器中编辑数 MB 文本可能较慢）",
+  "notice.parallel": "以 {n} 个工作线程并行比较。",
+  "phase.Starting": "开始",
 };
 
 const ko: Dict = {
@@ -796,7 +817,7 @@ const ko: Dict = {
   'phase.Aligning (Smith–Waterman)': '정렬(Smith–Waterman)',
   'phase.Done': '완료',
   'notice.indexed': '대용량 입력({a} × {b} 토큰): 후보 구절을 전수 비교가 아닌 색인으로 찾았습니다({s}초).',
-  'notice.truncated': '임계값을 넘은 일치는 {found}개이며, 표시와 내보내기에는 유사도가 가장 높은 {kept}개를 유지합니다. 결과를 좁히려면 임계값이나 창 크기를 올리십시오.',
+  'notice.truncated': "임계값을 넘은 일치는 최소 {found}개이며, 표시와 내보내기에는 유사도가 가장 높은 {kept}개를 유지합니다. 결과를 좁히려면 임계값이나 창 크기를 올리십시오.",
   'setup.kicker': '시작하기 전에',
   'setup.title': 'AI 모델 하나 연결하기',
   'setup.lead': '대조 엔진은 브라우저 안에서만 동작하며 키가 필요 없습니다. 아래 제공자 중 하나의 API 키를 입력하면 AI 상호텍스트성 분석(인용·암시·반향·바꿔쓰기 분류)을 사용할 수 있습니다.',
@@ -978,6 +999,13 @@ const ko: Dict = {
   "aia.grounded": "ICoMa의 평행 구절과 교감 주석에 근거해 분석(권장)",
   "aia.grounded.note": "가장 유의한 평행 구절을 교감 주석·이문 표지와 함께 본문에 덧붙여 보내므로, 모델이 막연히 찾는 대신 측정된 평행 관계를 해석합니다. 긴 텍스트는 그만큼 줄여 보냅니다.",
   "aia.grounded.none": "대조 후 사용 가능",
+  "phase.Merging": "병합 중",
+  "phase.parallel": "{n}개 병렬",
+  "lt.note": "긴 텍스트 — {c}자, {w}단어. 화면을 가볍게 유지하려고 앞부분만 표시합니다. 대조에는 전체 텍스트를 사용합니다.",
+  "lt.edit": "전체 편집",
+  "lt.edit.title": "전체 텍스트를 편집 가능한 칸에 표시합니다(수 MB의 텍스트를 브라우저에서 편집하면 느릴 수 있습니다)",
+  "notice.parallel": "{n}개 워커로 병렬 비교했습니다.",
+  "phase.Starting": "시작",
 };
 
 const de: Dict = {
@@ -1035,7 +1063,7 @@ const de: Dict = {
   'phase.Aligning (Smith–Waterman)': 'Alignierung (Smith–Waterman)',
   'phase.Done': 'Fertig',
   'notice.indexed': 'Große Eingabe ({a} × {b} Token): Kandidatenpassagen wurden über einen Index statt durch erschöpfenden Vergleich ermittelt ({s} s).',
-  'notice.truncated': '{found} Treffer erreichen den Schwellenwert; für Anzeige und Export werden die {kept} stärksten behalten. Schwellenwert oder Fenstergröße erhöhen, um das Ergebnis einzugrenzen.',
+  'notice.truncated': "Mindestens {found} Treffer erreichen den Schwellenwert; für Anzeige und Export werden die {kept} stärksten behalten. Schwellenwert oder Fenstergröße erhöhen, um das Ergebnis einzugrenzen.",
   'setup.kicker': 'Bevor Sie beginnen',
   'setup.title': 'Ein KI-Modell verbinden',
   'setup.lead':
@@ -1219,6 +1247,13 @@ const de: Dict = {
   "aia.grounded": "Analyse auf ICoMas Parallelstellen und Apparat stützen (empfohlen)",
   "aia.grounded.note": "Sendet die signifikantesten Parallelstellen mit Apparat und Variantenbezeichnungen zusammen mit den Texten, sodass das Modell gemessene Parallelen deutet, statt blind zu suchen; lange Texte werden entsprechend gekürzt.",
   "aia.grounded.none": "nach einer Kollation verfügbar",
+  "phase.Merging": "Zusammenführen",
+  "phase.parallel": "{n} parallele Worker",
+  "lt.note": "Langer Text — {c} Zeichen, {w} Wörter. Damit die Seite schnell bleibt, wird nur der Anfang gezeigt; die Kollation verwendet den ganzen Text.",
+  "lt.edit": "Ganzen Text bearbeiten",
+  "lt.edit.title": "Den ganzen Text in einem bearbeitbaren Feld zeigen (Megabytes Text im Browser zu bearbeiten kann langsam sein)",
+  "notice.parallel": "In {n} parallelen Workern verglichen.",
+  "phase.Starting": "Start",
 };
 
 const la: Dict = {
@@ -1276,7 +1311,7 @@ const la: Dict = {
   'phase.Aligning (Smith–Waterman)': 'Ordinatio (Smith–Waterman)',
   'phase.Done': 'Factum',
   'notice.indexed': 'Textus magni ({a} × {b} vocabula): loci candidati per indicem, non per comparationem omnium, inventi sunt ({s} s).',
-  'notice.truncated': '{found} concordantiae limen attigerunt; ad ostendendum et exportandum {kept} validissimae servantur. Limen aut fenestram auge ut eventum contrahas.',
+  'notice.truncated': "Saltem {found} concordantiae limen attigerunt; ad ostendendum et exportandum {kept} validissimae servantur. Limen aut fenestram auge ut eventum contrahas.",
   'setup.kicker': 'Antequam incipias',
   'setup.title': 'Unum exemplar AI coniunge',
   'setup.lead':
@@ -1459,6 +1494,13 @@ const la: Dict = {
   "aia.grounded": "Analysin in locis et apparatu ICoMa fundare (commendatur)",
   "aia.grounded.note": "Locos parallelos maximi ponderis cum apparatu et notis varietatum una cum textibus mittit, ut exemplar parallela mensa interpretetur potius quam caeco quaerat; textus longi proinde breviantur.",
   "aia.grounded.none": "post collationem praesto",
+  "phase.Merging": "Coniungitur",
+  "phase.parallel": "{n} operarii paralleli",
+  "lt.note": "Textus longus — {c} litterae, {w} verba. Ut pagina celeris maneat, initium tantum monstratur; collatio toto textu utitur.",
+  "lt.edit": "Totum textum emenda",
+  "lt.edit.title": "Totum textum in campo emendabili monstra (textus ingentes in navigatro emendare tardum esse potest)",
+  "notice.parallel": "Per {n} operarios parallelos comparatum.",
+  "phase.Starting": "Incipit",
 };
 
 const it: Dict = {
@@ -1516,7 +1558,7 @@ const it: Dict = {
   'phase.Aligning (Smith–Waterman)': 'Allineamento (Smith–Waterman)',
   'phase.Done': 'Fatto',
   'notice.indexed': 'Input di grandi dimensioni ({a} × {b} token): i passi candidati sono stati individuati tramite un indice anziché con un confronto esaustivo ({s} s).',
-  'notice.truncated': '{found} corrispondenze superano la soglia; per la visualizzazione e l’esportazione si conservano le {kept} più forti. Alza la soglia o la finestra per restringere il risultato.',
+  'notice.truncated': "Almeno {found} corrispondenze raggiungono la soglia; per visualizzazione ed esportazione si conservano le {kept} più forti. Alzate la soglia o la finestra per restringere il risultato.",
   'setup.kicker': 'Prima di iniziare',
   'setup.title': 'Collega un modello di IA',
   'setup.lead':
@@ -1699,6 +1741,13 @@ const it: Dict = {
   "aia.grounded": "Basa l’analisi sui passi e sull’apparato di ICoMa (consigliato)",
   "aia.grounded.note": "Invia insieme ai testi i passi paralleli più rilevanti con apparato ed etichette delle varianti, così che il modello interpreti paralleli misurati invece di cercare alla cieca; i testi lunghi vengono accorciati di conseguenza.",
   "aia.grounded.none": "disponibile dopo una collazione",
+  "phase.Merging": "Unione",
+  "phase.parallel": "{n} worker in parallelo",
+  "lt.note": "Testo lungo — {c} caratteri, {w} parole. Per mantenere la pagina veloce se ne mostra solo l’inizio; la collazione usa l’intero testo.",
+  "lt.edit": "Modifica il testo intero",
+  "lt.edit.title": "Mostra l’intero testo in un campo modificabile (modificare megabyte di testo nel browser può essere lento)",
+  "notice.parallel": "Confronto eseguito da {n} worker in parallelo.",
+  "phase.Starting": "Avvio",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };
