@@ -378,7 +378,7 @@ function drawSynopsis(c: Ctx) {
     doc.text(head, PAGE.ml + 2, c.y + 4.1);
     setFont(c, c.fk.ui, 'normal', 8, INK2);
     doc.text(
-      `α ${s.passage.sStart + 1}–${s.passage.sEnd}   β ${s.passage.tStart + 1}–${s.passage.tEnd}   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}`,
+      `α ${s.passage.sStart + 1}–${s.passage.sEnd}   β ${s.passage.tStart + 1}–${s.passage.tEnd}   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? `   ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? `   ${t('lbl.formulaic')}` : ''}`,
       PAGE.ml + 4 + doc.getTextWidth(head) + 2,
       c.y + 4.1
     );

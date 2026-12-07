@@ -7,18 +7,23 @@ import { rt } from '../services/export/reportStrings';
 import { agreement, diffTokenRanges, joinWords, needsSpace, type DiffUnit } from '../services/export/textDiff';
 import {
   APP_KINDS,
+  CAUSE_ABBR,
+  SUB_TYPES,
   apparatusEntries,
   apparatusHeader,
   apparatusText,
   countKinds,
   entryRef,
+  entryVisible,
   zeroCounts,
   type AppEntry,
   type AppKind,
   type KindCounts,
+  type SubType,
 } from '../services/export/apparatus';
 import { ICOMA_VERSION, safeStem } from '../services/export/reportModel';
 import { ChipToggle, KeepGreek, SegmentedControl, VizPanel } from './VizUI';
+import AICommentary from './AICommentary';
 
 /**
  * Synopsis & critical apparatus.
@@ -40,11 +45,13 @@ interface Props {
   fontSize: number;
   selectedMatch: Match | null;
   onLocate: (m: Match) => void;
+  /** Open the AI provider setup (for passage commentary). */
+  onSetupAI?: () => void;
   help?: React.ReactNode;
 }
 
 type View = 'synopsis' | 'apparatus';
-type Order = 'alpha' | 'extent';
+type Order = 'alpha' | 'significance' | 'extent';
 type Filter = AppKind | 'identical';
 
 interface Computed {
@@ -61,12 +68,14 @@ const ENTRY_CAP = 150; // apparatus entries per passage before "show all"
 
 const byAlpha = (a: Passage, b: Passage) => a.sStart - b.sStart || a.tStart - b.tStart;
 const extent = (p: Passage) => (p.sEnd - p.sStart) * p.maxSim;
+const significance = (p: Passage) => p.bits ?? extent(p);
 
 const inPassage = (m: Match | null, p: Passage) =>
   !!m && m.sourcePosition >= p.sStart && m.sourcePosition < p.sEnd && m.targetPosition >= p.tStart && m.targetPosition < p.tEnd;
 
 const KIND_SWATCH: Record<Filter, string> = {
   variant: 'bg-[#fdecc8] border-[#e9c98a]',
+  transposition: 'bg-[#ede9fe] border-[#7c3aed]',
   omission: 'bg-[#e3ecfd] border-[#2563eb]',
   addition: 'bg-[#fdf0dc] border-[#b45309]',
   orthographic: 'bg-white border-slate-400 border-dotted',
@@ -136,7 +145,12 @@ function useProgressiveDiffs(passages: readonly Passage[], tokensA: readonly Tok
 }
 
 /** One column of the synopsis, styled like the HTML report. */
-function renderSide(units: readonly DiffUnit[], side: 'alpha' | 'beta', cap: number): { nodes: React.ReactNode[]; cut: boolean } {
+function renderSide(
+  units: readonly DiffUnit[],
+  side: 'alpha' | 'beta',
+  cap: number,
+  label: (u: DiffUnit) => string
+): { nodes: React.ReactNode[]; cut: boolean } {
   const nodes: React.ReactNode[] = [];
   let last = '';
   let words = 0;
@@ -161,12 +175,14 @@ function renderSide(units: readonly DiffUnit[], side: 'alpha' | 'beta', cap: num
             ? 'border-b-[1.5px] border-dotted border-slate-400'
             : ''
           : u.kind === 'variant'
-            ? 'bg-[#fdecc8] rounded-sm px-px'
+            ? u.transposed
+              ? 'bg-[#ede9fe] rounded-sm px-px'
+              : 'bg-[#fdecc8] rounded-sm px-px'
             : side === 'alpha'
               ? 'text-[#2563eb] underline decoration-2 underline-offset-[3px]'
               : 'text-[#b45309] underline decoration-2 underline-offset-[3px]';
       node = cls ? (
-        <span key={k} className={cls} title={other.length ? joinWords(other) : undefined}>
+        <span key={k} className={cls} title={[other.length ? joinWords(other) : '', label(u)].filter(Boolean).join(' — ') || undefined}>
           {text}
         </span>
       ) : (
@@ -175,7 +191,7 @@ function renderSide(units: readonly DiffUnit[], side: 'alpha' | 'beta', cap: num
     } else {
       first = end = '⁁';
       node = (
-        <span key={k} className="text-slate-400 text-[0.8em] align-super select-none" title={joinWords(other)}>
+        <span key={k} className="text-slate-400 text-[0.8em] align-super select-none" title={[joinWords(other), label(u)].filter(Boolean).join(' — ')}>
           ⁁
         </span>
       );
@@ -190,12 +206,26 @@ function renderSide(units: readonly DiffUnit[], side: 'alpha' | 'beta', cap: num
 const Siglum: React.FC<{ s: 'α' | 'β' }> = ({ s }) => <span className="font-sans text-[0.85em] text-slate-500">{s}</span>;
 const Abbr: React.FC<{ children: React.ReactNode }> = ({ children }) => <i className="font-serif text-slate-500">{children}</i>;
 
-function EntryView({ e }: { e: AppEntry }) {
+const TYPE_BADGE: Record<string, string> = {
+  spelling: 'bg-sky-50 text-sky-700 border-sky-200',
+  form: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  lexical: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+function EntryView({ e, lang }: { e: AppEntry; lang: Language }) {
   const lemma = <span className="text-slate-800">{e.lemma}</span>;
   const bracket = (
     <>
       {' '}
       <span className="text-slate-400">]</span>{' '}
+    </>
+  );
+  const cause = e.cause && (
+    <>
+      {' '}
+      <span className="font-serif italic text-[#7c3aed]" title={rt(lang, `cause.${e.cause}`)} data-cause={e.cause}>
+        ({CAUSE_ABBR[e.cause]})
+      </span>
     </>
   );
   switch (e.kind) {
@@ -205,6 +235,19 @@ function EntryView({ e }: { e: AppEntry }) {
           {lemma}
           {bracket}
           <span className="bg-[#fdecc8] rounded-sm px-px">{e.reading}</span> <Siglum s="β" />
+          {e.type && TYPE_BADGE[e.type] && (
+            <span className={`ml-1.5 align-middle inline-block px-1 rounded border font-sans text-[9px] leading-[14px] ${TYPE_BADGE[e.type]}`} data-type={e.type}>
+              {rt(lang, `vt.${e.type}`)}
+            </span>
+          )}
+        </>
+      );
+    case 'transposition':
+      return (
+        <>
+          {lemma}
+          {bracket}
+          <span className="bg-[#ede9fe] rounded-sm px-px">{e.reading}</span> <Siglum s="β" /> <Abbr>(tr.)</Abbr>
         </>
       );
     case 'orthographic':
@@ -221,12 +264,14 @@ function EntryView({ e }: { e: AppEntry }) {
           <span className="text-[#2563eb]">{e.lemma}</span>
           {bracket}
           <Abbr>om.</Abbr> <Siglum s="β" />
+          {cause}
         </>
       );
     case 'addition':
       return (
         <>
           <Abbr>{e.anchor ?? 'post'}</Abbr> {lemma} <Abbr>add.</Abbr> <span className="text-[#b45309]">{e.reading}</span> <Siglum s="β" />
+          {cause}
         </>
       );
   }
@@ -242,7 +287,15 @@ const CARD_STYLE: React.CSSProperties = { contentVisibility: 'auto', containIntr
 
 const pctText = (x: number) => `${(x * 100).toFixed(x >= 0.995 || x < 0.1 ? 0 : 1)}%`;
 
-const PassageHeader: React.FC<{ p: Passage; c: Computed | undefined; n: number; lang: Language; onLocate: (m: Match) => void }> = ({ p, c, n, lang, onLocate }) => (
+const PassageHeader: React.FC<{
+  p: Passage;
+  c: Computed | undefined;
+  n: number;
+  lang: Language;
+  onLocate: (m: Match) => void;
+  aiOpen?: boolean;
+  onToggleAI?: (id: number) => void;
+}> = ({ p, c, n, lang, onLocate, aiOpen, onToggleAI }) => (
   <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[10.5px] font-sans text-slate-500">
     <b className="text-academic-blue text-[11px]">§{fmtInt(lang, n)}</b>
     <span className="tabular-nums">
@@ -252,6 +305,16 @@ const PassageHeader: React.FC<{ p: Passage; c: Computed | undefined; n: number; 
       <span style={{ color: '#b45309' }}>β</span> {fmtInt(lang, p.tStart + 1)}–{fmtInt(lang, p.tEnd)}
     </span>
     {c && <span className="tabular-nums">{tx(lang, 'syn.agreement', { p: pctText(c.agree) })}</span>}
+    {p.bits !== undefined && (
+      <span className="tabular-nums" title={tx(lang, 'syn.bits.title')} data-testid="syn-bits">
+        {tx(lang, 'syn.bits', { b: fmtInt(lang, Math.round(p.bits)) })}
+      </span>
+    )}
+    {p.formulaic && (
+      <span className="px-1 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[9.5px]" title={tx(lang, 'syn.formulaic.title')} data-testid="syn-formulaic">
+        {tx(lang, 'syn.formulaic')}
+      </span>
+    )}
     {c && (
       <span className="flex items-center gap-1.5">
         {c.entries.length === 0 ? (
@@ -266,9 +329,22 @@ const PassageHeader: React.FC<{ p: Passage; c: Computed | undefined; n: number; 
         )}
       </span>
     )}
-    <button onClick={() => onLocate(p.best)} className="ml-auto font-semibold text-academic-blue hover:underline underline-offset-2" data-testid="syn-locate">
-      {tx(lang, 'syn.locate')} →
-    </button>
+    <span className="ml-auto flex items-center gap-3">
+      {onToggleAI && c && (
+        <button
+          onClick={() => onToggleAI(p.id)}
+          className={`font-semibold hover:underline underline-offset-2 ${aiOpen ? 'text-violet-800' : 'text-violet-600'}`}
+          title={tx(lang, 'syn.ai.title')}
+          aria-expanded={!!aiOpen}
+          data-testid="syn-ai"
+        >
+          ✦ {tx(lang, 'syn.ai')}
+        </button>
+      )}
+      <button onClick={() => onLocate(p.best)} className="font-semibold text-academic-blue hover:underline underline-offset-2" data-testid="syn-locate">
+        {tx(lang, 'syn.locate')} →
+      </button>
+    </span>
   </header>
 );
 
@@ -282,20 +358,52 @@ interface CardProps {
   lang: Language;
   onLocate: (m: Match) => void;
   onExpand: (id: number) => void;
+  aiOpen: boolean;
+  onToggleAI: (id: number) => void;
+  onSetupAI: () => void;
+  witnessAlphaName: string;
+  witnessBetaName: string;
 }
 
+const Commentary: React.FC<CardProps> = ({ p, c, n, lang, onSetupAI, witnessAlphaName, witnessBetaName }) =>
+  c ? (
+    <AICommentary
+      passage={p}
+      n={n}
+      units={c.units}
+      entries={c.entries}
+      agree={c.agree}
+      witnessAlphaName={witnessAlphaName}
+      witnessBetaName={witnessBetaName}
+      lang={lang}
+      onSetupAI={onSetupAI}
+    />
+  ) : null;
+
 /** One synopsis card; memoised so progress ticks and selection elsewhere do not re-render it. */
-const SynopsisCard = memo(function SynopsisCard({ p, c, n, selected, open, fontSize, lang, onLocate, onExpand, witnessAlphaName, witnessBetaName }: CardProps & { witnessAlphaName: string; witnessBetaName: string }) {
+const SynopsisCard = memo(function SynopsisCard(props: CardProps) {
+  const { p, c, n, selected, open, fontSize, lang, onLocate, onExpand, witnessAlphaName, witnessBetaName, aiOpen, onToggleAI } = props;
   const cap = open ? Infinity : WORD_CAP;
-  const A = useMemo(() => (c ? renderSide(c.units, 'alpha', cap) : null), [c, cap]);
-  const B = useMemo(() => (c ? renderSide(c.units, 'beta', cap) : null), [c, cap]);
+  const label = useCallback(
+    (u: DiffUnit) =>
+      u.kind === 'variant' && u.type
+        ? rt(lang, `vt.${u.type}`)
+        : u.cause
+          ? rt(lang, `cause.${u.cause}`)
+          : u.orthographic
+            ? rt(lang, 'vt.orthographic')
+            : '',
+    [lang]
+  );
+  const A = useMemo(() => (c ? renderSide(c.units, 'alpha', cap, label) : null), [c, cap, label]);
+  const B = useMemo(() => (c ? renderSide(c.units, 'beta', cap, label) : null), [c, cap, label]);
   return (
     <article
       className={`rounded-md border overflow-hidden ${selected ? 'border-[#c9302c] ring-1 ring-[#c9302c]/30' : 'border-gray-200'}`}
       style={CARD_STYLE}
       data-testid="syn-passage"
     >
-      <PassageHeader p={p} c={c} n={n} lang={lang} onLocate={onLocate} />
+      <PassageHeader p={p} c={c} n={n} lang={lang} onLocate={onLocate} aiOpen={aiOpen} onToggleAI={onToggleAI} />
       {c && A && B ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 md:divide-x divide-gray-200">
@@ -324,6 +432,7 @@ const SynopsisCard = memo(function SynopsisCard({ p, c, n, selected, open, fontS
               {tx(lang, 'syn.showAll', { n: fmtInt(lang, c.words) })}
             </button>
           )}
+          {aiOpen && <Commentary {...props} />}
         </>
       ) : (
         <div className="px-3 py-3 text-[11px] text-slate-400">…</div>
@@ -333,19 +442,20 @@ const SynopsisCard = memo(function SynopsisCard({ p, c, n, selected, open, fontS
 });
 
 /** One passage of the apparatus (entries of the active kinds). */
-const ApparatusSection = memo(function ApparatusSection({ p, c, n, selected, open, fontSize, lang, onLocate, onExpand, active }: CardProps & { active: ReadonlySet<Filter> }) {
-  const entries = c ? c.entries.filter(e => active.has(e.kind)) : [];
+const ApparatusSection = memo(function ApparatusSection(props: CardProps & { active: ReadonlySet<Filter>; types: ReadonlySet<string> }) {
+  const { p, c, n, selected, open, fontSize, lang, onLocate, onExpand, active, types, aiOpen, onToggleAI } = props;
+  const entries = c ? c.entries.filter(e => entryVisible(e, active, types)) : [];
   const list = open ? entries : entries.slice(0, ENTRY_CAP);
   return (
     <section className={selected ? 'bg-red-50/40' : ''} style={CARD_STYLE} data-testid="app-passage">
-      <PassageHeader p={p} c={c} n={n} lang={lang} onLocate={onLocate} />
+      <PassageHeader p={p} c={c} n={n} lang={lang} onLocate={onLocate} aiOpen={aiOpen} onToggleAI={onToggleAI} />
       {c ? (
         <ol className="px-3 py-1.5 space-y-0.5 font-coptic text-slate-700" style={{ fontSize: Math.max(12, fontSize - 1) }}>
           {list.map((e, k) => (
             <li key={k} className="grid grid-cols-[4.5rem_1fr] gap-2 items-baseline" data-kind={e.kind}>
               <span className="font-sans text-[10.5px] tabular-nums text-slate-400 text-right">{entryRef(e)}</span>
               <span className="min-w-0 break-words" dir="auto" style={{ unicodeBidi: 'plaintext' }}>
-                <EntryView e={e} />
+                <EntryView e={e} lang={lang} />
               </span>
             </li>
           ))}
@@ -360,20 +470,34 @@ const ApparatusSection = memo(function ApparatusSection({ p, c, n, selected, ope
       ) : (
         <div className="px-3 py-2 text-[11px] text-slate-400">…</div>
       )}
+      {aiOpen && <Commentary {...props} />}
     </section>
   );
 });
 
 const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
-  ({ passages, tokensA, tokensB, witnessAlphaName, witnessBetaName, lang, fontSize, selectedMatch, onLocate, help }, ref) => {
+  ({ passages, tokensA, tokensB, witnessAlphaName, witnessBetaName, lang, fontSize, selectedMatch, onLocate, onSetupAI, help }, ref) => {
     const [view, setView] = useState<View>('synopsis');
     const [order, setOrder] = useState<Order>('alpha');
     const [active, setActive] = useState<Set<Filter>>(() => new Set<Filter>([...APP_KINDS, 'identical']));
+    const [types, setTypes] = useState<Set<SubType>>(() => new Set<SubType>(SUB_TYPES));
     const [limit, setLimit] = useState(PAGE);
     const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
     const [copied, setCopied] = useState(false);
     const priority = useRef<number[]>([]);
     const expand = useCallback((id: number) => setExpanded(prev => new Set(prev).add(id)), []);
+    const [aiOpen, setAiOpen] = useState<Set<number>>(() => new Set());
+    const toggleAI = useCallback(
+      (id: number) =>
+        setAiOpen(prev => {
+          const next = new Set(prev);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        }),
+      []
+    );
+    const setupAI = useCallback(() => onSetupAI?.(), [onSetupAI]);
 
     useEffect(() => {
       setLimit(PAGE);
@@ -393,32 +517,50 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
     }, [passages]);
 
     const ordered = useMemo(
-      () => (order === 'alpha' ? [...passages].sort(byAlpha) : [...passages].sort((a, b) => extent(b) - extent(a) || byAlpha(a, b))),
+      () =>
+        order === 'alpha'
+          ? [...passages].sort(byAlpha)
+          : order === 'significance'
+            ? [...passages].sort((a, b) => significance(b) - significance(a) || byAlpha(a, b))
+            : [...passages].sort((a, b) => extent(b) - extent(a) || byAlpha(a, b)),
       [passages, order]
     );
 
     const totals = useMemo(() => {
       const c = zeroCounts();
-      let identical = 0;
+      const sub: Record<SubType, number> = { spelling: 0, form: 0, lexical: 0 };
+      let identical = 0,
+        mechanical = 0;
       for (const v of map.values()) {
         countKinds(v.entries, c);
         if (!v.entries.length) identical++;
+        for (const e of v.entries) {
+          if (e.kind === 'variant' && e.type && e.type in sub) sub[e.type as SubType]++;
+          if (e.cause) mechanical++;
+        }
       }
-      return { ...c, identical };
+      return { ...c, identical, sub, mechanical };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [map, tick]);
 
     const keep = (p: Passage) => {
       const c = map.get(p.id);
       if (!c) return true; // not compared yet: keep its place
-      if (view === 'apparatus') return c.entries.some(e => active.has(e.kind));
-      return c.entries.length ? c.entries.some(e => active.has(e.kind)) : active.has('identical');
+      if (view === 'apparatus') return c.entries.some(e => entryVisible(e, active, types));
+      return c.entries.length ? c.entries.some(e => entryVisible(e, active, types)) : active.has('identical');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const filtered = useMemo(() => ordered.filter(keep), [ordered, map, tick, active, view]);
+    const filtered = useMemo(() => ordered.filter(keep), [ordered, map, tick, active, types, view]);
     const shown = filtered.slice(0, limit);
     priority.current = shown.map(p => p.id);
 
+    const toggleType = (st: SubType) =>
+      setTypes(prev => {
+        const next = new Set(prev);
+        if (next.has(st)) next.delete(st);
+        else next.add(st);
+        return next;
+      });
     const toggle = (f: Filter) =>
       setActive(prev => {
         const next = new Set(prev);
@@ -435,6 +577,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
         passages,
         diffs,
         kinds,
+        types,
         header: apparatusHeader(k => rt(lang, k), witnessAlphaName, witnessBetaName, `ICoMa ${ICOMA_VERSION} · ${new Date().toLocaleDateString('sv-SE')}`),
       });
     };
@@ -510,6 +653,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                 ariaLabel={tx(lang, 'syn.order')}
                 options={[
                   { value: 'alpha', label: tx(lang, 'syn.order.alpha') },
+                  { value: 'significance', label: tx(lang, 'syn.order.significance') },
                   { value: 'extent', label: tx(lang, 'syn.order.extent') },
                 ]}
               />
@@ -526,6 +670,25 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
               ))}
             </div>
           </div>
+          <div className="flex flex-wrap items-center justify-end gap-1.5 -mt-1" role="group" aria-label={rt(lang, 'lbl.vtype')} data-testid="syn-types">
+            <span className="text-[10px] text-slate-500 mr-0.5">
+              <KeepGreek text={tx(lang, 'syn.kind.variant')} />:
+            </span>
+            {SUB_TYPES.map(st => (
+              <ChipToggle key={st} active={types.has(st)} onClick={() => toggleType(st)} title={rt(lang, `vt.${st}`)}>
+                <span className="inline-flex items-center gap-1.5" data-type={st}>
+                  <span className={`inline-block w-2.5 h-2.5 rounded-sm border ${TYPE_BADGE[st]}`} />
+                  {rt(lang, `vt.${st}`)}
+                  <span className="tabular-nums opacity-70">{fmtInt(lang, totals.sub[st])}</span>
+                </span>
+              </ChipToggle>
+            ))}
+            {totals.mechanical > 0 && (
+              <span className="ml-1 text-[10px] text-[#7c3aed]" title={rt(lang, 'app.key')} data-testid="syn-mechanical">
+                {tx(lang, 'syn.mechanical', { n: fmtInt(lang, totals.mechanical) })}
+              </span>
+            )}
+          </div>
 
           {!complete && total > 0 && (
             <div className="flex items-center gap-2 text-[10.5px] text-slate-500" data-testid="syn-progress">
@@ -541,6 +704,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
               <span className="font-semibold text-slate-600">{rt(lang, 'leg.title')}:</span>
               <span className="border-b-[1.5px] border-dotted border-slate-400">{rt(lang, 'leg.ortho')}</span>
               <span className="bg-[#fdecc8] rounded-sm px-1">{rt(lang, 'leg.variant')}</span>
+              <span className="bg-[#ede9fe] rounded-sm px-1">{rt(lang, 'leg.transposition')}</span>
               <span className="text-[#2563eb] underline decoration-2 underline-offset-[3px]">
                 <KeepGreek text={rt(lang, 'leg.alphaOnly')} />
               </span>
@@ -577,6 +741,9 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                   lang={lang}
                   onLocate={onLocate}
                   onExpand={expand}
+                  aiOpen={aiOpen.has(p.id)}
+                  onToggleAI={toggleAI}
+                  onSetupAI={setupAI}
                 />
               ))}
             </div>
@@ -591,10 +758,16 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                   selected={inPassage(selectedMatch, p)}
                   open={expanded.has(p.id)}
                   active={active}
+                  types={types}
                   fontSize={fontSize}
                   lang={lang}
                   onLocate={onLocate}
                   onExpand={expand}
+                  aiOpen={aiOpen.has(p.id)}
+                  onToggleAI={toggleAI}
+                  onSetupAI={setupAI}
+                  witnessAlphaName={witnessAlphaName}
+                  witnessBetaName={witnessBetaName}
                 />
               ))}
             </div>

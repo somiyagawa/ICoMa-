@@ -155,7 +155,7 @@ export function buildHtmlReport(m: ReportModel): string {
             .map(
               s => `<section class="pass" id="p${s.n}"><header><b>${t('lbl.passage')} ${s.n}</b><span>α ${s.passage.sStart + 1}–${s.passage.sEnd}</span><span>β ${s.passage.tStart + 1}–${
                 s.passage.tEnd
-              }</span><span>${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %</span><span>${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}</span></header><div class="cols"><div class="col a" dir="auto"><span class="who">α · ${esc(
+              }</span><span>${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %</span><span>${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}</span>${s.passage.bits !== undefined ? `<span>${Math.round(s.passage.bits)} bits</span>` : ''}${s.passage.formulaic ? `<span>${t('lbl.formulaic')}</span>` : ''}</header><div class="cols"><div class="col a" dir="auto"><span class="who">α · ${esc(
                 m.witnessA
               )}</span>${unitsHtml(s.units, 'alpha')}</div><div class="col b" dir="auto"><span class="who">β · ${esc(m.witnessB)}</span>${unitsHtml(s.units, 'beta')}</div></div></section>`
             )

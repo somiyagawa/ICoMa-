@@ -48,7 +48,7 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const { tokensA, tokensB } = model.result;
   return toCSV(
-    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'in_common_order', 'drift', 'alpha_text', 'beta_text'],
+    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'shared_words', 'information_bits', 'bits_per_word', 'possibly_formulaic', 'in_common_order', 'drift', 'alpha_text', 'beta_text'],
     passages.map(p => {
       const u = diffs.get(p.id);
       return [
@@ -61,6 +61,10 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
         p.meanSim.toFixed(2),
         p.windows,
         u ? agreement(u).toFixed(3) : '',
+        p.shared ?? '',
+        p.bits !== undefined ? p.bits.toFixed(1) : '',
+        p.bitsPerWord !== undefined ? p.bitsPerWord.toFixed(2) : '',
+        !!p.formulaic,
         !displaced.has(p.id),
         displaced.has(p.id) ? displaced.get(p.id)!.toFixed(3) : '',
         tokenText(tokensA, p.sStart, p.sEnd),
@@ -72,7 +76,7 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
 
 /** Every reading that differs inside a passage — a variant list. */
 export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) {
-  const rows: { passage: number; kind: string; alpha: string; beta: string; alphaPos: string; betaPos: string }[] = [];
+  const rows: { passage: number; kind: string; variantType: string; cause: string; alpha: string; beta: string; alphaPos: string; betaPos: string }[] = [];
   for (const p of model.insights.passages) {
     const units = diffs.get(p.id);
     if (!units) continue;
@@ -82,7 +86,9 @@ export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) 
       if (u.kind !== 'same' || u.orthographic) {
         rows.push({
           passage: p.id + 1,
-          kind: u.kind === 'same' ? 'orthographic' : u.kind === 'variant' ? 'substitution' : u.kind === 'alphaOnly' ? 'alpha-only' : 'beta-only',
+          kind: u.kind === 'same' ? 'orthographic' : u.kind === 'variant' ? (u.transposed ? 'transposition' : 'substitution') : u.kind === 'alphaOnly' ? 'alpha-only' : 'beta-only',
+          variantType: u.type ?? '',
+          cause: u.cause ?? '',
           alpha: joinWords(u.alpha),
           beta: joinWords(u.beta),
           alphaPos: u.alpha.length ? `${ai + 1}${u.alpha.length > 1 ? '–' + (ai + u.alpha.length) : ''}` : `‸${ai + 1}`,
@@ -98,12 +104,18 @@ export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) 
 
 export function variantsCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
   return toCSV(
-    ['passage', 'type', 'alpha_position', 'alpha_reading', 'beta_position', 'beta_reading'],
-    variantRows(model, diffs).map(r => [r.passage, r.kind, r.alphaPos, r.alpha, r.betaPos, r.beta])
+    ['passage', 'type', 'variant_type', 'possible_cause', 'alpha_position', 'alpha_reading', 'beta_position', 'beta_reading'],
+    variantRows(model, diffs).map(r => [r.passage, r.kind, r.variantType, r.cause, r.alphaPos, r.alpha, r.betaPos, r.beta])
   );
 }
 
-const KIND_LABEL: Record<string, string> = { orthographic: 'leg.ortho', substitution: 'leg.variant', 'alpha-only': 'leg.alphaOnly', 'beta-only': 'leg.betaOnly' };
+const KIND_LABEL: Record<string, string> = {
+  orthographic: 'leg.ortho',
+  substitution: 'leg.variant',
+  transposition: 'leg.transposition',
+  'alpha-only': 'leg.alphaOnly',
+  'beta-only': 'leg.betaOnly',
+};
 
 export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>): Uint8Array {
   const t = model.t;
@@ -159,6 +171,10 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: `${t('lbl.sim')} (max)`, width: 11, kind: 'dec' },
       { header: `${t('lbl.sim')} (mean)`, width: 11, kind: 'dec' },
       { header: t('lbl.agreement'), width: 11, kind: 'pct' },
+      { header: t('lbl.shared'), width: 10, kind: 'int' },
+      { header: t('lbl.bits'), width: 12, kind: 'dec' },
+      { header: t('lbl.bitsPerWord'), width: 11, kind: 'dec' },
+      { header: (s => s.charAt(0).toUpperCase() + s.slice(1))(t('lbl.formulaic')), width: 12 },
       { header: t('lbl.orderShare'), width: 12 },
       { header: t('lbl.drift'), width: 10, kind: 'pct' },
       { header: `α · ${model.witnessA}`, width: 60, kind: 'wrap' },
@@ -175,6 +191,10 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
         Math.round(p.maxSim * 10) / 10,
         Math.round(p.meanSim * 10) / 10,
         u ? agreement(u) : undefined,
+        p.shared,
+        p.bits !== undefined ? Math.round(p.bits * 10) / 10 : undefined,
+        p.bitsPerWord !== undefined ? Math.round(p.bitsPerWord * 100) / 100 : undefined,
+        p.formulaic ? '✓' : '',
         !displaced.has(p.id),
         displaced.get(p.id),
         tokenText(tokensA, p.sStart, p.sEnd, 400),
@@ -190,12 +210,23 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
     columns: [
       { header: t('lbl.passage'), width: 9, kind: 'int' },
       { header: t('lbl.category'), width: 15 },
+      { header: t('lbl.vtype'), width: 16 },
+      { header: t('lbl.cause'), width: 16 },
       { header: t('lbl.alphaPos'), width: 12 },
       { header: `α · ${model.witnessA}`, width: 40 },
       { header: t('lbl.betaPos'), width: 12 },
       { header: `β · ${model.witnessB}`, width: 40 },
     ],
-    rows: vr.map(r => [r.passage, KIND_LABEL[r.kind] ? t(KIND_LABEL[r.kind]) : r.kind, r.alphaPos, r.alpha, r.betaPos, r.beta]),
+    rows: vr.map(r => [
+      r.passage,
+      KIND_LABEL[r.kind] ? t(KIND_LABEL[r.kind]) : r.kind,
+      r.variantType ? t(`vt.${r.variantType}`) : '',
+      r.cause ? t(`cause.${r.cause}`) : '',
+      r.alphaPos,
+      r.alpha,
+      r.betaPos,
+      r.beta,
+    ]),
   });
 
   // 5 · Transpositions
@@ -309,7 +340,13 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
         wordAgreement: u ? Number(agreement(u).toFixed(4)) : null,
         inCommonOrder: !displaced.has(p.id),
         drift: displaced.has(p.id) ? Number(displaced.get(p.id)!.toFixed(4)) : null,
-        alignment: u?.map(x => ({ type: x.kind === 'same' && x.orthographic ? 'orthographic' : x.kind, alpha: joinWords(x.alpha), beta: joinWords(x.beta) })),
+        alignment: u?.map(x => ({
+          type: x.kind === 'same' && x.orthographic ? 'orthographic' : x.transposed ? 'transposition' : x.kind,
+          ...(x.kind === 'variant' && x.type ? { variantType: x.type } : {}),
+          ...(x.cause ? { cause: x.cause } : {}),
+          alpha: joinWords(x.alpha),
+          beta: joinWords(x.beta),
+        })),
       };
     }),
     uniqueMaterial: {

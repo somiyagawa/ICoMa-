@@ -167,7 +167,7 @@ export function buildLatexReport(m: ReportModel): string {
     L.push('\\begin{longtable}{p{0.47\\textwidth} p{0.47\\textwidth}}');
     for (const s of m.synopsis) {
       L.push(
-        `\\midrule\n\\multicolumn{2}{l}{\\small\\textbf{${t('lbl.passage')} ${s.n}} \\quad α ${s.passage.sStart + 1}–${s.passage.sEnd} \\quad β ${s.passage.tStart + 1}–${s.passage.tEnd} \\quad ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)}\\,\\% \\quad ${t('lbl.agreement')} ${tex(m.fmtPct(s.agreement, 0))}} \\\\*`
+        `\\midrule\n\\multicolumn{2}{l}{\\small\\textbf{${t('lbl.passage')} ${s.n}} \\quad α ${s.passage.sStart + 1}–${s.passage.sEnd} \\quad β ${s.passage.tStart + 1}–${s.passage.tEnd} \\quad ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)}\\,\\% \\quad ${t('lbl.agreement')} ${tex(m.fmtPct(s.agreement, 0))}${s.passage.bits !== undefined ? ` \\quad ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` \\quad ${tex(t('lbl.formulaic'))}` : ''}} \\\\*`
       );
       L.push(`{\\footnotesize\\textcolor{alpha}{α · ${tex(m.witnessA)}}}\\newline ${unitsTex(s.units, 'alpha')} & {\\footnotesize\\textcolor{beta}{β · ${tex(m.witnessB)}}}\\newline ${unitsTex(s.units, 'beta')} \\\\`);
     }

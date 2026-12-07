@@ -16,6 +16,7 @@ import {
 } from '../services/aiAnalysisService';
 import { Language, t } from '../services/i18n';
 import { keyStore, useKeyStore } from '../services/apiKeyStore';
+import { tx } from '../services/i18nExtra';
 
 interface AIAnalysisPanelProps {
   sourceText: string;
@@ -24,6 +25,8 @@ interface AIAnalysisPanelProps {
   collationTrigger?: number;
   lang?: Language;
   onResultChange?: (results: AIAnalysisResult[]) => void;
+  /** Builds ICoMa's findings (top passages + apparatus) to ground the analysis in. */
+  evidence?: () => string | undefined;
 }
 
 export const CUSTOM_MODEL_SENTINEL = '__custom__';
@@ -48,6 +51,7 @@ export const PROVIDER_INFO: Record<
     models: [
       { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (Latest)' },
       { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (Flagship)' },
+      { value: 'claude-fable-5-2', label: 'Claude Fable 5.2 (Mythos tier)' },
       { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (Fast)' },
       { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 (Stable)' },
       { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
@@ -434,8 +438,13 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   onHelpClick,
   collationTrigger,
   lang = 'en' as Language,
-  onResultChange
+  onResultChange,
+  evidence
 }) => {
+  // ICoMa's findings, read at call time (the collation may finish a render later)
+  const evidenceRef = useRef(evidence);
+  evidenceRef.current = evidence;
+  const [grounded, setGrounded] = useState(true);
   // Keys, enabled flags and the "remember in this tab" choice live in the shared key
   // store, so the first-run setup screen and this panel always agree.
   const keyState = useKeyStore();
@@ -598,11 +607,13 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
     setIsAnalyzing(true);
     setResults([]);
 
+    const ev = grounded && evidenceRef.current ? evidenceRef.current() : undefined;
     const configs: AIProviderConfig[] = activeProviders.map(p => ({
       provider: p,
       apiKey: apiKeys[p].trim(),
       model: getEffectiveModel(p),
-      responseLanguage: effectiveLang
+      responseLanguage: effectiveLang,
+      evidence: ev
     }));
 
     try {
@@ -622,7 +633,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
     } finally {
       setIsAnalyzing(false);
     }
-  }, [activeProviders, apiKeys, getEffectiveModel, effectiveLang, sourceText, targetText, onResultChange]);
+  }, [activeProviders, apiKeys, getEffectiveModel, effectiveLang, sourceText, targetText, onResultChange, grounded]);
 
   const handleRetryProvider = async (provider: AIProvider) => {
     if (!sourceText.trim() || !targetText.trim() || !apiKeys[provider].trim()) return;
@@ -633,7 +644,8 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
           provider,
           apiKey: apiKeys[provider].trim(),
           model: getEffectiveModel(provider),
-          responseLanguage: effectiveLang
+          responseLanguage: effectiveLang,
+          evidence: grounded && evidenceRef.current ? evidenceRef.current() : undefined
         },
         sourceText,
         targetText
@@ -657,13 +669,16 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
     }
   };
 
+  const runAnalysisRef = useRef(runAnalysis);
+  runAnalysisRef.current = runAnalysis;
   // Auto re-run AI analysis when collation engine runs (if providers are configured)
   const prevTrigger = useRef(collationTrigger);
   useEffect(() => {
     if (collationTrigger !== undefined && collationTrigger > 0 && collationTrigger !== prevTrigger.current) {
       prevTrigger.current = collationTrigger;
       if (activeProviders.length > 0 && sourceText.trim() && targetText.trim()) {
-        runAnalysis();
+        const timer = window.setTimeout(() => runAnalysisRef.current(), 400);
+        return () => window.clearTimeout(timer);
       }
     }
   }, [collationTrigger]);
@@ -875,6 +890,24 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                   className="accent-academic-gold cursor-pointer"
                 />
                 <span>Remember keys in this browser tab (sessionStorage)</span>
+              </label>
+
+              <label
+                className={`flex items-start gap-1.5 text-[10px] ${evidence ? 'cursor-pointer text-gray-600' : 'text-gray-400'}`}
+                title={tx(lang, 'aia.grounded.note')}
+                data-testid="aia-grounded"
+              >
+                <input
+                  type="checkbox"
+                  checked={grounded && !!evidence}
+                  disabled={!evidence}
+                  onChange={e => setGrounded(e.target.checked)}
+                  className="accent-academic-gold cursor-pointer mt-px"
+                />
+                <span>
+                  <b>{tx(lang, 'aia.grounded')}</b>
+                  {!evidence && <span> — {tx(lang, 'aia.grounded.none')}</span>}
+                </span>
               </label>
             </div>
 

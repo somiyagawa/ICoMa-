@@ -176,7 +176,7 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
   for (const s of m.synopsis) {
     const head = `${t('lbl.passage')} ${s.n}   ·   α ${s.passage.sStart + 1}–${s.passage.sEnd}   ·   β ${s.passage.tStart + 1}–${s.passage.tEnd}   ·   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ·   ${t(
       'lbl.agreement'
-    )} ${m.fmtPct(s.agreement, 0)}`;
+    )} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? `   ·   ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? `   ·   ${t('lbl.formulaic')}` : ''}`;
     const sideCell = (side: 'alpha' | 'beta') =>
       new TableCell({
         width: { size: dxa(50), type: WidthType.DXA },

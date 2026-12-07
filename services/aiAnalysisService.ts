@@ -10,6 +10,8 @@ export interface AIProviderConfig {
   apiKey: string;
   model?: string;
   responseLanguage?: string;
+  /** ICoMa's own findings (passages + apparatus) to ground the analysis in. */
+  evidence?: string;
 }
 
 export interface IntertextualityCategory {
@@ -206,7 +208,34 @@ You MUST respond ONLY with valid JSON matching this exact schema (no markdown fe
 Support all texts and scripts including Coptic, Greek, Latin, Arabic, Syriac, Sanskrit, Chinese, Japanese, and others.`;
 };
 
-const buildUserPrompt = (textA: string, textB: string): string => {
+/** Texts plus ICoMa's computed evidence: the model interprets measured parallels first. */
+const EVIDENCE_TEXT_CHARS = 12000;
+const buildGroundedPrompt = (textA: string, textB: string, evidence: string): string => {
+  const clip = (s: string) => (s.length > EVIDENCE_TEXT_CHARS ? s.slice(0, EVIDENCE_TEXT_CHARS) + '\n[...truncated; rely on the evidence below for the rest...]' : s);
+  return `Analyze the intertextual relationship between the two texts below.
+
+ICoMa, a collation program, has already aligned them word by word. Its evidence follows the texts: the most significant parallel passages (ranked by the information carried by their shared words, so rare shared words weigh more than common ones), each with a negative apparatus (base text α) whose variants carry the program's heuristic labels.
+
+Use this evidence as your primary material:
+- Classify every listed passage (it may be a quotation, paraphrase, shared formula, etc.); quote "source_passage" and "target_passage" verbatim from the passage texts given.
+- Passages marked "possibly formulaic" may reflect common phrasing rather than dependence: say so where appropriate.
+- You may add relationships that the program missed (allusions, thematic or structural parallels), drawing on the full texts.
+- Do not invent passages that are not in the texts.
+
+=== SOURCE TEXT α (Primary Text) ===
+${clip(textA)}
+
+=== TARGET TEXT β (Comparandum) ===
+${clip(textB)}
+
+=== ICoMa EVIDENCE ===
+${evidence}
+
+Respond strictly in the specified JSON format.`;
+};
+
+const buildUserPrompt = (textA: string, textB: string, evidence?: string): string => {
+  if (evidence) return buildGroundedPrompt(textA, textB, evidence);
   const safeA = textA.length > MAX_INPUT_CHARS ? textA.slice(0, MAX_INPUT_CHARS) + '\n[...truncated for API limit...]' : textA;
   const safeB = textB.length > MAX_INPUT_CHARS ? textB.slice(0, MAX_INPUT_CHARS) + '\n[...truncated for API limit...]' : textB;
   return `Analyze the following two texts for all forms of intertextuality.
@@ -558,7 +587,8 @@ async function callClaude(
   textB: string,
   model?: string,
   responseLanguage?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  evidence?: string
 ): Promise<AIAnalysisResult> {
   const cleanKey = sanitizeApiKey(apiKey);
   const candidates = buildModelCandidates('claude', model);
@@ -571,7 +601,7 @@ async function callClaude(
       max_tokens: 8192,
       temperature: 0.2,
       system: buildSystemPrompt(responseLanguage),
-      messages: [{ role: 'user', content: buildUserPrompt(textA, textB) }],
+      messages: [{ role: 'user', content: buildUserPrompt(textA, textB, evidence) }],
     };
 
     let response = await sendProviderRequest({
@@ -642,7 +672,8 @@ async function callGemini(
   textB: string,
   model?: string,
   responseLanguage?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  evidence?: string
 ): Promise<AIAnalysisResult> {
   const cleanKey = sanitizeApiKey(apiKey);
   const candidates = buildModelCandidates('gemini', model);
@@ -654,7 +685,7 @@ async function callGemini(
 
     const makePayload = (useJsonMime: boolean) => ({
       systemInstruction: { parts: [{ text: buildSystemPrompt(responseLanguage) }] },
-      contents: [{ parts: [{ text: buildUserPrompt(textA, textB) }] }],
+      contents: [{ parts: [{ text: buildUserPrompt(textA, textB, evidence) }] }],
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: 16384,
@@ -729,7 +760,8 @@ async function callChatGPT(
   textB: string,
   model?: string,
   responseLanguage?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  evidence?: string
 ): Promise<AIAnalysisResult> {
   const cleanKey = sanitizeApiKey(apiKey);
   const candidates = buildModelCandidates('chatgpt', model);
@@ -745,7 +777,7 @@ async function callChatGPT(
         ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: isReasoning ? 'developer' : 'system', content: buildSystemPrompt(responseLanguage) },
-          { role: 'user', content: buildUserPrompt(textA, textB) },
+          { role: 'user', content: buildUserPrompt(textA, textB, evidence) },
         ],
       };
       if (isReasoning) payload.max_completion_tokens = 12000;
@@ -823,7 +855,8 @@ async function callOpenRouter(
   model?: string,
   responseLanguage?: string,
   signal?: AbortSignal,
-  displayProvider: AIProvider = 'openrouter'
+  displayProvider: AIProvider = 'openrouter',
+  evidence?: string
 ): Promise<AIAnalysisResult> {
   const cleanKey = sanitizeApiKey(apiKey);
   // If user accidentally pasted sk-or- into Claude/Gemini/ChatGPT, map bare model names to OpenRouter slugs
@@ -854,7 +887,7 @@ async function callOpenRouter(
       ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
       messages: [
         { role: 'system', content: buildSystemPrompt(responseLanguage) },
-        { role: 'user', content: buildUserPrompt(textA, textB) },
+        { role: 'user', content: buildUserPrompt(textA, textB, evidence) },
       ],
     });
 
@@ -1047,15 +1080,15 @@ export async function runAIAnalysis(
   const cleanKey = sanitizeApiKey(config.apiKey);
   // Automatically route OpenRouter keys (sk-or-...) to OpenRouter regardless of which box they were entered in
   if (config.provider === 'openrouter' || cleanKey.startsWith('sk-or-')) {
-    return callOpenRouter(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.provider);
+    return callOpenRouter(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.provider, config.evidence);
   }
   switch (config.provider) {
     case 'claude':
-      return callClaude(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callClaude(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.evidence);
     case 'gemini':
-      return callGemini(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callGemini(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.evidence);
     case 'chatgpt':
-      return callChatGPT(cleanKey, textA, textB, config.model, config.responseLanguage, signal);
+      return callChatGPT(cleanKey, textA, textB, config.model, config.responseLanguage, signal, config.evidence);
     default:
       throw new Error(`Unknown provider: ${config.provider}`);
   }

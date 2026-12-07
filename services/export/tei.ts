@@ -43,14 +43,20 @@ export function passageDiffs(passages: readonly Passage[], tokensA: readonly Tok
   return map;
 }
 
+const TEI_CAUSE: Record<string, string> = { homoeoteleuton: 'homeoteleuton', homoeoarcton: 'homeoarchy', haplography: 'haplography', dittography: 'dittography' };
+
 function apparatus(units: DiffUnit[]): string {
   const out: string[] = [];
   for (const u of units) {
     if (u.kind === 'same' && !u.orthographic) out.push(xml(joinWords(u.alpha)));
     else {
-      const type = u.kind === 'same' ? 'orthographic' : u.kind === 'variant' ? 'substitution' : u.kind === 'alphaOnly' ? 'omission-in-B' : 'omission-in-A';
-      const r = (wit: string, words: string[]) => (words.length ? `<rdg wit="#${wit}">${xml(joinWords(words))}</rdg>` : `<rdg wit="#${wit}"/>`);
-      out.push(`<app type="${type}">${r('wA', u.alpha)}${r('wB', u.beta)}</app>`);
+      const type =
+        u.kind === 'same' ? 'orthographic' : u.kind === 'variant' ? (u.transposed ? 'transposition' : 'substitution') : u.kind === 'alphaOnly' ? 'omission-in-B' : 'omission-in-A';
+      const subtype = u.kind === 'variant' && !u.transposed && u.type ? ` subtype="${u.type}"` : '';
+      // TEI's suggested values for rdg/@cause; set on the reading that lacks or adds the words
+      const cause = u.cause ? ` cause="${TEI_CAUSE[u.cause]}"` : '';
+      const r = (wit: string, words: string[], c = '') => (words.length ? `<rdg wit="#${wit}"${c}>${xml(joinWords(words))}</rdg>` : `<rdg wit="#${wit}"${c}/>`);
+      out.push(`<app type="${type}"${subtype}>${r('wA', u.alpha)}${r('wB', u.beta, cause)}</app>`);
     }
   }
   return out.join(' ');

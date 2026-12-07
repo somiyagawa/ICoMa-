@@ -53,7 +53,7 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
   out.push(`${t('leg.title')}: **${t('leg.variant')}** · *${t('leg.ortho')}* · [+…+] ${t('leg.alphaOnly')} / ${t('leg.betaOnly')} · ⁁ ${t('leg.gap')}`, '');
   for (const s of m.synopsis) {
     out.push(
-      `**${t('lbl.passage')} ${s.n}** — α ${s.passage.sStart + 1}–${s.passage.sEnd} · β ${s.passage.tStart + 1}–${s.passage.tEnd} · ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} % · ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}`,
+      `**${t('lbl.passage')} ${s.n}** — α ${s.passage.sStart + 1}–${s.passage.sEnd} · β ${s.passage.tStart + 1}–${s.passage.tEnd} · ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} % · ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? ` · ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` · ${t('lbl.formulaic')}` : ''}`,
       '',
       `> **α** ${unitsMd(s.units, 'alpha')}`,
       '>',

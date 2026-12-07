@@ -13,7 +13,7 @@ import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 
-export const ICOMA_VERSION = '3.3.0';
+export const ICOMA_VERSION = '3.4.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -215,10 +215,13 @@ export function buildReportModel(input: ReportInput): ReportModel {
     t('meth.algo', { desc: t(`algo.${config.algorithm}`) }),
     t('meth.2'),
     t('meth.3', { max: fmtInt(engine?.maxMatches ?? DEFAULT_MAX_MATCHES) }),
+    t('meth.4'),
   ];
 
   // Synopsis: the longest, closest passages, shown in α order
-  const ranked = [...passages].sort((a, b) => (b.sEnd - b.sStart) * b.maxSim - (a.sEnd - a.sStart) * a.maxSim).slice(0, limits.synopsis);
+  // most significant first: information shared (rare words weigh more), then extent × similarity
+  const weight = (p: Passage) => p.bits ?? (p.sEnd - p.sStart) * p.maxSim;
+  const ranked = [...passages].sort((a, b) => weight(b) - weight(a) || (b.sEnd - b.sStart) * b.maxSim - (a.sEnd - a.sStart) * a.maxSim).slice(0, limits.synopsis);
   ranked.sort((a, b) => a.sStart - b.sStart || a.tStart - b.tStart);
   const synopsis: SynopsisItem[] = ranked.map((p, i) => {
     const units = diffTokenRanges(result.tokensA, p.sStart, p.sEnd, result.tokensB, p.tStart, p.tEnd);

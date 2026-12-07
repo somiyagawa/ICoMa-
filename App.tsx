@@ -13,6 +13,7 @@ import ChartToolbar, { ZoomControls, FullscreenButton } from './components/Chart
 import { ChipToggle, VizPanel } from './components/VizUI';
 import { rt } from './services/export/reportStrings';
 import { NORMALIZE_KEYS } from './services/normalize';
+import { buildEvidence } from './services/ai/evidence';
 import { INK, SIMILARITY_BANDS, similarityBandColor } from './components/chartTheme';
 import { getHelpContent, getAlgorithmHelp, getIntertextualityCategoryHelp } from './services/helpContent';
 import DiffView from './components/DiffView';
@@ -400,6 +401,8 @@ const App: React.FC = () => {
     }
   };
 
+  const openAISettings = useCallback(() => setApiSetup('settings'), []);
+
   /** Select a match and bring the parallel reader into view. */
   const locateInReader = useCallback((m: Match) => {
     setSelectedMatch(m);
@@ -574,6 +577,11 @@ const App: React.FC = () => {
   const insights = useMemo(
     () => (result ? computeInsights(deferredMatches, result.tokensA, result.tokensB) : null),
     [deferredMatches, result]
+  );
+  // ICoMa's findings for the AI analysis, built only when an analysis is started
+  const aiEvidence = useCallback(
+    () => (insights && result && insights.passages.length ? buildEvidence(insights, result.tokensA, result.tokensB) : undefined),
+    [insights, result]
   );
 
   const exportScope = useMemo(() => {
@@ -1531,6 +1539,7 @@ const App: React.FC = () => {
                 fontSize={fontSize}
                 selectedMatch={selectedMatch}
                 onLocate={locateInReader}
+                onSetupAI={openAISettings}
               />
             )}
 
@@ -1672,7 +1681,7 @@ const App: React.FC = () => {
             )}
 
             {/* AI Intertextuality Analysis */}
-            <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} />
+            <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={insights?.passages.length ? aiEvidence : undefined} />
           </div>
         )}
 
@@ -1721,6 +1730,18 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.4.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Variant typology</strong>: every difference in the synopsis and apparatus is classified as orthographic, spelling (equal after phonetic folding: Coptic vowel interchange and iotacism, aspirates, ϯ = ⲧⲓ; Greek iotacism; Latin ae/e, ph/f …; matres lectionis), word form, lexical or <strong>transposition</strong>; substitutions can be filtered by type.</li>
+                  <li><strong>Mechanical causes</strong>: omissions and additions that an eye-skip or repetition would explain are marked <em>homoeot.</em>, <em>homoeoarct.</em>, <em>haplogr.</em> or <em>dittogr.</em> — in the apparatus, the variant list (CSV/Excel), JSON and TEI (<code>rdg/@cause</code>, <code>app/@subtype</code>).</li>
+                  <li><strong>Better word alignment</strong> inside multi-word substitutions (similar words are paired, the rest become omissions or additions) and detection of moved words.</li>
+                  <li><strong>Passage significance</strong>: the information carried by the words two passages share (Σ −log₂ p), so rare shared words count for more than common ones; order the synopsis by significance; passages with few, frequent shared words are flagged as possibly formulaic. In reports, CSV and Excel.</li>
+                  <li><strong>AI commentary per passage</strong> (✦ in the synopsis and apparatus): translations, the nature of the parallel and an assessment of each apparatus entry, streamed as it is written, with Stop, Regenerate and Copy, and cached for the session.</li>
+                  <li><strong>Streaming AI client</strong> for Claude, Gemini, ChatGPT and OpenRouter: direct browser calls (the key does not pass through ICoMa's server), automatic retry with back-off on rate limits and overload, model fallback, token usage.</li>
+                  <li><strong>Grounded AI analysis</strong>: the intertextuality analysis can be given ICoMa's most significant passages with their apparatus, so the model interprets measured parallels rather than searching blind. Claude Fable 5.2 added to the model list.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.3.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Coptic glyphs from Noto Sans Coptic inside serif prose (AI commentary): only the
+   Coptic ranges, so Latin, Greek and the rest keep EB Garamond. */
+@font-face {
+  font-family: 'ICoMa Coptic';
+  src: url('/fonts/NotoSansCoptic-Regular.ttf') format('truetype');
+  unicode-range: U+2C80-2CFF, U+03E2-03EF, U+0304-0305, U+FE20-FE2F;
+  font-display: swap;
+}
+
+
 /* ICoMa Global Styles & Academic Polish */
 
 :root {

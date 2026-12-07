@@ -25,6 +25,13 @@ export interface Passage {
   meanSim: number;
   windows: number; // number of window matches merged
   best: Match; // highest-similarity member — what gets selected on click
+  /** Words the two spans share (multiset intersection of normalised forms). */
+  shared?: number;
+  /** Information carried by the shared words, Σ −log₂ p(w) — rare words weigh more. */
+  bits?: number;
+  bitsPerWord?: number;
+  /** Few shared words, mostly frequent ones: possibly a common formula. */
+  formulaic?: boolean;
 }
 
 const lenOf = (m: Match) => Math.max(1, m.length || 1);
@@ -397,12 +404,64 @@ export interface CollationInsights {
   formulae: Formula[];
   longest: Passage | null;
   verbatimShare: number; // share of passages whose best window ≥ 95 %
+  /** Mean information of a word in the two texts (bits), the yardstick for bitsPerWord. */
+  entropy: number;
   elapsedMs: number;
+}
+
+/**
+ * Significance of each passage as the self-information of the words its two spans
+ * share: Σ −log₂ p(w), with p estimated from both texts (add-½ smoothing). A long run
+ * of common words carries less evidence of dependence than a few rare ones, which is
+ * how formulae are told apart from borrowings. O(total passage length).
+ */
+export function scorePassages(passages: Passage[], tokensA: readonly Token[], tokensB: readonly Token[]): number {
+  const ids = new Map<string, number>();
+  const idOf = (tk: Token) => {
+    const k = tk.normalized ?? tk.text.toLowerCase();
+    let v = ids.get(k);
+    if (v === undefined) ids.set(k, (v = ids.size));
+    return v;
+  };
+  const a = Int32Array.from(tokensA, idOf);
+  const b = Int32Array.from(tokensB, idOf);
+  const freq = new Float64Array(ids.size);
+  for (const x of a) freq[x]++;
+  for (const x of b) freq[x]++;
+  const N = a.length + b.length;
+  const denom = N + 0.5 * ids.size;
+  const info = new Float64Array(ids.size);
+  let entropy = 0;
+  for (let w = 0; w < ids.size; w++) {
+    info[w] = -Math.log2((freq[w] + 0.5) / denom);
+    entropy += (freq[w] / Math.max(1, N)) * info[w];
+  }
+  const counts = new Map<number, number>();
+  for (const p of passages) {
+    counts.clear();
+    for (let i = p.sStart; i < p.sEnd && i < a.length; i++) counts.set(a[i], (counts.get(a[i]) ?? 0) + 1);
+    let shared = 0,
+      bits = 0;
+    for (let j = p.tStart; j < p.tEnd && j < b.length; j++) {
+      const c = counts.get(b[j]);
+      if (c) {
+        counts.set(b[j], c - 1);
+        shared++;
+        bits += info[b[j]];
+      }
+    }
+    p.shared = shared;
+    p.bits = bits;
+    p.bitsPerWord = shared ? bits / shared : 0;
+    p.formulaic = shared > 0 && shared < 8 && p.bitsPerWord < 0.8 * entropy;
+  }
+  return entropy;
 }
 
 export function computeInsights(matches: readonly Match[], tokensA: readonly Token[], tokensB: readonly Token[]): CollationInsights {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const passages = buildPassages(matches);
+  const entropy = scorePassages(passages, tokensA, tokensB);
   const order = analyseOrder(passages, tokensA.length, tokensB.length);
   const unique = findUniqueMaterial(matches, tokensA.length, tokensB.length);
   const formulae = findRecurringFormulae(matches, tokensA);
@@ -420,6 +479,7 @@ export function computeInsights(matches: readonly Match[], tokensA: readonly Tok
     formulae,
     longest,
     verbatimShare: passages.length ? verbatim / passages.length : 0,
+    entropy,
     elapsedMs: t1 - t0,
   };
 }
