@@ -32,9 +32,13 @@ export interface Passage {
   bitsPerWord?: number;
   /** Few shared words, mostly frequent ones: possibly a common formula. */
   formulaic?: boolean;
+  /** SIA: smallest E-value among the passage's alignments, and its best score in bits. */
+  evalue?: number;
+  score?: number;
 }
 
 const lenOf = (m: Match) => Math.max(1, m.length || 1);
+const lenOfB = (m: Match) => Math.max(1, m.targetLength || m.length || 1);
 
 /**
  * Merge window matches into passages. Two windows belong to one passage when they
@@ -49,6 +53,10 @@ export function buildPassages(matches: readonly Match[]): Passage[] {
   order.sort((x, y) => matches[x].sourcePosition - matches[y].sourcePosition || matches[x].targetPosition - matches[y].targetPosition);
 
   type Open = Passage & { simSum: number; dead: boolean };
+  const keepSig = (host: Open, e?: number, s?: number) => {
+    if (e !== undefined && (host.evalue === undefined || e < host.evalue)) host.evalue = e;
+    if (s !== undefined && (host.score === undefined || s > host.score)) host.score = s;
+  };
   const all: Open[] = [];
   let active: Open[] = [];
   for (const k of order) {
@@ -57,7 +65,7 @@ export function buildPassages(matches: readonly Match[]): Passage[] {
     const s0 = m.sourcePosition,
       s1 = s0 + L,
       t0 = m.targetPosition,
-      t1 = t0 + L;
+      t1 = t0 + lenOfB(m);
     active = active.filter(p => !p.dead && p.sEnd > s0);
     let host: Open | null = null;
     for (const p of active) {
@@ -71,6 +79,7 @@ export function buildPassages(matches: readonly Match[]): Passage[] {
           host.tEnd = Math.max(host.tEnd, p.tEnd);
           host.windows += p.windows;
           host.simSum += p.simSum;
+          keepSig(host, p.evalue, p.score);
           if (p.maxSim > host.maxSim) {
             host.maxSim = p.maxSim;
             host.best = p.best;
@@ -85,12 +94,13 @@ export function buildPassages(matches: readonly Match[]): Passage[] {
       host.tEnd = Math.max(host.tEnd, t1);
       host.windows++;
       host.simSum += m.similarity;
+      keepSig(host, m.evalue, m.score);
       if (m.similarity > host.maxSim) {
         host.maxSim = m.similarity;
         host.best = m;
       }
     } else {
-      const p: Open = { id: 0, sStart: s0, sEnd: s1, tStart: t0, tEnd: t1, maxSim: m.similarity, meanSim: 0, windows: 1, best: m, simSum: m.similarity, dead: false };
+      const p: Open = { id: 0, sStart: s0, sEnd: s1, tStart: t0, tEnd: t1, maxSim: m.similarity, meanSim: 0, windows: 1, best: m, simSum: m.similarity, dead: false, evalue: m.evalue, score: m.score };
       all.push(p);
       active.push(p);
     }
@@ -99,7 +109,10 @@ export function buildPassages(matches: readonly Match[]): Passage[] {
   const out: Passage[] = [];
   for (const p of all) {
     if (p.dead) continue;
-    out.push({ id: 0, sStart: p.sStart, sEnd: p.sEnd, tStart: p.tStart, tEnd: p.tEnd, maxSim: p.maxSim, meanSim: p.simSum / p.windows, windows: p.windows, best: p.best });
+    const q: Passage = { id: 0, sStart: p.sStart, sEnd: p.sEnd, tStart: p.tStart, tEnd: p.tEnd, maxSim: p.maxSim, meanSim: p.simSum / p.windows, windows: p.windows, best: p.best };
+    if (p.evalue !== undefined) q.evalue = p.evalue;
+    if (p.score !== undefined) q.score = p.score;
+    out.push(q);
   }
   out.sort((a, b) => a.sStart - b.sStart || a.tStart - b.tStart);
   out.forEach((p, i) => (p.id = i));
@@ -279,7 +292,7 @@ export function findUniqueMaterial(matches: readonly Match[], lenA: number, lenB
   for (const m of matches) {
     const L = lenOf(m);
     a.fill(1, Math.max(0, m.sourcePosition), Math.min(lenA, m.sourcePosition + L));
-    b.fill(1, Math.max(0, m.targetPosition), Math.min(lenB, m.targetPosition + L));
+    b.fill(1, Math.max(0, m.targetPosition), Math.min(lenB, m.targetPosition + lenOfB(m)));
   }
   const ra = uncoveredRuns(lenA, a, minLen, keep);
   const rb = uncoveredRuns(lenB, b, minLen, keep);

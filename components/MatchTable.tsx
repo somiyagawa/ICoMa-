@@ -3,6 +3,7 @@ import type { Match } from '../types';
 import type { Language } from '../services/i18n';
 import { fmtInt, tx } from '../services/i18nExtra';
 import { SELECTION, isSameMatch, similarityColor } from './chartTheme';
+import { formatE } from '../services/sia';
 import { KeepGreek, VizPanel } from './VizUI';
 
 /**
@@ -179,13 +180,13 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
                     <span className="font-mono text-[10.5px] text-slate-400 text-right tabular-nums">{mi + 1}</span>
                     <span className="font-mono text-[11px] text-right tabular-nums flex items-center justify-end gap-1 text-slate-700">
                       <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: similarityColor(m.similarity) }} />
-                      {m.similarity.toFixed(1)}
+                      <span title={m.evalue !== undefined ? `E = ${formatE(m.evalue)} · ${m.score ?? ''} bits` : undefined}>{m.similarity.toFixed(1)}</span>
                     </span>
                     <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">
                       {m.sourcePosition + 1}–{m.sourcePosition + L}
                     </span>
                     <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">
-                      {m.targetPosition + 1}–{m.targetPosition + L}
+                      {m.targetPosition + 1}–{m.targetPosition + (m.targetLength ?? L)}
                     </span>
                     <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">{L}</span>
                     <span className="font-coptic text-[12.5px] text-academic-blue truncate" title={m.sourcePhrase}>

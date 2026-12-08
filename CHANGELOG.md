@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.6.0] - 2026-12-08
+### Added
+- **SIA — Significance-tested, Information-weighted Alignment** (`services/sia.ts`; description and evaluation in `docs/SIA.md`), a new collation algorithm and the new default.
+  - **Scoring.** Words are compared as phonetic-folding classes (nomina sacra expanded) weighted by −log₂ p bits. Aligning two words scores s·(Ī − 1) − (1 − s)·2 bits, where s is an orthographic kernel graded by bit-parallel edit distance. Gaps are affine (open 5, extend 1).
+  - **Different word division.** The programme also aligns two or three words with one (concatenation, +1 bit), so differently divided bound groups still align.
+  - **Search.** Rarest-first seeds, plus orthographic and segmentation seeds, are extended without gaps (X-drop), chained co-linearly and aligned in a band (Smith–Waterman–Gotoh, chunked).
+  - **Pieces.** Alignments are reported as pieces, cut at gaps of four or more words and, for long alignments, at sentence or verse ends.
+  - **Significance.** The same search is run three times against β with its words shuffled. The longest witnesses are subsampled and the counts scaled by the size of the search space. An exponential tail is fitted to the top 200 chance scores, giving every alignment an E-value. Only alignments with E ≤ the chosen level are reported: 1, 0.1, 0.01 (default), 10⁻³ or 10⁻⁶. A bigram-preserving null (Altschul–Erickson shuffle via Wilson's algorithm) is implemented but not the default.
+  - **Learned correspondences.** Word pairs that significant alignments (E ≤ 10⁻³) set opposite each other at least three times, and in at least a quarter of either word's aligned occurrences, are added to the kernel, and the search and calibration are repeated. Examples are dialect pairs such as Sahidic ⲁⲩⲱ ~ Bohairic ⲟⲩⲟϩ and ⲛⲧⲉⲩⲛⲟⲩ ~ ⲥⲁⲧⲟⲧϥ.
+- **Evaluation** (`bench/sia/`: scripts and scores; corpus texts not included). The data are Sahidic and Bohairic Mark and 1 Corinthians, planted biblical quotations in Shenoute and Besa versus the Apophthegmata Patrum and saints' lives (four levels of scribal, lexical and word-division changes), and Greek. Mean F1 with default settings:
+  - SIA 0.975;
+  - previous default 0.606;
+  - best single setting of the existing measures 0.855;
+  - per-set oracle 0.914;
+  - Sahidic–Bohairic Mark: SIA 0.901 against an oracle of 0.609.
+- Interface:
+  - SIA controls: E-value level and learning toggle;
+  - an SIA summary with the learned correspondences;
+  - E-values and scores in the match table, the match details and the synopsis;
+  - the last settings are remembered (`icoma-config` in localStorage).
+- Exports:
+  - `e_value` and `score_bits` columns in the match and passage CSV and Excel files;
+  - an Excel sheet "Correspondences";
+  - JSON `engine.sia`;
+  - method, summary and settings for SIA in all reports, in 7 languages;
+  - the TEI header records the significance level.
+
+### Changed
+- `Match.targetLength`: matches may have different lengths in α and β. Passages, coverage, unique material, word alignments, the parallel viewer, charts and exports use it.
+
 ## [3.5.0] - 2026-12-08
 ### Changed — speed for long texts
 - **Bit-parallel edit distance** (`services/bitEdit.ts`): Myers' (1999) bit-vector algorithm in Hyyrö's (2003) formulation, single-block for patterns up to 32 code units and multi-block up to 256 (longer ones fall back to the dynamic-programming routine). The pattern table is cached per α window and cleared entry by entry. Levenshtein, Coptic-aware and character-n-gram scoring, `copticSimilarity`, similar-type lookup and the alignment step all use it; distances are identical to the DP (60,000 randomised checks). Engine time for two 30,000-word witnesses: ≈ 6 s → ≈ 1 s; 100,000 words: ≈ 24 s → ≈ 5 s; 300,000 words: ≈ 150 s (est.) → ≈ 16 s. Matches identical to v3.4.0 for every algorithm (Jaccard: one tie at the cut-off).

@@ -35,11 +35,29 @@ function passageOf(model: ReportModel): Map<Match, number> {
   return out;
 }
 
+/** β length of a match (SIA aligns spans of unequal length). */
+const LB = (m: Match) => Math.max(1, m.targetLength || L(m));
+/** SIA results carry E-values and scores: extra columns. */
+const hasSig = (model: ReportModel) => model.matches.some(m => m.evalue !== undefined);
+
 export function matchesCSV(model: ReportModel): string {
   const pid = passageOf(model);
+  const sig = hasSig(model);
   return toCSV(
-    ['rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text'],
-    model.matches.map((m, i) => [i + 1, m.similarity.toFixed(2), m.sourcePosition + 1, m.sourcePosition + L(m), m.targetPosition + 1, m.targetPosition + L(m), L(m), pid.get(m) ?? '', m.sourcePhrase, m.targetPhrase])
+    ['rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text', ...(sig ? ['e_value', 'score_bits'] : [])],
+    model.matches.map((m, i) => [
+      i + 1,
+      m.similarity.toFixed(2),
+      m.sourcePosition + 1,
+      m.sourcePosition + L(m),
+      m.targetPosition + 1,
+      m.targetPosition + LB(m),
+      L(m),
+      pid.get(m) ?? '',
+      m.sourcePhrase,
+      m.targetPhrase,
+      ...(sig ? [m.evalue !== undefined ? m.evalue.toExponential(2) : '', m.score ?? ''] : []),
+    ])
   );
 }
 
@@ -48,7 +66,7 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const { tokensA, tokensB } = model.result;
   return toCSV(
-    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'shared_words', 'information_bits', 'bits_per_word', 'possibly_formulaic', 'in_common_order', 'drift', 'alpha_text', 'beta_text'],
+    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'shared_words', 'information_bits', 'bits_per_word', 'possibly_formulaic', 'in_common_order', 'drift', 'alpha_text', 'beta_text', ...(hasSig(model) ? ['e_value', 'score_bits'] : [])],
     passages.map(p => {
       const u = diffs.get(p.id);
       return [
@@ -69,6 +87,7 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
         displaced.has(p.id) ? displaced.get(p.id)!.toFixed(3) : '',
         tokenText(tokensA, p.sStart, p.sEnd),
         tokenText(tokensB, p.tStart, p.tEnd),
+        ...(hasSig(model) ? [p.evalue !== undefined ? p.evalue.toExponential(2) : '', p.score ?? ''] : []),
       ];
     })
   );
@@ -123,6 +142,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
   const { tokensA, tokensB } = model.result;
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const pid = passageOf(model);
+  const sig = hasSig(model);
   const sheets: SheetSpec[] = [];
 
   // 1 · Summary (key–value, not a table)
@@ -155,8 +175,21 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: t('lbl.passage'), width: 9, kind: 'int' },
       { header: `α · ${model.witnessA}`, width: 48 },
       { header: `β · ${model.witnessB}`, width: 48 },
+      ...(sig ? [{ header: t('lbl.evalue'), width: 11 }, { header: t('lbl.score'), width: 11, kind: 'dec' as const }] : []),
     ],
-    rows: model.matches.map((m, i) => [i + 1, Math.round(m.similarity * 10) / 10, m.sourcePosition + 1, m.sourcePosition + L(m), m.targetPosition + 1, m.targetPosition + L(m), L(m), pid.get(m), m.sourcePhrase, m.targetPhrase]),
+    rows: model.matches.map((m, i) => [
+      i + 1,
+      Math.round(m.similarity * 10) / 10,
+      m.sourcePosition + 1,
+      m.sourcePosition + L(m),
+      m.targetPosition + 1,
+      m.targetPosition + LB(m),
+      L(m),
+      pid.get(m),
+      m.sourcePhrase,
+      m.targetPhrase,
+      ...(sig ? [m.evalue, m.score] : []),
+    ]),
   });
 
   // 3 · Passages
@@ -179,6 +212,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: t('lbl.drift'), width: 10, kind: 'pct' },
       { header: `α · ${model.witnessA}`, width: 60, kind: 'wrap' },
       { header: `β · ${model.witnessB}`, width: 60, kind: 'wrap' },
+      ...(sig ? [{ header: t('lbl.evalue'), width: 11 }, { header: t('lbl.score'), width: 11, kind: 'dec' as const }] : []),
     ],
     rows: passages.map(p => {
       const u = diffs.get(p.id);
@@ -199,9 +233,24 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
         displaced.get(p.id),
         tokenText(tokensA, p.sStart, p.sEnd, 400),
         tokenText(tokensB, p.tStart, p.tEnd, 400),
+        ...(sig ? [p.evalue, p.score] : []),
       ];
     }),
   });
+
+  // SIA: correspondences learned from the alignments
+  const learned = model.result.stats.engine?.sia?.learned;
+  if (learned?.length)
+    sheets.push({
+      name: t('sheet.learned'),
+      columns: [
+        { header: `α · ${model.witnessA}`, width: 26 },
+        { header: `β · ${model.witnessB}`, width: 26 },
+        { header: t('lbl.aligned'), width: 12, kind: 'int' },
+        { header: t('lbl.learnedSim'), width: 12, kind: 'dec' },
+      ],
+      rows: learned.map(p => [p.a, p.b, p.n, p.s]),
+    });
 
   // 4 · Variants
   const vr = variantRows(model, diffs);
@@ -326,7 +375,8 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
       similarity: Number(m.similarity.toFixed(3)),
       passage: pid.get(m) ?? null,
       alpha: { start: m.sourcePosition + 1, end: m.sourcePosition + L(m), text: m.sourcePhrase },
-      beta: { start: m.targetPosition + 1, end: m.targetPosition + L(m), text: m.targetPhrase },
+      beta: { start: m.targetPosition + 1, end: m.targetPosition + LB(m), text: m.targetPhrase },
+      ...(m.evalue !== undefined ? { eValue: m.evalue, scoreBits: m.score } : {}),
     })),
     passages: passages.map(p => {
       const u = diffs.get(p.id);
@@ -340,6 +390,7 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
         wordAgreement: u ? Number(agreement(u).toFixed(4)) : null,
         inCommonOrder: !displaced.has(p.id),
         drift: displaced.has(p.id) ? Number(displaced.get(p.id)!.toFixed(4)) : null,
+        ...(p.evalue !== undefined ? { eValue: p.evalue, scoreBits: p.score } : {}),
         alignment: u?.map(x => ({
           type: x.kind === 'same' && x.orthographic ? 'orthographic' : x.transposed ? 'transposition' : x.kind,
           ...(x.kind === 'variant' && x.type ? { variantType: x.type } : {}),

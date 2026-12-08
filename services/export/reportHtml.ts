@@ -223,7 +223,7 @@ export function buildHtmlReport(m: ReportModel): string {
             String(i + 1),
             sim(x.similarity),
             `${x.sourcePosition + 1}–${x.sourcePosition + L}`,
-            `${x.targetPosition + 1}–${x.targetPosition + L}`,
+            `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`,
             `<span class="txt">${esc(x.sourcePhrase)}</span>`,
             `<span class="txt">${esc(x.targetPhrase)}</span>`,
           ];

@@ -92,7 +92,7 @@ function buildSideModel(tokens: Token[], other: number, alignments: Alignment[],
   const bestMatchSim = new Float32Array(n).fill(-1);
   matches.forEach((m, k) => {
     const start = side === 'A' ? m.sourcePosition : m.targetPosition;
-    const len = Math.max(1, m.length || 1);
+    const len = Math.max(1, (side === 'B' && m.targetLength) || m.length || 1);
     for (let i = start; i < Math.min(n, start + len); i++) {
       if (m.similarity > bestMatchSim[i]) {
         bestMatchSim[i] = m.similarity;
@@ -251,7 +251,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   const renderTokens = (model: SideModel, side: Side) => {
     const mounted = side === 'A' ? mountedA : mountedB;
     const selStart = selectedMatch ? (side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition) : -1;
-    const selEnd = selectedMatch ? selStart + Math.max(1, selectedMatch.length || 1) : -1;
+    const selEnd = selectedMatch ? selStart + Math.max(1, (side === 'B' && selectedMatch.targetLength) || selectedMatch.length || 1) : -1;
     const blocks: React.ReactNode[] = [];
     for (let from = 0; from < model.tokens.length; from += CHUNK) {
       const to = Math.min(model.tokens.length, from + CHUNK);
@@ -484,7 +484,7 @@ const MinimapCanvas: React.FC<{
     if (selectedMatch) {
       const start = side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition;
       const y0 = (start / total) * h;
-      const y1 = ((start + Math.max(1, selectedMatch.length || 1)) / total) * h;
+      const y1 = ((start + Math.max(1, (side === 'B' && selectedMatch.targetLength) || selectedMatch.length || 1)) / total) * h;
       ctx.fillStyle = SELECTION.fill;
       ctx.fillRect(0, y0, W, Math.max(3, y1 - y0));
     }

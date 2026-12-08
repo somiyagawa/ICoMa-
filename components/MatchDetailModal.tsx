@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { formatE } from '../services/sia';
 import { Match, Token } from '../types';
 import DiffView from './DiffView';
 
@@ -52,7 +53,7 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
   const ctxB = getContextSnippet(tokensB, match.targetPosition, match.length || 4);
 
   const handleCopy = () => {
-    const text = `[${match.similarity.toFixed(1)}% Similarity]\n${witnessAlphaName} (pos ${match.sourcePosition}): "${match.sourcePhrase}"\n${witnessBetaName} (pos ${match.targetPosition}): "${match.targetPhrase}"`;
+    const text = `[${match.similarity.toFixed(1)}% Similarity${match.evalue !== undefined ? `, E = ${formatE(match.evalue)}` : ''}]\n${witnessAlphaName} (pos ${match.sourcePosition}): "${match.sourcePhrase}"\n${witnessBetaName} (pos ${match.targetPosition}): "${match.targetPhrase}"`;
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -80,6 +81,12 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
             <span className="px-2.5 py-0.5 rounded-full bg-academic-red text-white font-mono text-xs font-bold shadow-sm">
               {match.similarity.toFixed(1)}% Similarity
             </span>
+            {match.evalue !== undefined && (
+              <span className="px-2 py-0.5 rounded-full bg-sky-700 text-white font-mono text-xs font-bold shadow-sm" title="SIA: expected number of chance alignments this strong" data-testid="match-evalue">
+                E = {formatE(match.evalue)}
+                {match.score !== undefined && <span className="font-normal opacity-80"> · {match.score} bits</span>}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
             {onPrev && (

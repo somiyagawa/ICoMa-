@@ -250,7 +250,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
           const y0 = zy(d.targetPosition);
           if (x0 > width || y0 > height) continue;
           const w = Math.max(baseCellW, Math.abs(zx(d.sourcePosition + (d.length || 1)) - x0));
-          const h = Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.length || 1)) - y0));
+          const h = Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.targetLength || d.length || 1)) - y0));
           if (x0 + w < 0 || y0 + h < 0) continue;
           if (isSameMatch(selectedMatch, d)) sel = d;
           ctx.globalAlpha = selectedMatch ? 0.3 : 0.88;
@@ -261,7 +261,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
           const x0 = zx(sel.sourcePosition);
           const y0 = zy(sel.targetPosition);
           const w = Math.max(baseCellW + 2, Math.abs(zx(sel.sourcePosition + (sel.length || 1)) - x0));
-          const h = Math.max(baseCellH + 2, Math.abs(zy(sel.targetPosition + (sel.length || 1)) - y0));
+          const h = Math.max(baseCellH + 2, Math.abs(zy(sel.targetPosition + (sel.targetLength || sel.length || 1)) - y0));
           ctx.globalAlpha = 1;
           ctx.fillStyle = SELECTION.fill;
           ctx.fillRect(x0, y0, w, h);
@@ -281,7 +281,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
         .attr('x', d => zx(d.sourcePosition))
         .attr('y', d => zy(d.targetPosition))
         .attr('width', d => Math.max(baseCellW, Math.abs(zx(d.sourcePosition + (d.length || 1)) - zx(d.sourcePosition))))
-        .attr('height', d => Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.length || 1)) - zy(d.targetPosition))))
+        .attr('height', d => Math.max(baseCellH, Math.abs(zy(d.targetPosition + (d.targetLength || d.length || 1)) - zy(d.targetPosition))))
         .attr('rx', 1)
         .attr('fill', d => (isSameMatch(selectedMatch, d) ? SELECTION.fill : similarityColor(d.similarity)))
         .attr('stroke', d => (isSameMatch(selectedMatch, d) ? SELECTION.ring : 'none'))

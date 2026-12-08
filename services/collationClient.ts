@@ -41,7 +41,7 @@ const makeWorker = () => new Worker(new URL('./collation.worker.ts', import.meta
  * off once α has some tens of thousands of words.
  */
 export function parallelWorkers(textA: string, textB: string, config: EngineConfig): number {
-  if (config.algorithm === 'smith-waterman' || config.algorithm === 'onnx-semantic') return 1;
+  if (config.algorithm === 'smith-waterman' || config.algorithm === 'onnx-semantic' || config.algorithm === 'sia') return 1;
   if (textA.length + textB.length < 150_000) return 1;
   const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
   const bySize = Math.max(1, Math.floor(textA.length / 50_000)); // ≥ ~8k words of α per worker

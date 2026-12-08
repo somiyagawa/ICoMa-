@@ -264,7 +264,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
     if (activeFocus) {
       const len = Math.max(1, activeFocus.length || 1);
       const cx1 = Math.min(layout.width, ((activeFocus.sourcePosition + len / 2) / sourceLength) * layout.width);
-      const cx2 = Math.min(layout.width, ((activeFocus.targetPosition + len / 2) / targetLength) * layout.width);
+      const cx2 = Math.min(layout.width, ((activeFocus.targetPosition + (activeFocus.targetLength || len) / 2) / targetLength) * layout.width);
       const midY = (layout.y1 + layout.y2) / 2;
       layer
         .append('path')

@@ -39,6 +39,8 @@ import { buildReportModel, safeStem, ICOMA_VERSION } from './services/export/rep
 import { passageDiffs } from './services/export/tei';
 import { produce, saveBlob, type ExportFormat } from './services/export/exportService';
 import { fmtInt, tx } from './services/i18nExtra';
+import { SIA_LEVELS, formatE } from './services/sia';
+import SiaSummary from './components/SiaSummary';
 
 const EXAMPLES = {
   english_long: {
@@ -254,7 +256,7 @@ interface ImportNotice {
   tei?: { reading: TeiReading };
 }
 
-const ALGORITHMS: AnalysisConfig['algorithm'][] = ['char-ngram', 'word-ngram', 'jaccard', 'levenshtein', 'coptic-aware', 'smith-waterman', 'fasttext', 'word2vec', 'onnx-semantic'];
+const ALGORITHMS: AnalysisConfig['algorithm'][] = ['sia', 'char-ngram', 'word-ngram', 'jaccard', 'levenshtein', 'coptic-aware', 'smith-waterman', 'fasttext', 'word2vec', 'onnx-semantic'];
 const SCRIPT_MODES: AnalysisConfig['scriptMode'][] = ['auto', 'coptic', 'mixed', 'latin'];
 
 /** Settings from a package are applied only where they are valid. */
@@ -265,6 +267,8 @@ function sanitizeConfig(prev: AnalysisConfig, c: Partial<AnalysisConfig>): Analy
     threshold: num(c.threshold, 0, 100, prev.threshold),
     algorithm: ALGORITHMS.includes(c.algorithm as AnalysisConfig['algorithm']) ? (c.algorithm as AnalysisConfig['algorithm']) : prev.algorithm,
     scriptMode: SCRIPT_MODES.includes(c.scriptMode as AnalysisConfig['scriptMode']) ? (c.scriptMode as AnalysisConfig['scriptMode']) : prev.scriptMode,
+    significance: (SIA_LEVELS as readonly number[]).includes(c.significance as number) ? (c.significance as number) : prev.significance,
+    learn: typeof c.learn === 'boolean' ? c.learn : prev.learn,
     // a package without a profile was collated without one
     normalize:
       c.normalize && typeof c.normalize === 'object'
@@ -348,12 +352,24 @@ const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismis
 const App: React.FC = () => {
   const [sourceText, setSourceText] = useState('');
   const [targetText, setTargetText] = useState('');
-  const [config, setConfig] = useState<AnalysisConfig>({
-    windowSize: 4,
-    threshold: 60,
-    algorithm: 'levenshtein',
-    scriptMode: 'auto'
+  const [config, setConfig] = useState<AnalysisConfig>(() => {
+    const base: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01, learn: true };
+    // the last settings used in this browser
+    try {
+      const saved = localStorage.getItem('icoma-config');
+      if (saved) return sanitizeConfig(base, JSON.parse(saved));
+    } catch {
+      /* private mode or malformed: defaults */
+    }
+    return base;
   });
+  useEffect(() => {
+    try {
+      localStorage.setItem('icoma-config', JSON.stringify(config));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [config]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
@@ -1014,7 +1030,7 @@ const App: React.FC = () => {
               </span>
               <span className="text-gray-300 hidden sm:inline">|</span>
               <span className="font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
-                {config.algorithm} • ≥{config.threshold}% • N={config.windowSize}
+                {config.algorithm === 'sia' ? `SIA • E ≤ ${formatE(config.significance ?? 0.01)}` : `${config.algorithm} • ≥${config.threshold}% • N=${config.windowSize}`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1227,6 +1243,7 @@ const App: React.FC = () => {
                   <div>
                     <label className="block text-[11px] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
                     <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
+                      <option value="sia">{tx(lang, 'algo.sia')}</option>
                       <option value="smith-waterman">{t(lang, 'Smith-Waterman (Local Alignment)')}</option>
                       <option value="coptic-aware">{t(lang, 'Coptic-Aware (Vowel & Mark Norm)')}</option>
                       <option value="levenshtein">{t(lang, 'Levenshtein (Edit Distance)')}</option>
@@ -1238,6 +1255,36 @@ const App: React.FC = () => {
                       <option value="onnx-semantic">{t(lang, 'ONNX Semantic (Local Embedding)')}</option>
                     </select>
                   </div>
+                  {config.algorithm === 'sia' ? (
+                    <div data-testid="sia-controls">
+                      <div className="flex items-center gap-4">
+                        <div className="flex-1">
+                          <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5" htmlFor="sia-level">
+                            {tx(lang, 'sia.level')}
+                          </label>
+                          <select
+                            id="sia-level"
+                            data-testid="sia-level"
+                            value={config.significance ?? 0.01}
+                            onChange={e => setConfig({ ...config, significance: Number(e.target.value) })}
+                            className="w-full p-2 border border-gray-200 rounded-md text-xs bg-white font-mono shadow-sm"
+                          >
+                            {SIA_LEVELS.map(v => (
+                              <option key={v} value={v}>
+                                E ≤ {formatE(v)}
+                                {v === 0.01 ? ` (${tx(lang, 'sia.level.default')})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[11px] text-gray-600 pt-5 cursor-pointer select-none" title={tx(lang, 'sia.learn.title')}>
+                          <input type="checkbox" data-testid="sia-learn" checked={config.learn !== false} onChange={e => setConfig({ ...config, learn: e.target.checked })} className="accent-academic-gold" />
+                          {tx(lang, 'sia.learn')}
+                        </label>
+                      </div>
+                      <p className="text-[9.5px] leading-snug text-gray-400 mt-1">{tx(lang, 'sia.level.note')}</p>
+                    </div>
+                  ) : (
                   <div className="flex items-center gap-5">
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-1.5">
@@ -1259,6 +1306,7 @@ const App: React.FC = () => {
                       <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
                     </div>
                   </div>
+                  )}
                   <div data-testid="normalization">
                     <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'norm.title')}</label>
                     <div className="flex flex-wrap gap-1.5">
@@ -1323,10 +1371,10 @@ const App: React.FC = () => {
             <div className="bg-academic-blue p-5 border border-academic-lightBlue rounded-md shadow-sm">
                <h3 className="text-xs font-bold text-amber-300 uppercase mb-2 tracking-widest flex items-center gap-2">
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" fillRule="evenodd" clipRule="evenodd"></path></svg>
-                  {t(lang, 'N-Gram Definition')}
+                  {config.algorithm === 'sia' ? tx(lang, 'sia.def.title') : t(lang, 'N-Gram Definition')}
                </h3>
                <p className="text-[11px] leading-relaxed text-slate-300 font-sans italic">
-                 {t(lang, 'N-Gram Definition Text')}
+                 {config.algorithm === 'sia' ? tx(lang, 'sia.def') : t(lang, 'N-Gram Definition Text')}
                </p>
             </div>
           </div>
@@ -1379,7 +1427,8 @@ const App: React.FC = () => {
                </div>
             </div>
 
-            {result.stats.engine && (result.stats.engine.mode === 'indexed' || result.stats.engine.truncated) && (
+            {result.stats.engine?.sia && <SiaSummary lang={lang} sia={result.stats.engine.sia} elapsedMs={result.stats.engine.elapsedMs} kept={result.stats.engine.kept} />}
+            {result.stats.engine && !result.stats.engine.sia && (result.stats.engine.mode === 'indexed' || result.stats.engine.truncated) && (
               <div className="-mt-3 px-4 py-2.5 rounded-md border border-amber-200 bg-amber-50/70 text-[11.5px] leading-relaxed text-amber-900 font-sans flex gap-2.5" role="note" data-testid="engine-notice">
                 <svg className="w-4 h-4 shrink-0 mt-px text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 <div>
@@ -1795,6 +1844,16 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.6.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>SIA, a new collation algorithm</strong> (Significance-tested, Information-weighted Alignment), now the default. Instead of fixed windows and a similarity threshold it aligns stretches of any length, weighs every shared word by its rarity (−log₂ p bits) and its spelling similarity after phonetic folding, and reports an alignment only if it is statistically significant: the same search is repeated against β with its words shuffled, and every alignment receives an <strong>E-value</strong> (the number of alignments this strong expected by chance in a comparison of this size).</li>
+                  <li><strong>Different word division</strong>: two or three words of one witness may stand against one word of the other, so bound groups divided differently by different editions (ⲛⲛⲉ ϣ ⲡⲁⲓ ϣⲱⲡⲉ / ⲛⲛⲉϣⲡⲁⲓϣⲱⲡⲉ) still align. Supralinear <strong>nomina sacra</strong> (ⲓ̅ⲥ̅, ⲡⲛ̅ⲧ̅ⲉ̅, θ̅ς̅ …) are expanded.</li>
+                  <li><strong>Learned correspondences</strong>: word pairs that the significant alignments keep setting opposite each other are learned from the texts themselves and used in a second search; for Sahidic against Bohairic Mark these include ⲁⲩⲱ ~ ⲟⲩⲟϩ, ⲛⲧⲉⲩⲛⲟⲩ ~ ⲥⲁⲧⲟⲧϥ, ⲁϥⲃⲱⲕ ~ ⲁϥϣⲉ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ. Shown after the collation and exported (Excel sheet “Correspondences”, JSON).</li>
+                  <li>Evaluated on Coptic SCRIPTORIUM texts (Sahidic and Bohairic Mark and 1 Corinthians; planted biblical quotations in Shenoute and the monastic lives with scribal, lexical and word-division changes) and on Greek: mean F1 0.975 with default settings, against 0.61 for the previous default and 0.91 for the best existing measure chosen afresh for each test with hindsight; Sahidic–Bohairic Mark 0.90 (previously at best 0.61).</li>
+                  <li>E-values and scores in the match table, the match details and the synopsis, in CSV, Excel and JSON; the reports describe the method, the significance model and the learned correspondences. The last settings used are remembered in the browser.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.5.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

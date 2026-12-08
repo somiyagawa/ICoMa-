@@ -8,7 +8,8 @@ Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsuk
 
 *   **Multilingual Support:** Built-in tokenization and normalization for various scripts (Latin, Greek, Coptic, CJK, Arabic, Hebrew, Syriac, Devanagari, etc.).
 *   **Multiple Algorithms:**
-    *   Jaccard (Set Similarity) - *Default*
+    *   **SIA — Significance-tested, Information-weighted Alignment** - *Default* (see [docs/SIA.md](docs/SIA.md)): variable-length local alignment weighted by word information, tolerant of different word division, with E-values from a shuffled-text null model and word correspondences (e.g. dialect forms) learned from the texts themselves
+    *   Jaccard (Set Similarity)
     *   Smith-Waterman (Local Alignment)
     *   Levenshtein (Edit Distance)
     *   N-gram (Character & Word level)

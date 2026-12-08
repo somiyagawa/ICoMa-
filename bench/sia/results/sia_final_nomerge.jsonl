@@ -1,0 +1,9 @@
+{"set":"syn-light","algo":"sia","w":4,"t":0,"ms":2727,"matches":81,"R":1,"P":0.988,"F1":0.994,"tR":0.997,"tP":0.994,"tF1":0.996,"passages":81}
+{"set":"syn-medium","algo":"sia","w":4,"t":0,"ms":2548,"matches":88,"R":0.988,"P":1,"F1":0.994,"tR":0.955,"tP":0.994,"tF1":0.974,"passages":88}
+{"set":"syn-heavy","algo":"sia","w":4,"t":0,"ms":2655,"matches":76,"R":0.863,"P":0.987,"F1":0.92,"tR":0.851,"tP":0.992,"tF1":0.916,"passages":76}
+{"set":"syn-reseg","algo":"sia","w":4,"t":0,"ms":2554,"matches":59,"R":0.575,"P":0.983,"F1":0.726,"tR":0.499,"tP":0.996,"tF1":0.665,"passages":58}
+{"set":"grc-light","algo":"sia","w":4,"t":0,"ms":658,"matches":60,"R":1,"P":1,"F1":1,"tR":0.992,"tP":0.994,"tF1":0.993,"passages":60}
+{"set":"grc-medium","algo":"sia","w":4,"t":0,"ms":525,"matches":62,"R":1,"P":1,"F1":1,"tR":0.987,"tP":0.978,"tF1":0.983,"passages":62}
+{"set":"grc-heavy","algo":"sia","w":4,"t":0,"ms":529,"matches":58,"R":0.967,"P":1,"F1":0.983,"tR":0.96,"tP":0.979,"tF1":0.97,"passages":58}
+{"set":"real-mark","algo":"sia","w":4,"t":0,"ms":1759,"matches":369,"R":0.829,"P":0.969,"F1":0.894,"passages":337}
+{"set":"real-1cor","algo":"sia","w":4,"t":0,"ms":1205,"matches":207,"R":0.917,"P":0.987,"F1":0.951,"passages":191}

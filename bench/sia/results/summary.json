@@ -1,0 +1,57 @@
+{
+ "sets": [
+  "syn-light",
+  "syn-medium",
+  "syn-heavy",
+  "syn-reseg",
+  "grc-light",
+  "grc-medium",
+  "grc-heavy",
+  "real-mark",
+  "real-1cor"
+ ],
+ "default": {
+  "syn-light": 0.392,
+  "syn-medium": 0.527,
+  "syn-heavy": 0.565,
+  "syn-reseg": 0.533,
+  "grc-light": 0.743,
+  "grc-medium": 0.888,
+  "grc-heavy": 0.86,
+  "real-mark": 0.399,
+  "real-1cor": 0.548
+ },
+ "global": {
+  "syn-light": 0.933,
+  "syn-medium": 0.955,
+  "syn-heavy": 0.949,
+  "syn-reseg": 0.945,
+  "grc-light": 0.977,
+  "grc-medium": 0.978,
+  "grc-heavy": 0.957,
+  "real-mark": 0.419,
+  "real-1cor": 0.584
+ },
+ "oracle": {
+  "syn-light": 1,
+  "syn-medium": 0.981,
+  "syn-heavy": 0.949,
+  "syn-reseg": 0.96,
+  "grc-light": 1,
+  "grc-medium": 0.983,
+  "grc-heavy": 0.969,
+  "real-mark": 0.609,
+  "real-1cor": 0.779
+ },
+ "sia": {
+  "syn-light": 0.994,
+  "syn-medium": 0.994,
+  "syn-heavy": 0.981,
+  "syn-reseg": 0.974,
+  "grc-light": 1,
+  "grc-medium": 1,
+  "grc-heavy": 0.983,
+  "real-mark": 0.901,
+  "real-1cor": 0.95
+ }
+}

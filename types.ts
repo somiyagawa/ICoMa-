@@ -25,10 +25,15 @@ export interface Match {
   sourcePosition: number; // Token index start
   targetPosition: number; // Token index start
   length?: number; // Number of tokens in the match (crucial for SW)
+  /** β tokens in the match when it differs from α's (SIA aligns spans of unequal length). */
+  targetLength?: number;
+  /** SIA: alignment score in bits and its E-value (chance alignments this strong expected). */
+  score?: number;
+  evalue?: number;
 }
 
 // Renamed 'passim' -> 'char-ngram', 'tracer' -> 'word-ngram'
-export type AlgorithmType = 'char-ngram' | 'word-ngram' | 'jaccard' | 'levenshtein' | 'coptic-aware' | 'smith-waterman' | 'fasttext' | 'word2vec' | 'onnx-semantic';
+export type AlgorithmType = 'sia' | 'char-ngram' | 'word-ngram' | 'jaccard' | 'levenshtein' | 'coptic-aware' | 'smith-waterman' | 'fasttext' | 'word2vec' | 'onnx-semantic';
 export type ScriptMode = 'auto' | 'coptic' | 'mixed' | 'latin';
 
 export interface AnalysisConfig {
@@ -38,6 +43,10 @@ export interface AnalysisConfig {
   scriptMode: ScriptMode;
   /** Optional normalisation profiles for matching (absent = case-folding only). */
   normalize?: NormalizeOptions;
+  /** SIA: report alignments with E-value ≤ this (default 0.01). */
+  significance?: number;
+  /** SIA: learn word correspondences from the alignments and search again (default on). */
+  learn?: boolean;
 }
 
 export interface AnalysisStats {
@@ -57,6 +66,22 @@ export interface AnalysisStats {
     tokensB: number;
     /** Workers that scanned α in parallel. */
     workers?: number;
+    /** SIA: significance model and search statistics. */
+    sia?: {
+      eValue: number;
+      lambda: number;
+      scoreAtE: number;
+      nullHsps: number;
+      reported: number;
+      candidates: number;
+      seeds: number;
+      regions: number;
+      cells: number;
+      u: number;
+      rateU: number;
+      passes?: number;
+      learned?: { a: string; b: string; n: number; s: number }[];
+    };
   };
 }
 

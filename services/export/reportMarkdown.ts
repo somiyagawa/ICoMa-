@@ -118,7 +118,7 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
       [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
       m.topMatches.map((x, i) => {
         const L = Math.max(1, x.length || 1);
-        return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + L}`, x.sourcePhrase, x.targetPhrase];
+        return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
       }),
       ['r', 'r', 'l', 'l', 'l', 'l']
     ),

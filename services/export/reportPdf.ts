@@ -560,7 +560,7 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
     [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
     m.topMatches.map((x, i) => {
       const L = Math.max(1, x.length || 1);
-      return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + L}`, x.sourcePhrase, x.targetPhrase];
+      return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
     }),
     { widths: [9, 12, 18, 18, 'auto', 'auto'], numCols: [0, 1], fontSize: 8 }
   );

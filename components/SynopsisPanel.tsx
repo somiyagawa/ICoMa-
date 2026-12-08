@@ -1,6 +1,7 @@
 import React, { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Match, Token } from '../types';
 import type { Passage } from '../services/insights';
+import { formatE } from '../services/sia';
 import type { Language } from '../services/i18n';
 import { fmtInt, tx } from '../services/i18nExtra';
 import { rt } from '../services/export/reportStrings';
@@ -308,6 +309,11 @@ const PassageHeader: React.FC<{
     {p.bits !== undefined && (
       <span className="tabular-nums" title={tx(lang, 'syn.bits.title')} data-testid="syn-bits">
         {tx(lang, 'syn.bits', { b: fmtInt(lang, Math.round(p.bits)) })}
+      </span>
+    )}
+    {p.evalue !== undefined && (
+      <span className="tabular-nums text-sky-800" title={tx(lang, 'syn.evalue.title')} data-testid="syn-evalue">
+        E = {formatE(p.evalue)}
       </span>
     )}
     {p.formulaic && (

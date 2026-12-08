@@ -26,6 +26,7 @@
  */
 import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
 import { BitEdit, bitEditSimilarity } from './bitEdit';
+import { runSia, SIA_DEFAULTS as SIA_LEVEL, type SiaParams, type SiaStats } from './sia';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -45,6 +46,10 @@ export interface EngineConfig {
   algorithm: AlgorithmType;
   scriptMode: ScriptMode;
   normalize?: NormalizeOptions;
+  /** SIA: E-value level. */
+  significance?: number;
+  /** SIA: substitution learning. */
+  learn?: boolean;
 }
 
 export interface EngineOptions {
@@ -59,6 +64,8 @@ export interface EngineOptions {
   anchorCap?: number;
   /** Experiments: ceiling on the β frequency of spelling-variant types used as anchors. */
   variantCap?: number;
+  /** SIA parameters (significance level, segmentation tolerance …). */
+  sia?: Partial<SiaParams>;
 }
 
 export interface EngineInfo {
@@ -72,6 +79,8 @@ export interface EngineInfo {
   tokensB: number;
   /** Workers that scanned α in parallel (absent or 1: a single worker). */
   workers?: number;
+  /** SIA: search and significance model. */
+  sia?: SiaStats & { eValue: number };
 }
 
 export class CollationCancelled extends Error {
@@ -1093,12 +1102,16 @@ function buildAlignments(tokensA: Token[], tokensB: Token[], matches: Match[], I
   for (const mt of ordered) {
     if (alignments.length >= MAX_ALIGNMENTS) break;
     const len = Math.max(1, mt.length || 1);
+    const lenB = Math.max(1, mt.targetLength || len);
     for (let k = 0; k < len; k++) {
       const i = mt.sourcePosition + k;
       if (i >= tokensA.length) break;
       let best = -1;
       let bestSim = 0;
-      for (let l = 0; l < len; l++) {
+      // unequal spans (SIA): look near the proportional position only
+      const l0 = lenB === len ? 0 : Math.max(0, Math.floor((k * lenB) / len) - 6);
+      const l1 = lenB === len ? lenB : Math.min(lenB, Math.floor((k * lenB) / len) + 7);
+      for (let l = l0; l < l1; l++) {
         const j = mt.targetPosition + l;
         if (j >= TB) break;
         const s = I.idsA[i] === I.idsB[j] ? 100 : fastEditSimilarity(tokensA[i].normalized, tokensB[j].normalized, 60);
@@ -1123,12 +1136,24 @@ export interface PreparedCollation {
   tokensB: Token[];
   I: Interned;
   t0: number;
+  /** α tokens followed by a sentence/verse/line end (SIA cuts long alignments there). */
+  breaksA?: Uint8Array;
+}
+
+/** Sentence, verse and line ends between consecutive tokens. */
+const BREAK_CHARS = /[\n.;:!?\u00b7\u0387\u037e\u0589\u061f\u06d4\u0700-\u0702\u1362\u1367\u2cf9-\u2cfe\u3002\uff01\uff1f\u2e3c]/;
+function sentenceBreaks(text: string, tokens: Token[]): Uint8Array {
+  const out = new Uint8Array(tokens.length);
+  for (let i = 0; i + 1 < tokens.length; i++) if (BREAK_CHARS.test(text.slice(tokens[i].end, tokens[i + 1].start))) out[i] = 1;
+  if (tokens.length) out[tokens.length - 1] = 1;
+  return out;
 }
 
 export interface PartialMatches {
   matches: Match[];
   found: number;
   mode: 'exhaustive' | 'indexed';
+  sia?: SiaStats & { eValue: number };
 }
 
 /** Tokenise and intern both witnesses (every worker does this for itself). */
@@ -1140,12 +1165,46 @@ export function prepareCollation(textA: string, textB: string, cfg: EngineConfig
   if (opts.shouldCancel?.()) throw new CollationCancelled();
   const I = intern(tokensA, tokensB);
   opts.onProgress?.(0.04, 'Indexing');
-  return { tokensA, tokensB, I, t0 };
+  const breaksA = cfg.algorithm === 'sia' ? sentenceBreaks(textA.normalize('NFC'), tokensA) : undefined;
+  return { tokensA, tokensB, I, t0, breaksA };
 }
 
 /** Find matches for all of α, or for `opts.range` of it. */
 export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions = {}): PartialMatches {
-  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, cfg.threshold);
+  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, cfg.algorithm === 'sia' ? 0 : cfg.threshold);
+  if (cfg.algorithm === 'sia') {
+    const { tokensA, tokensB } = prep;
+    const params: Partial<SiaParams> = { ...(opts.sia || {}) };
+    if (cfg.significance && cfg.significance > 0) params.eValue = cfg.significance;
+    if (cfg.learn === false) params.learn = false;
+    const res = runSia(tokensA, tokensB, {
+      params,
+      breaksA: prep.breaksA,
+      onProgress: opts.onProgress,
+      shouldCancel: opts.shouldCancel,
+      cancelled: () => new CollationCancelled(),
+    });
+    const phrase = (tokens: Token[], s: number, e: number) => {
+      const out: string[] = [];
+      for (let k = s; k <= e && k < tokens.length && out.length < 400; k++) out.push(tokens[k].text);
+      return out.join(' ');
+    };
+    for (const h of res.hits)
+      collector.add({
+        sourceIndex: h.sa,
+        targetIndex: h.sb,
+        sourcePhrase: phrase(tokensA, h.sa, h.ea),
+        targetPhrase: phrase(tokensB, h.sb, h.eb),
+        similarity: Math.round(h.similarity * 10) / 10,
+        sourcePosition: h.sa,
+        targetPosition: h.sb,
+        length: h.ea - h.sa + 1,
+        targetLength: h.eb - h.sb + 1,
+        score: Math.round(h.score * 10) / 10,
+        evalue: h.evalue,
+      });
+    return { matches: collector.result(), found: collector.found, mode: 'indexed', sia: { ...res.stats, eValue: { ...SIA_LEVEL, ...params }.eValue } };
+  }
   const mode =
     cfg.algorithm === 'smith-waterman'
       ? runSmithWaterman(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts)
@@ -1185,10 +1244,9 @@ export function finishCollation(prep: PreparedCollation, cfg: EngineConfig, part
   for (const mt of matches) {
     simSum += mt.similarity;
     const len = mt.length || cfg.windowSize;
-    for (let k = 0; k < len; k++) {
-      if (mt.sourcePosition + k < tokensA.length) coveredA[mt.sourcePosition + k] = 1;
-      if (mt.targetPosition + k < tokensB.length) coveredB[mt.targetPosition + k] = 1;
-    }
+    const lenB = mt.targetLength || len;
+    for (let k = 0; k < len; k++) if (mt.sourcePosition + k < tokensA.length) coveredA[mt.sourcePosition + k] = 1;
+    for (let k = 0; k < lenB; k++) if (mt.targetPosition + k < tokensB.length) coveredB[mt.targetPosition + k] = 1;
   }
   let cA = 0;
   let cB = 0;
@@ -1210,6 +1268,7 @@ export function finishCollation(prep: PreparedCollation, cfg: EngineConfig, part
     tokensA: tokensA.length,
     tokensB: tokensB.length,
   };
+  if (part.sia) engine.sia = part.sia;
   opts.onProgress?.(1, 'Done');
 
   return {

@@ -3,6 +3,7 @@
  * (HTML, PDF, Word, LaTeX, Markdown) and the research package. Building it is
  * linear in the number of matches; the synopsis diffs are bounded per passage.
  */
+import { formatE } from '../sia';
 import { hasNormalization, NORMALIZE_KEYS } from '../normalize';
 import type { AnalysisConfig, AnalysisResult, Match, Token } from '../../types';
 import type { Language } from '../i18n';
@@ -13,11 +14,12 @@ import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 
-export const ICOMA_VERSION = '3.5.0';
+export const ICOMA_VERSION = '3.6.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
 export const ALGORITHM_NAMES: Record<string, string> = {
+  sia: 'SIA (Significance-tested Information-weighted Alignment)',
   'char-ngram': 'Character-Level N-Gram',
   'word-ngram': 'Word-Level N-Gram',
   jaccard: 'Jaccard (Set Similarity)',
@@ -138,8 +140,15 @@ export function buildReportModel(input: ReportInput): ReportModel {
 
   const settings: Row[] = [
     { label: t('lbl.algorithm'), value: algorithmName },
-    { label: t('lbl.window'), value: String(config.windowSize) },
-    { label: t('lbl.threshold'), value: `${config.threshold} %` },
+    ...(config.algorithm === 'sia'
+      ? [
+          { label: t('lbl.evalueLevel'), value: `E ≤ ${formatE(config.significance ?? 0.01)}` },
+          { label: t('lbl.learn'), value: config.learn === false ? '—' : '✓' },
+        ]
+      : [
+          { label: t('lbl.window'), value: String(config.windowSize) },
+          { label: t('lbl.threshold'), value: `${config.threshold} %` },
+        ]),
     { label: t('lbl.script'), value: config.scriptMode },
     {
       label: t('lbl.norm'),
@@ -180,7 +189,11 @@ export function buildReportModel(input: ReportInput): ReportModel {
   const A = input.witnessA,
     B = input.witnessB;
   const summary: string[] = [];
-  summary.push(t('sum.1', { A, B, nA: fmtInt(lenA), nB: fmtInt(lenB), algo: algorithmName, w: config.windowSize, th: config.threshold }));
+  summary.push(
+    config.algorithm === 'sia'
+      ? t('sum.1sia', { A, B, nA: fmtInt(lenA), nB: fmtInt(lenB), e: formatE(config.significance ?? 0.01) })
+      : t('sum.1', { A, B, nA: fmtInt(lenA), nB: fmtInt(lenB), algo: algorithmName, w: config.windowSize, th: config.threshold })
+  );
   if (matches.length) {
     summary.push(
       t('sum.2', {
@@ -208,15 +221,27 @@ export function buildReportModel(input: ReportInput): ReportModel {
       summary.push(t('sum.5', { f: fmtInt(formulae.length), phrase: f.text, oa: f.occurrencesA, ob: f.occurrencesB }));
     }
   }
-  if (engine && (engine.mode === 'indexed' || engine.truncated)) summary.push(t('sum.6', { found: fmtInt(engine.totalFound), kept: fmtInt(engine.kept) }));
+  const sia = engine?.sia;
+  if (engine && !sia && (engine.mode === 'indexed' || engine.truncated)) summary.push(t('sum.6', { found: fmtInt(engine.totalFound), kept: fmtInt(engine.kept) }));
+  if (sia) summary.push(t('sum.sia', { n: fmtInt(engine!.kept), e: formatE(sia.eValue), s: sia.scoreAtE.toFixed(1) }));
 
-  const method = [
-    t('meth.1', { w: config.windowSize, th: config.threshold }),
-    t('meth.algo', { desc: t(`algo.${config.algorithm}`) }),
-    t('meth.2'),
-    t('meth.3', { max: fmtInt(engine?.maxMatches ?? DEFAULT_MAX_MATCHES) }),
-    t('meth.4'),
-  ];
+  const method = sia
+    ? [
+        t('meth.sia.1'),
+        t('meth.sia.2', { e: formatE(sia.eValue), s: sia.scoreAtE.toFixed(1), l: sia.lambda.toFixed(2), k: fmtInt(sia.nullHsps) }),
+        ...(sia.learned?.length
+          ? [t('meth.sia.3', { n: fmtInt(sia.learned.length), ex: sia.learned.slice(0, 12).map(p => `${p.a} ~ ${p.b}`).join('; ') })]
+          : []),
+        t('meth.2'),
+        t('meth.4'),
+      ]
+    : [
+        t('meth.1', { w: config.windowSize, th: config.threshold }),
+        t('meth.algo', { desc: t(`algo.${config.algorithm}`) }),
+        t('meth.2'),
+        t('meth.3', { max: fmtInt(engine?.maxMatches ?? DEFAULT_MAX_MATCHES) }),
+        t('meth.4'),
+      ];
 
   // Synopsis: the longest, closest passages, shown in α order
   // most significant first: information shared (rare words weigh more), then extent × similarity

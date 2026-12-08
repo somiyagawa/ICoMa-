@@ -154,6 +154,19 @@ const en: Dict = {
   "lbl.bitsPerWord": "Bits per word",
   "lbl.formulaic": "possibly formulaic",
   "meth.4": "Each passage is weighted by the information its two spans share: Σ −log₂ p(w) over the words both contain, with word probabilities estimated from both texts. Rare shared words therefore count for more than common ones; passages with fewer than eight shared words whose mean information lies well below the texts’ average are marked as possibly formulaic. Inside each passage the words are aligned (longest common subsequence, then similarity-based pairing within substitutions and detection of moved words), and every difference is classified heuristically as orthographic, spelling (equal after phonetic folding), word form, lexical, or transposition; omissions and additions that a mechanical slip would explain are marked homoeoteleuton, homoeoarcton, haplography or dittography. These labels describe possibilities, not editorial decisions.",
+  "algo.sia": "significance-tested, information-weighted local alignment (SIA)",
+  "sum.1sia": "{A} ({nA} tokens) and {B} ({nB} tokens) were collated with SIA, reporting alignments significant at E ≤ {e}.",
+  "sum.sia": "Alignments reaching the significance level E ≤ {e}: {n} (in this comparison a score of at least {s} bits).",
+  "meth.sia.1": "The witnesses were collated with SIA (Significance-tested, Information-weighted Alignment), developed for ICoMa. Words are compared as classes after phonetic folding (vowel interchange, iotacism, aspirates, ϯ = ⲧⲓ …), with supralinear contractions of nomina sacra expanded. Each class weighs −log₂ p bits, p estimated from both texts, so that a shared rare word counts for more than a shared common one. Aligning two words scores s·(Ī − 1) − (1 − s)·2 bits, where s is their orthographic similarity (1 if equal, graded by edit distance) and Ī their mean information; a gap costs 5 bits to open and 1 bit per further word. The alignment may also set two or three words of one witness against one word of the other, so that a different division of bound groups does not break it. Candidate regions are found from rare shared words, extended without gaps, chained along neighbouring diagonals and aligned with a banded local alignment (Smith–Waterman–Gotoh); long alignments are divided at sentence or verse ends.",
+  "meth.sia.2": "Significance: the same search was run three times against β with its words in random order. The scores of these chance alignments have an exponential tail (decay λ = {l} per bit, from {k} chance alignments), from which every alignment receives an E-value, the number of alignments at least as strong expected by chance in a comparison of this size. Only alignments with E ≤ {e} are reported, which here required a score of at least {s} bits; no window size or similarity threshold is involved. Similarity is the share of the two spans' information that the alignment accounts for.",
+  "meth.sia.3": "Correspondence learning: word pairs that the significant alignments (E ≤ 10⁻³) set opposite each other at least three times, and in at least a quarter of either word's aligned occurrences, were treated as similar in a second search with a new significance calibration. {n} correspondences were learned, among them: {ex}.",
+  "lbl.evalue": "E-value",
+  "lbl.score": "Score (bits)",
+  "lbl.evalueLevel": "Significance level",
+  "lbl.learn": "Correspondence learning",
+  "lbl.aligned": "Times aligned",
+  "lbl.learnedSim": "Similarity",
+  "sheet.learned": "Correspondences",
 };
 
 const ja: Dict = {
@@ -301,6 +314,19 @@ const ja: Dict = {
   "lbl.bitsPerWord": "1 語あたりビット",
   "lbl.formulaic": "定型句の可能性",
   "meth.4": "各並行箇所は、2 つの範囲が共有する語の情報量（両方に含まれる語について Σ −log₂ p(w)、語の確率は両テクストから推定）で重み付けしています。そのため共有された稀な語は頻出語より重く数えられます。共有語が 8 語未満で、1 語あたりの情報量がテクスト全体の平均を大きく下回る箇所は「定型句の可能性」として示します。各並行箇所の中では語を整列し（最長共通部分列のうえで、置換内の類似語の対応づけと語の移動の検出を行う）、すべての差異を表記・綴り（音韻的同一視で一致）・語形・語彙・語順の入れ替えに経験的に分類します。機械的な誤写で説明できる欠落・付加には、homoeoteleuton・homoeoarcton・haplography・dittography の印を付けます。これらは可能性を示す分類であり、校訂上の判断ではありません。",
+  "algo.sia": "有意性検定つき・情報量加重の局所アラインメント（SIA）",
+  "sum.1sia": "{A}（{nA} トークン）と {B}（{nB} トークン）を SIA で照合し、E ≤ {e} で有意なアラインメントを報告した。",
+  "sum.sia": "{n} 件のアラインメントが有意水準 E ≤ {e} に達した（この比較では {s} ビット以上のスコアに相当）。",
+  "meth.sia.1": "両証本は、ICoMa のために開発した SIA（Significance-tested, Information-weighted Alignment：有意性検定つき・情報量加重アラインメント）で照合した。語は音韻的な同一視（母音の交替、イオタ化、帯気音、ϯ = ⲧⲓ など）を施した類として比較し、上線を付した聖なる名の略記（nomina sacra）は展開した。各類には −log₂ p ビットの重み（p は両テクストから推定）を与え、共有された稀な語が頻出語より重く数えられるようにした。2 語の整列のスコアは s·(Ī − 1) − (1 − s)·2 ビットである。ここで s は綴りの類似度（一致なら 1、それ以外は編集距離に応じた段階値）、Ī は 2 語の平均情報量である。欠落・付加は開始 5 ビット、以後 1 語ごとに 1 ビットの減点とした。一方の証本の 2～3 語を他方の 1 語に対応させることも許し、結合語群の分かち書きの違いで整列が途切れないようにした。候補領域は共有された稀な語を起点に見つけ、ギャップなしで伸長し、隣接する対角線に沿って連鎖させたうえで、帯状の局所アラインメント（Smith–Waterman–Gotoh）で整列した。長いアラインメントは文末・節末で区切った。",
+  "meth.sia.2": "有意性：β の語順を無作為に並べ替えたテクストに対して同じ探索を 3 回行った。こうして得た偶然のアラインメントのスコアは指数型の裾をもち（減衰 λ = {l}／ビット、偶然のアラインメント {k} 件から推定）、そこから各アラインメントに E 値（この大きさの比較で、同程度以上に強いアラインメントが偶然に生じると期待される数）を与えた。報告したのは E ≤ {e} のアラインメントのみであり、本比較ではスコア {s} ビット以上がこれに当たる。窓の大きさや類似度の閾値は用いていない。類似度は、2 つの範囲の情報量のうちアラインメントが説明する割合である。",
+  "meth.sia.3": "対応語の学習：有意なアラインメント（E ≤ 10⁻³）が 3 回以上、かつ各語の整列出現の 4 分の 1 以上で向かい合わせた語の組を類似とみなし、有意性を較正し直して 2 回目の探索を行った。学習した対応は {n} 組で、例えば {ex} である。",
+  "lbl.evalue": "E 値",
+  "lbl.score": "スコア（ビット）",
+  "lbl.evalueLevel": "有意水準",
+  "lbl.learn": "対応語の学習",
+  "lbl.aligned": "整列回数",
+  "lbl.learnedSim": "類似度",
+  "sheet.learned": "対応語",
 };
 
 const zh: Dict = {
@@ -443,6 +469,19 @@ const zh: Dict = {
   "lbl.bitsPerWord": "每词比特",
   "lbl.formulaic": "可能为套语",
   "meth.4": "每个平行段落按两段共有词的信息量加权：对两者共有的词求 Σ −log₂ p(w)，词频由两文本估计。因此共有的罕见词比常用词权重更大；共有词少于八个且每词平均信息量明显低于文本平均值的段落标为“可能为套语”。段落内部先按最长公共子序列对齐词语，再在替换中按相似度配对并检测移位词；每处差异按经验规则分为书写、拼写（语音折叠后相同）、词形、词汇或语序互换；可由机械性抄误解释的脱文与衍文标注为 homoeoteleuton、homoeoarcton、haplography 或 dittography。这些标签只表示可能性，并非校勘结论。",
+  "algo.sia": "带显著性检验、按信息量加权的局部比对（SIA）",
+  "sum.1sia": "用 SIA 比对了 {A}（{nA} 个词元）与 {B}（{nB} 个词元），报告在 E ≤ {e} 下显著的比对。",
+  "sum.sia": "{n} 处比对达到显著性水平 E ≤ {e}（在本次比较中相当于至少 {s} 比特的得分）。",
+  "meth.sia.1": "两个证据文本用为 ICoMa 开发的 SIA（Significance-tested, Information-weighted Alignment，带显著性检验、按信息量加权的比对）进行比对。词语经语音折叠（元音交替、ι 化、送气音、ϯ = ⲧⲓ 等）后按类比较，带上划线的圣名缩写（nomina sacra）予以展开。每一类的权重为 −log₂ p 比特（p 由两文本估计），因此共有的罕见词比常用词分量更重。两个词对齐的得分为 s·(Ī − 1) − (1 − s)·2 比特，其中 s 为拼写相似度（相同为 1，否则按编辑距离分级），Ī 为两词的平均信息量；空位开启扣 5 比特，此后每词扣 1 比特。比对还允许一方的两三个词对应另一方的一个词，使黏着词组划分不同时比对不致中断。候选区域由共有罕见词出发查找，先作无空位延伸，再沿相邻对角线链接，最后以带状局部比对（Smith–Waterman–Gotoh）对齐；过长的比对在句末或节末切分。",
+  "meth.sia.2": "显著性：将 β 的词序随机打乱后，以同样方法搜索三次。这些偶然比对的得分呈指数型尾部（衰减 λ = {l}／比特，由 {k} 个偶然比对估计），据此为每处比对给出 E 值，即在此规模的比较中偶然出现同等或更强比对的期望数。仅报告 E ≤ {e} 的比对，在本次比较中需要至少 {s} 比特的得分；不涉及窗口大小或相似度阈值。相似度为比对所解释的两段信息量的比例。",
+  "meth.sia.3": "对应词学习：显著比对（E ≤ 10⁻³）中至少三次、且在任一词的对齐出现中占至少四分之一而相对排列的词对，在重新校准显著性的第二次搜索中被视为相似。共学到 {n} 组对应，例如：{ex}。",
+  "lbl.evalue": "E 值",
+  "lbl.score": "得分（比特）",
+  "lbl.evalueLevel": "显著性水平",
+  "lbl.learn": "对应词学习",
+  "lbl.aligned": "对齐次数",
+  "lbl.learnedSim": "相似度",
+  "sheet.learned": "对应词",
 };
 
 const ko: Dict = {
@@ -585,6 +624,19 @@ const ko: Dict = {
   "lbl.bitsPerWord": "단어당 비트",
   "lbl.formulaic": "정형구 가능성",
   "meth.4": "각 평행 구절은 두 범위가 공유하는 단어의 정보량(둘 다에 있는 단어에 대해 Σ −log₂ p(w), 단어 확률은 두 텍스트에서 추정)으로 가중합니다. 따라서 공유된 드문 단어가 흔한 단어보다 더 크게 계산됩니다. 공유 단어가 8개 미만이고 단어당 평균 정보량이 텍스트 평균보다 크게 낮은 구절은 정형구 가능성으로 표시합니다. 구절 안에서는 단어를 정렬하고(최장 공통 부분열 후, 대체 안의 유사어 짝짓기와 이동한 단어 검출), 모든 차이를 표기·철자(음운 접기 후 동일)·어형·어휘·어순 도치로 경험적으로 분류합니다. 기계적 오기로 설명되는 누락과 추가에는 homoeoteleuton, homoeoarcton, haplography, dittography를 표시합니다. 이 표지는 가능성을 나타낼 뿐 교감상의 판단이 아닙니다.",
+  "algo.sia": "유의성 검정과 정보량 가중을 갖춘 국소 정렬(SIA)",
+  "sum.1sia": "{A}({nA}토큰)와 {B}({nB}토큰)를 SIA로 대조하여 E ≤ {e}에서 유의한 정렬을 보고했다.",
+  "sum.sia": "정렬 {n}개가 유의 수준 E ≤ {e}에 이르렀다(이 비교에서는 {s}비트 이상의 점수에 해당).",
+  "meth.sia.1": "두 증거 텍스트는 ICoMa를 위해 개발한 SIA(Significance-tested, Information-weighted Alignment: 유의성 검정·정보량 가중 정렬)로 대조했다. 단어는 음운 접기(모음 교체, 이오타화, 기음, ϯ = ⲧⲓ 등)를 거친 부류로 비교하고, 윗줄을 그은 성명 약어(nomina sacra)는 풀어 썼다. 각 부류에는 −log₂ p비트의 가중치(p는 두 텍스트에서 추정)를 주어, 공유된 드문 단어가 흔한 단어보다 무겁게 계산되게 했다. 두 단어를 정렬하는 점수는 s·(Ī − 1) − (1 − s)·2비트이며, s는 철자 유사도(같으면 1, 아니면 편집 거리에 따른 단계값), Ī는 두 단어의 평균 정보량이다. 누락·추가는 시작에 5비트, 이후 단어마다 1비트를 감점했다. 한쪽의 두세 단어를 다른 쪽의 한 단어에 대응시키는 것도 허용하여, 결합어군의 띄어쓰기가 달라도 정렬이 끊기지 않게 했다. 후보 영역은 공유된 드문 단어에서 찾아 간격 없이 확장하고, 이웃한 대각선을 따라 연쇄한 뒤 띠 모양의 국소 정렬(Smith–Waterman–Gotoh)로 정렬했다. 긴 정렬은 문장 끝이나 절 끝에서 나누었다.",
+  "meth.sia.2": "유의성: β의 단어 순서를 무작위로 섞은 텍스트에 대해 같은 탐색을 세 번 수행했다. 이러한 우연한 정렬의 점수는 지수형 꼬리를 가지며(감쇠 λ = {l}/비트, 우연한 정렬 {k}개에서 추정), 이로부터 각 정렬에 E 값, 곧 이 크기의 비교에서 같거나 더 강한 정렬이 우연히 생길 기대 개수를 부여했다. E ≤ {e}인 정렬만 보고했으며, 이번 비교에서는 {s}비트 이상의 점수가 필요했다. 창 크기나 유사도 임계값은 쓰지 않는다. 유사도는 두 범위의 정보량 가운데 정렬이 설명하는 비율이다.",
+  "meth.sia.3": "대응어 학습: 유의한 정렬(E ≤ 10⁻³)이 세 번 이상, 그리고 각 단어의 정렬된 출현 가운데 4분의 1 이상에서 마주 놓은 단어 쌍을, 유의성을 다시 보정한 두 번째 탐색에서 유사한 것으로 취급했다. 학습한 대응은 {n}쌍이며, 예를 들면 {ex}이다.",
+  "lbl.evalue": "E 값",
+  "lbl.score": "점수(비트)",
+  "lbl.evalueLevel": "유의 수준",
+  "lbl.learn": "대응어 학습",
+  "lbl.aligned": "정렬 횟수",
+  "lbl.learnedSim": "유사도",
+  "sheet.learned": "대응어",
 };
 
 const de: Dict = {
@@ -727,6 +779,19 @@ const de: Dict = {
   "lbl.bitsPerWord": "Bit pro Wort",
   "lbl.formulaic": "möglicherweise formelhaft",
   "meth.4": "Jede Parallelstelle wird nach der Information gewichtet, die ihre beiden Abschnitte teilen: Σ −log₂ p(w) über die Wörter, die beide enthalten, mit Wortwahrscheinlichkeiten aus beiden Texten. Gemeinsame seltene Wörter zählen daher mehr als häufige; Stellen mit weniger als acht gemeinsamen Wörtern, deren mittlere Information deutlich unter dem Textdurchschnitt liegt, werden als möglicherweise formelhaft markiert. Innerhalb jeder Stelle werden die Wörter aligniert (längste gemeinsame Teilfolge, dann ähnlichkeitsbasierte Paarung in Ersetzungen und Erkennung verschobener Wörter), und jede Abweichung wird heuristisch als orthographisch, Schreibung (gleich nach lautlicher Faltung), Wortform, lexikalisch oder Umstellung klassifiziert; Auslassungen und Zusätze, die ein mechanischer Fehler erklären würde, erhalten Homoioteleuton, Homoioarkton, Haplographie oder Dittographie. Diese Angaben beschreiben Möglichkeiten, keine editorischen Entscheidungen.",
+  "algo.sia": "signifikanzgetestete, informationsgewichtete lokale Alignierung (SIA)",
+  "sum.1sia": "{A} ({nA} Token) und {B} ({nB} Token) wurden mit SIA kollationiert; gemeldet werden Alignierungen, die bei E ≤ {e} signifikant sind.",
+  "sum.sia": "Alignierungen, die das Signifikanzniveau E ≤ {e} erreichten: {n} (in diesem Vergleich ein Score von mindestens {s} Bit).",
+  "meth.sia.1": "Die Textzeugen wurden mit SIA (Significance-tested, Information-weighted Alignment) kollationiert, einem für ICoMa entwickelten Verfahren. Wörter werden nach phonetischer Faltung (Vokalwechsel, Itazismus, Aspiraten, ϯ = ⲧⲓ …) als Klassen verglichen; supralineare Kürzungen der Nomina sacra werden aufgelöst. Jede Klasse wiegt −log₂ p Bit, p aus beiden Texten geschätzt, sodass ein gemeinsames seltenes Wort mehr zählt als ein häufiges. Die Alignierung zweier Wörter erhält s·(Ī − 1) − (1 − s)·2 Bit, wobei s ihre orthographische Ähnlichkeit ist (1 bei Gleichheit, sonst nach Editierdistanz abgestuft) und Ī ihre mittlere Information; eine Lücke kostet 5 Bit bei Eröffnung und 1 Bit für jedes weitere Wort. Zwei oder drei Wörter des einen Zeugen dürfen einem Wort des anderen gegenüberstehen, damit eine abweichende Worttrennung (gebundene Gruppen) die Alignierung nicht unterbricht. Kandidatenbereiche werden von seltenen gemeinsamen Wörtern aus gefunden, lückenlos erweitert, entlang benachbarter Diagonalen verkettet und mit einer gebänderten lokalen Alignierung (Smith–Waterman–Gotoh) aligniert; lange Alignierungen werden an Satz- oder Versenden geteilt.",
+  "meth.sia.2": "Signifikanz: Dieselbe Suche wurde dreimal gegen β mit zufällig vertauschten Wörtern ausgeführt. Die Scores dieser Zufallsalignierungen haben einen exponentiellen Ausläufer (Abfall λ = {l} pro Bit, aus {k} Zufallsalignierungen), aus dem jede Alignierung einen E-Wert erhält: die Zahl mindestens ebenso starker Alignierungen, die in einem Vergleich dieser Größe durch Zufall zu erwarten sind. Gemeldet werden nur Alignierungen mit E ≤ {e}, wofür hier ein Score von mindestens {s} Bit nötig war; Fenstergröße und Ähnlichkeitsschwelle entfallen. Die Ähnlichkeit ist der Anteil der Information beider Abschnitte, den die Alignierung erklärt.",
+  "meth.sia.3": "Lernen von Entsprechungen: Wortpaare, die die signifikanten Alignierungen (E ≤ 10⁻³) mindestens dreimal und in mindestens einem Viertel der alignierten Vorkommen eines der beiden Wörter einander gegenüberstellen, galten in einer zweiten Suche mit neu kalibrierter Signifikanz als ähnlich. Gelernt wurden {n} Entsprechungen, darunter: {ex}.",
+  "lbl.evalue": "E-Wert",
+  "lbl.score": "Score (Bit)",
+  "lbl.evalueLevel": "Signifikanzniveau",
+  "lbl.learn": "Lernen von Entsprechungen",
+  "lbl.aligned": "Aligniert (×)",
+  "lbl.learnedSim": "Ähnlichkeit",
+  "sheet.learned": "Entsprechungen",
 };
 
 const la: Dict = {
@@ -869,6 +934,19 @@ const la: Dict = {
   "lbl.bitsPerWord": "Bits per verbum",
   "lbl.formulaic": "fortasse formula",
   "meth.4": "Quisque locus ponderatur informatione quam eius duo tractus communem habent: Σ −log₂ p(w) per verba utrique communia, probabilitatibus ex utroque textu aestimatis. Verba rara communia igitur plus valent quam frequentia; loci cum paucioribus quam octo verbis communibus, quorum informatio media multo infra mediam textuum iacet, ut fortasse formulae notantur. Intra quemque locum verba ordinantur (longissima subsequentia communis, deinde in substitutionibus coniunctio per similitudinem et verborum translatorum inventio), et quaeque discrepantia ex regulis empiricis ut orthographica, scriptura (eadem post plicationem phoneticam), forma verbi, lexicalis vel transpositio describitur; omissiones et additiones quas lapsus mechanicus explicet homoeoteleuton, homoeoarcton, haplographia vel dittographia notantur. Haec possibilitates describunt, non iudicia editoris.",
+  "algo.sia": "collatio localis significantiae probatione instructa et informatione ponderata (SIA)",
+  "sum.1sia": "{A} ({nA} vocabula) et {B} ({nB} vocabula) per SIA collata sunt; referuntur collationes ad E ≤ {e} significantes.",
+  "sum.sia": "Collationes quae gradum significantiae E ≤ {e} attigerunt: {n} (in hac comparatione score saltem {s} bitorum).",
+  "meth.sia.1": "Testes per SIA (Significance-tested, Information-weighted Alignment), rationem in usum ICoMa excogitatam, collati sunt. Verba ut classes post plicationem phoneticam (vocalium permutationem, iotacismum, aspiratas, ϯ = ⲧⲓ …) comparantur; compendia nominum sacrorum linea superposita notata resolvuntur. Cuique classi pondus −log₂ p bitorum tribuitur (p ex utroque textu aestimatur), ut verbum rarum commune plus valeat quam frequens. Duo verba conferre valet s·(Ī − 1) − (1 − s)·2 bitorum, ubi s est similitudo orthographica (1 si paria, aliter secundum distantiam emendationis gradata) et Ī informatio media; lacuna aperta 5 bitis, quodque verbum insequens 1 bito constat. Duo triave verba unius testis uni verbo alterius opponi licet, ne diversa coniunctorum verborum divisio collationem interrumpat. Regiones candidatae a verbis raris communibus inveniuntur, sine lacunis extenduntur, per diagonales vicinas concatenantur et collatione locali fasciata (Smith–Waterman–Gotoh) conferuntur; collationes longae ad fines sententiarum versuumve dividuntur.",
+  "meth.sia.2": "Significantia: eadem inquisitio ter contra β verbis temere permixtis facta est. Scores harum collationum fortuitarum caudam exponentialem habent (decrementum λ = {l} per bitum, ex {k} collationibus fortuitis), ex qua cuique collationi valor E tribuitur, id est numerus collationum aeque aut magis validarum quae in comparatione huius magnitudinis casu exspectantur. Referuntur solae collationes ad E ≤ {e}, ad quod hic score saltem {s} bitorum requirebatur; nec fenestra nec limen similitudinis adhibetur. Similitudo est pars informationis utriusque loci quam collatio explicat.",
+  "meth.sia.3": "Correspondentiae discendae: paria verborum quae collationes significantes (E ≤ 10⁻³) ter saltem et in quarta saltem parte occurrentiarum collatarum alterutrius verbi inter se opponunt, in secunda inquisitione significantia denuo calibrata similia habita sunt. {n} correspondentiae didicimus, inter quas: {ex}.",
+  "lbl.evalue": "Valor E",
+  "lbl.score": "Score (bita)",
+  "lbl.evalueLevel": "Gradus significantiae",
+  "lbl.learn": "Correspondentiae discendae",
+  "lbl.aligned": "Quotiens collatum",
+  "lbl.learnedSim": "Similitudo",
+  "sheet.learned": "Correspondentiae",
 };
 
 const it: Dict = {
@@ -1011,6 +1089,19 @@ const it: Dict = {
   "lbl.bitsPerWord": "Bit per parola",
   "lbl.formulaic": "forse formulare",
   "meth.4": "Ogni passo è ponderato secondo l’informazione condivisa dai due tratti: Σ −log₂ p(w) sulle parole presenti in entrambi, con probabilità stimate dai due testi. Le parole rare condivise contano quindi più di quelle comuni; i passi con meno di otto parole condivise, la cui informazione media è ben al di sotto della media dei testi, sono segnalati come forse formulari. All’interno di ogni passo le parole sono allineate (sottosequenza comune più lunga, poi appaiamento per somiglianza nelle sostituzioni e riconoscimento delle parole spostate) e ogni differenza è classificata euristicamente come ortografica, grafia (identica dopo la riduzione fonetica), forma della parola, lessicale o trasposizione; omissioni e aggiunte spiegabili da un errore meccanico sono segnalate come omoteleuto, omeoarto, aplografia o dittografia. Queste indicazioni descrivono possibilità, non decisioni editoriali.",
+  "algo.sia": "allineamento locale con test di significatività e pesi informativi (SIA)",
+  "sum.1sia": "{A} ({nA} token) e {B} ({nB} token) sono stati collazionati con SIA; sono riportati gli allineamenti significativi a E ≤ {e}.",
+  "sum.sia": "Allineamenti che hanno raggiunto il livello di significatività E ≤ {e}: {n} (in questo confronto un punteggio di almeno {s} bit).",
+  "meth.sia.1": "I testimoni sono stati collazionati con SIA (Significance-tested, Information-weighted Alignment), metodo sviluppato per ICoMa. Le parole sono confrontate come classi dopo un ripiegamento fonetico (scambio vocalico, iotacismo, aspirate, ϯ = ⲧⲓ …), con lo scioglimento delle contrazioni sopralineate dei nomina sacra. Ogni classe pesa −log₂ p bit, con p stimata da entrambi i testi, così che una parola rara condivisa conti più di una frequente. Allineare due parole vale s·(Ī − 1) − (1 − s)·2 bit, dove s è la loro somiglianza ortografica (1 se uguali, altrimenti graduata secondo la distanza di edit) e Ī la loro informazione media; una lacuna costa 5 bit all'apertura e 1 bit per ogni parola successiva. Due o tre parole di un testimone possono stare di fronte a una sola parola dell'altro, perché una diversa divisione dei gruppi legati non interrompa l'allineamento. Le regioni candidate sono individuate a partire da parole rare condivise, estese senza lacune, concatenate lungo diagonali vicine e allineate con un allineamento locale a banda (Smith–Waterman–Gotoh); gli allineamenti lunghi sono divisi alla fine di frasi o versetti.",
+  "meth.sia.2": "Significatività: la stessa ricerca è stata eseguita tre volte contro β con le parole in ordine casuale. I punteggi di questi allineamenti casuali hanno una coda esponenziale (decadimento λ = {l} per bit, da {k} allineamenti casuali), dalla quale ogni allineamento riceve un valore E, cioè il numero di allineamenti almeno altrettanto forti attesi per caso in un confronto di questa dimensione. Sono riportati solo gli allineamenti con E ≤ {e}, il che qui richiedeva un punteggio di almeno {s} bit; non intervengono né dimensione della finestra né soglia di somiglianza. La somiglianza è la quota dell'informazione dei due passi spiegata dall'allineamento.",
+  "meth.sia.3": "Apprendimento delle corrispondenze: le coppie di parole che gli allineamenti significativi (E ≤ 10⁻³) pongono l'una di fronte all'altra almeno tre volte, e in almeno un quarto delle occorrenze allineate di una delle due parole, sono state considerate simili in una seconda ricerca con nuova calibrazione della significatività. Sono state apprese {n} corrispondenze, tra cui: {ex}.",
+  "lbl.evalue": "Valore E",
+  "lbl.score": "Punteggio (bit)",
+  "lbl.evalueLevel": "Livello di significatività",
+  "lbl.learn": "Apprendimento delle corrispondenze",
+  "lbl.aligned": "Volte allineata",
+  "lbl.learnedSim": "Somiglianza",
+  "sheet.learned": "Corrispondenze",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

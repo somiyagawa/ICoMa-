@@ -1,0 +1,1538 @@
+/**
+ * SIA — Significance-tested, Information-weighted Alignment.
+ *
+ * (Sia, the Egyptian personification of perception, of the triad Hu–Sia–Heka.)
+ *
+ * A collation algorithm for text reuse in historical languages. Instead of comparing
+ * fixed n-word windows, it aligns variable-length stretches of the two witnesses and
+ * asks how unlikely each alignment would be by chance:
+ *
+ *  1. Comparison classes. Each word is mapped to a class by ICoMa's phonetic folding
+ *     (vowel interchange, iotacism, aspirates, ϯ = ⲧⲓ, …); supralinear contractions of
+ *     nomina sacra (ⲓ̅ⲥ̅, ⲡⲛ̅ⲧ̅ⲉ̅, θ̅ς̅, …) are expanded first.
+ *  2. Information weights. A class weighs I(c) = −log₂ p(c) bits, p estimated from both
+ *     witnesses (add-½). Sharing a rare word is strong evidence; sharing ⲁⲩⲱ is not.
+ *  3. Scoring. Aligning words a, b scores s·(Ī − δ) − (1 − s)·μ, where s ∈ [0, 1] is the
+ *     orthographic similarity of their classes (1 if equal, graded by edit distance
+ *     otherwise), Ī their mean information, δ the cost of assuming a copy and μ the
+ *     penalty for unrelated words; gaps cost affine penalties (omissions, additions).
+ *     The score is in bits: roughly the log-likelihood ratio of "copied" against
+ *     "independent".
+ *  4. Segmentation tolerance. The dynamic programme may align two or three words of
+ *     one witness with one word of the other (ⲛⲛⲉ ϣ ⲡⲁⲓ ↔ ⲛⲛⲉϣⲡⲁⲓ, ⲉⲡⲏⲓ ⲙⲡϫⲱⲱⲣⲉ ↔
+ *     ⲉⲡⲏⲓⲙⲡϫⲱⲱⲣⲉ), so editions that divide bound groups differently still align.
+ *  5. Search. Seeds are shared rare classes and orthographically similar rare words,
+ *     chosen rarest first within a budget; each seed is extended without gaps (X-drop),
+ *     nearby extensions on neighbouring diagonals are clustered, and promising clusters
+ *     are aligned with a banded, gapped local alignment (Smith–Waterman–Gotoh).
+ *  6. Significance. The same search is run against β shuffled so that every word
+ *     *bigram* is kept (Altschul & Erickson 1985; uniform Euler path by Wilson's
+ *     algorithm): local word order and two-word formulae survive, borrowing does not.
+ *     The chance alignments give the tail of the null distribution (exponential,
+ *     fitted by maximum likelihood), so every alignment receives an E-value — the
+ *     number of alignments at least as strong expected by chance in a comparison of
+ *     this size — and only those with E ≤ the chosen level are reported.
+ *
+ * DOM-free; used by collationEngine (Web Worker and Node).
+ */
+import type { Token } from '../types';
+import { phoneticFold } from './export/textDiff';
+import { BitEdit, bitEditSimilarity } from './bitEdit';
+
+export interface SiaParams {
+  /** Bits subtracted from every aligned pair (a copy is not certain). */
+  delta: number;
+  /** Penalty for aligning unrelated words. */
+  mismatch: number;
+  gapOpen: number;
+  gapExtend: number;
+  /** Extra cost of aligning several words with one (different word division). */
+  segPenalty: number;
+  /** Most words merged on one side (1 disables segmentation tolerance). */
+  maxMerge: number;
+  /** Report alignments with E ≤ eValue. */
+  eValue: number;
+  /** Shuffled replicates for the null distribution (0: theoretical λ = ln 2). */
+  nulls: number;
+  /** Seeds examined (rarest first). */
+  seedBudget: number;
+  /** Ungapped-extension score that triggers a gapped alignment. */
+  trigger: number;
+  /** Chaining of ungapped pieces: largest gap (words) and diagonal drift between two pieces. */
+  chainGap: number;
+  chainDrift: number;
+  /** Report an alignment in pieces where one witness has this many words the other lacks. */
+  gapSplit: number;
+  /** Smallest piece reported (bits). */
+  pieceMin: number;
+  /** Expand supralinear nomina sacra. */
+  nominaSacra: boolean;
+  /** Fixed seed for the shuffles (reproducible E-values). */
+  rngSeed: number;
+  /** Null model: β's words in random order ('words'), or with its word bigrams kept ('bigram'). */
+  nullModel: 'words' | 'bigram';
+  /** Learn word correspondences (dialect, translation, spelling habits) from the strongest alignments and search again. */
+  learn: boolean;
+}
+
+export const SIA_DEFAULTS: SiaParams = {
+  delta: 1,
+  mismatch: 2,
+  gapOpen: 5,
+  gapExtend: 1,
+  segPenalty: 1,
+  maxMerge: 3,
+  eValue: 0.01,
+  nulls: 3,
+  seedBudget: 0,
+  trigger: 18,
+  chainGap: 40,
+  chainDrift: 24,
+  gapSplit: 4,
+  pieceMin: 4,
+  nominaSacra: true,
+  rngSeed: 1,
+  nullModel: 'words',
+  learn: true,
+};
+
+export interface SiaHit {
+  sa: number; // α start (inclusive)
+  ea: number; // α end (inclusive)
+  sb: number;
+  eb: number;
+  score: number; // bits
+  similarity: number; // 0–100: share of the two spans' information accounted for
+  evalue: number;
+}
+
+export interface SiaStats {
+  seeds: number;
+  regions: number;
+  cells: number;
+  nullHsps: number;
+  lambda: number; // fitted decay of the null tail (per bit)
+  u: number; // tail threshold (bits)
+  rateU: number; // chance alignments ≥ u per comparison
+  scoreAtE: number; // score needed for the chosen E level
+  reported: number;
+  candidates: number;
+  /** Correspondences learned from the alignments (second pass), strongest first. */
+  learned?: { a: string; b: string; n: number; s: number }[];
+  passes?: number;
+}
+
+export interface SiaOptions {
+  params?: Partial<SiaParams>;
+  /** breaksA[i] = 1 when a sentence, verse or line ends after α token i. */
+  breaksA?: Uint8Array;
+  onProgress?: (fraction: number, phase: string) => void;
+  shouldCancel?: () => boolean;
+  cancelled?: () => Error;
+}
+
+/** E-values for display: 0.034, 2.1 × 10⁻⁷, < 10⁻³⁰⁰. */
+export function formatE(e: number | undefined): string {
+  if (e === undefined || !isFinite(e)) return '';
+  if (e <= 0) return '< 10⁻³⁰⁰';
+  if (e >= 0.001) return e >= 100 ? e.toExponential(1) : String(+e.toPrecision(2));
+  const exp = Math.floor(Math.log10(e));
+  const mant = e / Math.pow(10, exp);
+  const sup = String(exp).replace(/-/g, '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]);
+  return `${mant.toFixed(1)} × 10${sup}`;
+}
+
+/** The E-value levels offered in the interface. */
+export const SIA_LEVELS = [1, 0.1, 0.01, 0.001, 1e-6] as const;
+
+// ─────────────────────────────────────────────────────────── nomina sacra ──
+const NS: Record<string, string> = {
+  // Coptic (Sahidic and Bohairic)
+  ⲓⲥ: 'ⲓⲏⲥⲟⲩⲥ',
+  ⲓⲏⲥ: 'ⲓⲏⲥⲟⲩⲥ',
+  ⲓⲏⲩ: 'ⲓⲏⲥⲟⲩⲥ',
+  ⲭⲥ: 'ⲭⲣⲓⲥⲧⲟⲥ',
+  ⲭⲣⲥ: 'ⲭⲣⲓⲥⲧⲟⲥ',
+  ⲡⲉⲭⲥ: 'ⲡⲉⲭⲣⲓⲥⲧⲟⲥ',
+  ⲛⲧⲉ: 'ⲛⲟⲩⲧⲉ',
+  ⲛⲧ: 'ⲛⲟⲩⲧⲉ',
+  ⲛⲟⲩⲧⲉ: 'ⲛⲟⲩⲧⲉ',
+  ϯ: 'ⲛⲟⲩϯ',
+  ⲫϯ: 'ⲫⲛⲟⲩϯ',
+  ϫⲥ: 'ϫⲟⲉⲓⲥ',
+  ϫⲟⲥ: 'ϫⲟⲉⲓⲥ',
+  ⲟⲥ: 'ϭⲟⲓⲥ',
+  ⲡⲟⲥ: 'ⲡϭⲟⲓⲥ',
+  ⲡⲛⲁ: 'ⲡⲛⲉⲩⲙⲁ',
+  ⲡⲛⲓⲕⲟⲛ: 'ⲡⲛⲉⲩⲙⲁⲧⲓⲕⲟⲛ',
+  ⲓⲥⲗ: 'ⲓⲥⲣⲁⲏⲗ',
+  ⲓⲗⲏⲙ: 'ⲓⲉⲣⲟⲩⲥⲁⲗⲏⲙ',
+  ⲑⲓⲗⲏⲙ: 'ⲑⲓⲉⲣⲟⲩⲥⲁⲗⲏⲙ',
+  ⲥⲣⲟⲥ: 'ⲥⲧⲁⲩⲣⲟⲥ',
+  ⲥⲧⲣⲟⲥ: 'ⲥⲧⲁⲩⲣⲟⲥ',
+  ⲇⲁⲇ: 'ⲇⲁⲩⲉⲓⲇ',
+  ⲙⲁⲣⲓⲁ: 'ⲙⲁⲣⲓⲁ',
+  // Greek
+  ις: 'ιησους',
+  ιυ: 'ιησου',
+  ιν: 'ιησουν',
+  ιης: 'ιησους',
+  χς: 'χριστος',
+  χυ: 'χριστου',
+  χω: 'χριστω',
+  χν: 'χριστον',
+  χρς: 'χριστος',
+  θς: 'θεος',
+  θυ: 'θεου',
+  θω: 'θεω',
+  θν: 'θεον',
+  κς: 'κυριος',
+  κυ: 'κυριου',
+  κω: 'κυριω',
+  κν: 'κυριον',
+  πνα: 'πνευμα',
+  πνς: 'πνευματος',
+  πνι: 'πνευματι',
+  ανος: 'ανθρωπος',
+  ανου: 'ανθρωπου',
+  ανω: 'ανθρωπω',
+  ανον: 'ανθρωπον',
+  ουνος: 'ουρανος',
+  ουνου: 'ουρανου',
+  ουνω: 'ουρανω',
+  πηρ: 'πατηρ',
+  προς: 'πατρος',
+  πρι: 'πατρι',
+  μηρ: 'μητηρ',
+  υς: 'υιος',
+  υυ: 'υιου',
+  σηρ: 'σωτηρ',
+  σρς: 'σωτηρος',
+  στρος: 'σταυρος',
+  δαδ: 'δαυιδ',
+  ιηλ: 'ισραηλ',
+  ιλημ: 'ιερουσαλημ',
+};
+
+/** Supralinear strokes and the like that mark a contraction. */
+const isStroke = (cp: number) => cp === 0x305 || cp === 0x304 || cp === 0x33f || (cp >= 0xfe24 && cp <= 0xfe26) || cp === 0x2cef;
+const isMark = (cp: number) => (cp >= 0x300 && cp <= 0x36f) || (cp >= 0xfe20 && cp <= 0xfe2f) || (cp >= 0x2cef && cp <= 0x2cf1);
+
+/**
+ * Expands a supralinear contraction inside a word (ⲡⲛ̅ⲧ̅ⲉ̅ → ⲡⲛⲟⲩⲧⲉ, ⲛ̄ⲓ̄ⲥ̄ → ⲛⲓⲏⲥⲟⲩⲥ).
+ * Returns null when the word has no stroked run that is a known contraction, so that
+ * a stroke over a syllabic ⲛ or ⲙ (ⲛ̅ⲧⲟϥ) is left alone.
+ */
+export function expandNominaSacra(word: string): string | null {
+  const s = word.normalize('NFD').toLowerCase();
+  const letters: string[] = [];
+  const stroked: boolean[] = [];
+  for (const ch of s) {
+    const cp = ch.codePointAt(0)!;
+    if (isMark(cp)) {
+      if (isStroke(cp) && letters.length) stroked[letters.length - 1] = true;
+      continue;
+    }
+    letters.push(ch);
+    stroked.push(false);
+  }
+  let out: string | null = null;
+  let k = 0;
+  while (k < letters.length) {
+    if (!stroked[k]) {
+      k++;
+      continue;
+    }
+    let e = k;
+    while (e < letters.length && stroked[e]) e++;
+    // the stroke often leaves the last letter or the first one bare: try the run and its neighbours
+    const tries: [number, number][] = [
+      [k, e],
+      [k, Math.min(letters.length, e + 1)],
+      [Math.max(0, k - 1), e],
+    ];
+    for (const [a, b] of tries) {
+      const run = letters.slice(a, b).join('');
+      if (b - a >= 2 && NS[run]) {
+        out = letters.slice(0, a).join('') + NS[run] + letters.slice(b).join('');
+        break;
+      }
+    }
+    if (out) break;
+    k = e;
+  }
+  return out;
+}
+
+// ──────────────────────────────────────────────────────────── utilities ──
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Random sequence with exactly the same word bigrams as `seq` (and so the same words,
+ * first and last word): a uniformly chosen Euler path of the bigram multigraph
+ * (Altschul & Erickson 1985; Kandel et al. 1996), its last-exit arborescence drawn with
+ * Wilson's loop-erased random walks.
+ */
+export function bigramShuffle(seq: Int32Array, rnd: () => number): Int32Array {
+  const n = seq.length;
+  if (n < 4) return seq.slice();
+  let V = 0;
+  for (let k = 0; k < n; k++) if (seq[k] + 1 > V) V = seq[k] + 1;
+  const outDeg = new Int32Array(V);
+  for (let k = 0; k + 1 < n; k++) outDeg[seq[k]]++;
+  const start = new Int32Array(V + 1);
+  for (let v = 0; v < V; v++) start[v + 1] = start[v] + outDeg[v];
+  const fill = start.slice(0, V);
+  const target = new Int32Array(n - 1);
+  for (let k = 0; k + 1 < n; k++) target[fill[seq[k]]++] = seq[k + 1];
+  const root = seq[n - 1];
+  const inTree = new Uint8Array(V);
+  inTree[root] = 1;
+  const nextEdge = new Int32Array(V).fill(-1);
+  const present = new Uint8Array(V);
+  for (let k = 0; k < n; k++) present[seq[k]] = 1;
+  let steps = 0;
+  const LIMIT = 50 * n + 100_000;
+  for (let v = 0; v < V; v++) {
+    if (!present[v] || inTree[v]) continue;
+    let u = v;
+    while (!inTree[u]) {
+      const d = outDeg[u];
+      if (d === 0) return fisherYates(seq, rnd); // cannot happen in a path graph
+      const e = start[u] + Math.floor(rnd() * d);
+      nextEdge[u] = e;
+      u = target[e];
+      if (++steps > LIMIT) return fisherYates(seq, rnd);
+    }
+    u = v;
+    while (!inTree[u]) {
+      inTree[u] = 1;
+      u = target[nextEdge[u]];
+    }
+  }
+  // order every vertex's exits: the others shuffled, the last-exit edge last
+  const order = new Int32Array(n - 1);
+  for (let v = 0; v < V; v++) {
+    const a = start[v],
+      b = start[v + 1];
+    if (a === b) continue;
+    const last = nextEdge[v];
+    let w = a;
+    for (let e = a; e < b; e++) if (e !== last) order[w++] = target[e];
+    for (let i = w - 1; i > a; i--) {
+      const j = a + Math.floor(rnd() * (i - a + 1));
+      const t = order[i];
+      order[i] = order[j];
+      order[j] = t;
+    }
+    if (last >= 0) order[w++] = target[last];
+  }
+  const ptr = start.slice(0, V);
+  const out = new Int32Array(n);
+  let cur = seq[0];
+  out[0] = cur;
+  for (let k = 1; k < n; k++) {
+    if (ptr[cur] >= start[cur + 1]) return fisherYates(seq, rnd); // defensive
+    cur = order[ptr[cur]++];
+    out[k] = cur;
+  }
+  return out;
+}
+
+function fisherYates(seq: Int32Array, rnd: () => number): Int32Array {
+  const out = seq.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const t = out[i];
+    out[i] = out[j];
+    out[j] = t;
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────────────────────── engine ──
+/**
+ * Strings compared by the kernel: the comparison classes (ids 0 … C−1, with their
+ * information) followed by the concatenations used for the merge moves.
+ */
+class Lexicon {
+  str: string[] = [];
+  private id = new Map<string, number>();
+  intern(s: string): number {
+    let v = this.id.get(s);
+    if (v === undefined) {
+      v = this.str.length;
+      this.str.push(s);
+      this.id.set(s, v);
+    }
+    return v;
+  }
+}
+
+interface Classes {
+  lex: Lexicon;
+  C: number;
+  /** a surface form for each class (first seen), for reports */
+  surface: string[];
+  cA: Int32Array;
+  cB: Int32Array;
+  info: Float64Array;
+}
+
+function classify(tokensA: readonly Token[], tokensB: readonly Token[], nominaSacra: boolean): Classes {
+  const lex = new Lexicon();
+  const memo = new Map<string, number>();
+  const surface: string[] = [];
+  const classOf = (t: Token) => {
+    const memoKey = t.text + '\u0000' + t.normalized;
+    let c = memo.get(memoKey);
+    if (c !== undefined) return c;
+    const ns = nominaSacra ? expandNominaSacra(t.text) : null;
+    c = lex.intern(phoneticFold(ns ?? t.normalized));
+    if (surface[c] === undefined) surface[c] = t.text;
+    memo.set(memoKey, c);
+    return c;
+  };
+  const cA = Int32Array.from(tokensA, classOf);
+  const cB = Int32Array.from(tokensB, classOf);
+  const C = lex.str.length;
+  const freq = new Int32Array(C);
+  for (const c of cA) freq[c]++;
+  for (const c of cB) freq[c]++;
+  const N = cA.length + cB.length;
+  const denom = N + 0.5 * C;
+  const info = new Float64Array(C);
+  for (let c = 0; c < C; c++) info[c] = -Math.log2((freq[c] + 0.5) / denom);
+  return { lex, C, surface, cA, cB, info };
+}
+
+interface Hsp {
+  sa: number;
+  ea: number;
+  sb: number;
+  eb: number;
+  score: number;
+  /** E-value of the whole alignment this piece belongs to (set after calibration). */
+  parent?: number;
+  /** information of the words matched on both sides (bits), for the similarity */
+  matched?: number;
+}
+
+/** Orthographic similarity of two lexicon strings in [0, 1] (graded above 60 % edit similarity). */
+class Kernel {
+  private cache = new Map<number, number>();
+  private be = new BitEdit();
+  private len = new Int32Array(0);
+  private mask = new Int32Array(0);
+  private known = 0;
+  constructor(private lex: Lexicon) {}
+  /** Lengths and 32-bucket letter masks (a lower bound on the edit distance comes for free). */
+  private extend() {
+    const N = this.lex.str.length;
+    if (N <= this.known) return;
+    if (N > this.len.length) {
+      const cap = Math.max(N, this.len.length * 2, 1024);
+      const l = new Int32Array(cap),
+        mk = new Int32Array(cap);
+      l.set(this.len.subarray(0, this.known));
+      mk.set(this.mask.subarray(0, this.known));
+      this.len = l;
+      this.mask = mk;
+    }
+    for (let x = this.known; x < N; x++) {
+      const s = this.lex.str[x];
+      let mk = 0;
+      for (let k = 0; k < s.length; k++) mk |= 1 << (Math.imul(s.charCodeAt(k), 2654435761) >>> 27);
+      this.len[x] = s.length;
+      this.mask[x] = mk;
+    }
+    this.known = N;
+  }
+  /** Merge moves: a word and a run of words joined; they must at least begin alike. */
+  joined(x: number, y: number): number {
+    const a = this.lex.str[x],
+      b = this.lex.str[y];
+    if (a.charCodeAt(0) !== b.charCodeAt(0)) return 0;
+    return this.pair(x, y);
+  }
+  length(x: number): number {
+    if (x >= this.known) this.extend();
+    return this.len[x];
+  }
+  pair(x: number, y: number): number {
+    if (x === y) return 1;
+    if (x >= this.known || y >= this.known) this.extend();
+    const la = this.len[x],
+      lb = this.len[y];
+    const mx = la > lb ? la : lb;
+    if (la < 3 || lb < 3 || (la < lb ? la : lb) < 0.6 * mx) return 0;
+    // letters (buckets) of one word missing from the other each need an edit
+    const ma = this.mask[x],
+      mb = this.mask[y];
+    const miss = Math.max(popcount(ma & ~mb), popcount(mb & ~ma));
+    if (miss > 0.4 * mx) return 0;
+    const key = x < y ? x * 16777216 + y : y * 16777216 + x;
+    let v = this.cache.get(key);
+    if (v === undefined) {
+      const sim = bitEditSimilarity(this.be, this.lex.str[x], this.lex.str[y], 60) / 100;
+      v = sim >= 0.6 ? (sim - 0.6) / 0.4 : 0;
+      if (this.cache.size < 6_000_000) this.cache.set(key, v);
+    }
+    return v;
+  }
+}
+
+/**
+ * For every class of α, the classes of β it resembles (s > 0), found through shared
+ * letter trigrams and verified by edit distance. Turns the kernel into an array lookup
+ * inside the dynamic programme.
+ */
+class Neighbors {
+  start: Int32Array;
+  ys: Int32Array;
+  ss: Float32Array;
+  constructor(C: number, str: string[], kernel: Kernel, inA: Uint8Array, inB: Uint8Array) {
+    const gram = new Map<string, number[]>();
+    for (let c = 0; c < C; c++) {
+      if (!inB[c] || str[c].length < 3) continue;
+      const s = '#' + str[c] + '#';
+      const seen = new Set<string>();
+      for (let k = 0; k + 3 <= s.length; k++) {
+        const g = s.slice(k, k + 3);
+        if (seen.has(g)) continue;
+        seen.add(g);
+        let l = gram.get(g);
+        if (!l) gram.set(g, (l = []));
+        l.push(c);
+      }
+    }
+    const ys: number[] = [],
+      ss: number[] = [];
+    this.start = new Int32Array(C + 1);
+    const counts = new Map<number, number>();
+    for (let c = 0; c < C; c++) {
+      this.start[c] = ys.length;
+      if (!inA[c] || str[c].length < 3) continue;
+      const s = '#' + str[c] + '#';
+      counts.clear();
+      const seen = new Set<string>();
+      for (let k = 0; k + 3 <= s.length; k++) {
+        const g = s.slice(k, k + 3);
+        if (seen.has(g)) continue;
+        seen.add(g);
+        const l = gram.get(g);
+        if (!l || l.length > 600) continue;
+        for (const y of l) counts.set(y, (counts.get(y) || 0) + 1);
+      }
+      const need = str[c].length <= 4 ? 1 : 2;
+      const found: [number, number][] = [];
+      counts.forEach((cnt, y) => {
+        if (y === c || cnt < need) return;
+        const v = kernel.pair(c, y);
+        if (v > 0) found.push([y, v]);
+      });
+      found.sort((a, b) => b[1] - a[1]);
+      for (const [y, v] of found.slice(0, 32)) {
+        ys.push(y);
+        ss.push(v);
+      }
+    }
+    this.start[C] = ys.length;
+    this.ys = Int32Array.from(ys);
+    this.ss = Float32Array.from(ss);
+  }
+  sim(x: number, y: number): number {
+    if (x === y) return 1;
+    for (let k = this.start[x], e = this.start[x + 1]; k < e; k++) if (this.ys[k] === y) return this.ss[k];
+    return 0;
+  }
+  /** A copy with learned correspondences added (or raised). */
+  withExtra(extra: Map<number, Map<number, number>>): Neighbors {
+    const C = this.start.length - 1;
+    const out = Object.create(Neighbors.prototype) as Neighbors;
+    const ys: number[] = [],
+      ss: number[] = [];
+    out.start = new Int32Array(C + 1);
+    for (let x = 0; x < C; x++) {
+      out.start[x] = ys.length;
+      const add = extra.get(x);
+      const seen = new Set<number>();
+      for (let k = this.start[x]; k < this.start[x + 1]; k++) {
+        const y = this.ys[k];
+        seen.add(y);
+        ys.push(y);
+        ss.push(Math.max(this.ss[k], add?.get(y) ?? 0));
+      }
+      if (add)
+        add.forEach((s, y) => {
+          if (seen.has(y)) return;
+          ys.push(y);
+          ss.push(s);
+        });
+    }
+    out.start[C] = ys.length;
+    out.ys = Int32Array.from(ys);
+    out.ss = Float32Array.from(ss);
+    return out;
+  }
+}
+
+function popcount(v: number): number {
+  v = v - ((v >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) & 0xff;
+}
+
+interface Side {
+  c: Int32Array;
+  /** cat[q-2][i]: lexicon id of classes i-q+1 … i joined (q = 2 … maxMerge), −1 at the start */
+  cat: Int32Array[];
+  /** prefix sums of max(0, I − δ), for self-scores */
+  selfPrefix: Float64Array;
+  /** prefix sums of I, for the similarity */
+  infoPrefix: Float64Array;
+}
+
+function makeSide(c: Int32Array, cls: Classes, P: SiaParams): Side {
+  const cat: Int32Array[] = [];
+  const s = cls.lex.str;
+  for (let q = 2; q <= P.maxMerge; q++) {
+    const row = new Int32Array(c.length).fill(-1);
+    for (let i = q - 1; i < c.length; i++) {
+      let joined = '';
+      for (let t = i - q + 1; t <= i; t++) joined += s[c[t]];
+      row[i] = cls.lex.intern(joined);
+    }
+    cat.push(row);
+  }
+  const selfPrefix = new Float64Array(c.length + 1);
+  const infoPrefix = new Float64Array(c.length + 1);
+  for (let i = 0; i < c.length; i++) {
+    selfPrefix[i + 1] = selfPrefix[i] + Math.max(0, cls.info[c[i]] - P.delta);
+    infoPrefix[i + 1] = infoPrefix[i] + cls.info[c[i]];
+  }
+  return { c, cat, selfPrefix, infoPrefix };
+}
+
+interface SearchControl {
+  cancel: () => void;
+  progress?: (f: number) => void;
+  /** α token i ends a sentence, verse or line (preferred cut points for long alignments). */
+  breaksA?: Uint8Array;
+  /** Split long alignments into pieces (real search only). */
+  split: boolean;
+  /** Collect the word pairs of alignments scoring ≥ learnMin (for substitution learning). */
+  learned?: Learned[];
+  learnMin?: number;
+}
+
+/** Words aligned opposite each other in one alignment (α position, α class, β class). */
+interface Learned {
+  score: number;
+  pos: number[];
+  xs: number[];
+  ys: number[];
+}
+
+/** One search (α against β or a shuffled β): seeds → ungapped → clusters → gapped alignments. */
+function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, minReport: number, ctl: SearchControl) {
+  const n = A.c.length,
+    m = B.c.length;
+  const info = cls.info;
+  const str = cls.lex.str;
+  const C = cls.C;
+  const sigma = (x: number, y: number): number => {
+    const s = nb.sim(x, y);
+    if (s <= 0) return -P.mismatch;
+    return s * ((info[x] + info[y]) / 2 - P.delta) - (1 - s) * P.mismatch;
+  };
+
+  // ── seeds: class pairs, rarest first, within the budget ──
+  const fA = new Int32Array(C),
+    fB = new Int32Array(C);
+  for (const c of A.c) fA[c]++;
+  for (const c of B.c) fB[c]++;
+  const startA = new Int32Array(C + 1),
+    startB = new Int32Array(C + 1);
+  for (let c = 0; c < C; c++) {
+    startA[c + 1] = startA[c] + fA[c];
+    startB[c + 1] = startB[c] + fB[c];
+  }
+  const posA = new Int32Array(n),
+    posB = new Int32Array(m);
+  {
+    const fa = startA.slice(0, C),
+      fb = startB.slice(0, C);
+    for (let i = 0; i < n; i++) posA[fa[A.c[i]]++] = i;
+    for (let j = 0; j < m; j++) posB[fb[B.c[j]]++] = j;
+  }
+  const budget = P.seedBudget > 0 ? P.seedBudget : Math.min(2_400_000, Math.max(60_000, 6 * (n + m)));
+  const px: number[] = [],
+    py: number[] = [],
+    pc: number[] = [];
+  for (let c = 0; c < C; c++)
+    if (fA[c] && fB[c]) {
+      px.push(c);
+      py.push(c);
+      pc.push(fA[c] * fB[c]);
+    }
+  // orthographically similar rarer classes
+  const RARE = Math.max(8, Math.ceil((n + m) * 0.001));
+  for (let c = 0; c < C; c++) {
+    if (!fA[c] || fA[c] > RARE) continue;
+    for (let k = nb.start[c], e = nb.start[c + 1], added = 0; k < e && added < 8; k++) {
+      const y = nb.ys[k];
+      if (!fB[y] || fB[y] > RARE || nb.ss[k] < 0.4) continue;
+      px.push(c);
+      py.push(y);
+      pc.push(fA[c] * fB[y]);
+      added++;
+    }
+  }
+  const porder = Array.from({ length: px.length }, (_, k) => k).sort((a, b) => pc[a] - pc[b] || info[px[b]] - info[px[a]]);
+  let used = 0;
+  let take = 0;
+  for (const k of porder) {
+    if (used + pc[k] > budget && used > 0) break;
+    used += pc[k];
+    take++;
+  }
+  // seeds packed as i·(m+1) + j and sorted numerically (α order, then β)
+  const keysSeed = new Float64Array(used);
+  let S = 0;
+  for (let q = 0; q < take; q++) {
+    const k = porder[q];
+    const x = px[k],
+      y = py[k];
+    for (let a = startA[x]; a < startA[x + 1]; a++) {
+      const base = posA[a] * (m + 1);
+      for (let b = startB[y]; b < startB[y + 1]; b++) keysSeed[S++] = base + posB[b];
+    }
+  }
+  keysSeed.sort();
+
+  // ── ungapped X-drop extension, skipping seeds inside an earlier extension ──
+  const X = 10;
+  const covered = new Map<number, number>(); // diagonal → last α index covered
+  const segI0: number[] = [],
+    segI1: number[] = [],
+    segD: number[] = [],
+    segS: number[] = [];
+  for (let k = 0; k < S; k++) {
+    if ((k & 4095) === 0) ctl.cancel();
+    const key = keysSeed[k];
+    const i = Math.floor(key / (m + 1)),
+      j = key - i * (m + 1);
+    const d = j - i;
+    const cov = covered.get(d);
+    if (cov !== undefined && cov >= i) continue;
+    let best = 0,
+      sc = 0,
+      bestR = 0;
+    for (let t = 0; i + t < n && j + t < m; t++) {
+      sc += sigma(A.c[i + t], B.c[j + t]);
+      if (sc > best) {
+        best = sc;
+        bestR = t;
+      } else if (best - sc > X) break;
+    }
+    let bestL = 0,
+      scL = 0,
+      lBest = 0;
+    for (let t = 1; i - t >= 0 && j - t >= 0; t++) {
+      scL += sigma(A.c[i - t], B.c[j - t]);
+      if (scL > bestL) {
+        bestL = scL;
+        lBest = t;
+      } else if (bestL - scL > X) break;
+    }
+    const total = best + bestL;
+    const i1 = i + bestR;
+    covered.set(d, Math.max(i1, i));
+    if (total <= 0) continue;
+    segI0.push(i - lBest);
+    segI1.push(i1);
+    segD.push(d);
+    segS.push(total);
+  }
+
+  // ── segmentation seeds: a rare word of one witness written as two or three words in the other ──
+  if (P.maxMerge > 1) {
+    const ext = (i: number, j: number, dir: 1 | -1) => {
+      let best = 0,
+        sc = 0,
+        len = 0;
+      for (let t = 0; i + dir * t >= 0 && i + dir * t < n && j + dir * t >= 0 && j + dir * t < m; t++) {
+        sc += sigma(A.c[i + dir * t], B.c[j + dir * t]);
+        if (sc > best) {
+          best = sc;
+          len = t + 1;
+        } else if (best - sc > X) break;
+      }
+      return { best, len };
+    };
+    const addSeg = (i0: number, i1: number, d: number, s: number) => {
+      segI0.push(i0);
+      segI1.push(i1);
+      segD.push(d);
+      segS.push(s);
+    };
+    const posOf = (cat: Int32Array[], len: number) => {
+      const mp = new Map<number, number[]>();
+      for (let q = 0; q < cat.length; q++)
+        for (let j = 0; j < len; j++) {
+          const id = cat[q][j];
+          if (id < 0 || id >= C) continue; // only joins that spell a word of the other witness
+          let l = mp.get(id);
+          if (!l) mp.set(id, (l = []));
+          if (l.length <= RARE) l.push(j * 8 + q + 2);
+        }
+      return mp;
+    };
+    // α word = several β words
+    const catB = posOf(B.cat, m);
+    catB.forEach((list, x) => {
+      if (!fA[x] || fA[x] > RARE || list.length > RARE || str[x].length < 4) return;
+      for (let a = startA[x]; a < startA[x + 1]; a++) {
+        const i = posA[a];
+        for (const code of list) {
+          const j = code >> 3,
+            q = code & 7;
+          const core = info[x] - P.delta - P.segPenalty;
+          const L = ext(i - 1, j - q, -1),
+            R = ext(i + 1, j + 1, 1);
+          addSeg(i - L.len, i + R.len, j - q + 1 - i, core + L.best + R.best);
+        }
+      }
+    });
+    // several α words = one β word
+    const catA = posOf(A.cat, n);
+    catA.forEach((list, y) => {
+      if (!fB[y] || fB[y] > RARE || list.length > RARE || str[y].length < 4) return;
+      for (let b = startB[y]; b < startB[y + 1]; b++) {
+        const j = posB[b];
+        for (const code of list) {
+          const i = code >> 3,
+            q = code & 7;
+          const core = info[y] - P.delta - P.segPenalty;
+          const L = ext(i - q, j - 1, -1),
+            R = ext(i + 1, j + 1, 1);
+          addSeg(i - q + 1 - L.len, i + R.len, j - (i - q + 1), core + L.best + R.best);
+        }
+      }
+    });
+  }
+
+  // ── co-linear chaining of the extensions (a parallel = ungapped pieces on drifting diagonals) ──
+  const G = segI0.length;
+  const segOrder = Array.from({ length: G }, (_, g) => g).sort((a, b) => segI0[a] - segI0[b] || segD[a] - segD[b]);
+  const f = new Float64Array(G);
+  const prev = new Int32Array(G).fill(-1);
+  const MAXGAP = P.chainGap,
+    MAXDRIFT = P.chainDrift,
+    LOOKBACK = 96;
+  for (let x = 0; x < G; x++) {
+    const g = segOrder[x];
+    let bestF = segS[g],
+      bestP = -1;
+    for (let y = x - 1; y >= 0 && x - y <= LOOKBACK; y--) {
+      const h = segOrder[y];
+      if (segI0[g] - segI0[h] > MAXGAP + 400) break;
+      if (segI1[h] >= segI1[g] || segI0[g] - segI1[h] > MAXGAP) continue;
+      const dd = Math.abs(segD[g] - segD[h]);
+      if (dd > MAXDRIFT || dd === 0 && segI1[h] >= segI0[g]) continue;
+      const cand = f[h] + segS[g] - 0.5 * dd - 0.1 * Math.max(0, segI0[g] - segI1[h]);
+      if (cand > bestF) {
+        bestF = cand;
+        bestP = h;
+      }
+    }
+    f[g] = bestF;
+    prev[g] = bestP;
+  }
+  type Cluster = { i0: number; i1: number; s: number; segs: number[] };
+  const clusters: Cluster[] = [];
+  const usedSeg = new Uint8Array(G);
+  const byF = Array.from({ length: G }, (_, g) => g).sort((a, b) => f[b] - f[a]);
+  for (const end of byF) {
+    if (usedSeg[end] || f[end] < P.trigger) continue;
+    const segs: number[] = [];
+    let g = end,
+      floor = 0;
+    while (g >= 0 && !usedSeg[g]) {
+      usedSeg[g] = 1;
+      segs.push(g);
+      g = prev[g];
+    }
+    if (g >= 0) floor = f[g]; // joined an earlier chain: count only the new part
+    const s = f[end] - floor;
+    if (s < P.trigger) continue;
+    let i0 = Infinity,
+      i1 = -Infinity;
+    for (const x of segs) {
+      i0 = Math.min(i0, segI0[x]);
+      i1 = Math.max(i1, segI1[x]);
+    }
+    clusters.push({ i0, i1, s, segs });
+  }
+  clusters.sort((x, y) => y.s - x.s);
+
+  // ── banded, gapped local alignment (Gotoh, with merge moves) ──
+  const MARGIN = 24,
+    BANDM = 12,
+    CHUNK = 320,
+    OVERLAP = 96;
+  const NEG = -1e9;
+  const K = P.maxMerge;
+  let bufSize = 0;
+  let H = new Float64Array(0),
+    E = new Float64Array(0),
+    F = new Float64Array(0);
+  let oHi = new Int32Array(0),
+    oHj = new Int32Array(0),
+    oEi = new Int32Array(0),
+    oEj = new Int32Array(0),
+    oFi = new Int32Array(0),
+    oFj = new Int32Array(0);
+  let tbH = new Uint8Array(0),
+    tbE = new Uint8Array(0),
+    tbF = new Uint8Array(0);
+  const ensure = (size: number) => {
+    if (size <= bufSize) return;
+    bufSize = Math.max(size, bufSize * 2);
+    H = new Float64Array(bufSize);
+    E = new Float64Array(bufSize);
+    F = new Float64Array(bufSize);
+    oHi = new Int32Array(bufSize);
+    oHj = new Int32Array(bufSize);
+    oEi = new Int32Array(bufSize);
+    oEj = new Int32Array(bufSize);
+    oFi = new Int32Array(bufSize);
+    oFj = new Int32Array(bufSize);
+    tbH = new Uint8Array(bufSize);
+    tbE = new Uint8Array(bufSize);
+    tbF = new Uint8Array(bufSize);
+  };
+  let cells = 0;
+  const rowSim = new Float32Array(cls.lex.str.length + 1);
+  const mergeScore = (s: number, inf: number) => s * (inf - P.delta) - (1 - s) * P.mismatch - P.segPenalty;
+
+  /** Aligns rows [r0, r1) × diagonals [dLo, dHi]; returns the best alignments (non-overlapping). */
+  const align = (r0: number, r1: number, dLo: number, dHi: number) => {
+    const W = dHi - dLo + 1;
+    const rows = r1 - r0;
+    ensure(rows * W);
+    cells += rows * W;
+    const best = new Map<number, Hsp & { ci: number }>();
+    for (let ii = 0; ii < rows; ii++) {
+      const i = r0 + ii;
+      const ca = A.c[i];
+      // this row's similarities, as an array indexed by β class
+      const ia = info[ca];
+      const n0 = nb.start[ca],
+        n1 = nb.start[ca + 1];
+      rowSim[ca] = 1;
+      for (let t = n0; t < n1; t++) rowSim[nb.ys[t]] = nb.ss[t];
+      for (let k = 0; k < W; k++) {
+        const j = i + dLo + k;
+        const idx = ii * W + k;
+        if (j < 0 || j >= m) {
+          H[idx] = 0;
+          E[idx] = NEG;
+          F[idx] = NEG;
+          tbH[idx] = 0;
+          continue;
+        }
+        const cb = B.c[j];
+        let h = 0,
+          hi = i,
+          hj = j,
+          tb = 0;
+        const sv = rowSim[cb];
+        const sd = sv > 0 ? sv * ((ia + info[cb]) / 2 - P.delta) - (1 - sv) * P.mismatch : -P.mismatch;
+        const pd = ii > 0 ? H[idx - W] : 0;
+        if ((pd > 0 ? pd : 0) + sd > 0) {
+          h = (pd > 0 ? pd : 0) + sd;
+          tb = 1;
+          if (pd > 0) {
+            hi = oHi[idx - W];
+            hj = oHj[idx - W];
+          }
+        }
+        let e = NEG,
+          ei = i,
+          ej = j,
+          te = 0;
+        if (k > 0) {
+          const p = idx - 1;
+          const open = H[p] - P.gapOpen,
+            ext = E[p] - P.gapExtend;
+          if (open >= ext) {
+            e = open;
+            ei = oHi[p];
+            ej = oHj[p];
+          } else {
+            e = ext;
+            ei = oEi[p];
+            ej = oEj[p];
+            te = 1;
+          }
+        }
+        let f = NEG,
+          fi = i,
+          fj = j,
+          tf = 0;
+        if (ii > 0 && k + 1 < W) {
+          const p = idx - W + 1;
+          const open = H[p] - P.gapOpen,
+            ext = F[p] - P.gapExtend;
+          if (open >= ext) {
+            f = open;
+            fi = oHi[p];
+            fj = oHj[p];
+          } else {
+            f = ext;
+            fi = oFi[p];
+            fj = oFj[p];
+            tf = 1;
+          }
+        }
+        if (e > h) {
+          h = e;
+          hi = ei;
+          hj = ej;
+          tb = 2;
+        }
+        if (f > h) {
+          h = f;
+          hi = fi;
+          hj = fj;
+          tb = 3;
+        }
+        if (K > 1) {
+          const lb = kernel.length(cb),
+            la = kernel.length(ca);
+          for (let q = 2; q <= K; q++) {
+            // α words i-q+1 … i ↔ β word j
+            const xa = A.cat[q - 2][i];
+            if (xa >= 0 && Math.abs(kernel.length(xa) - lb) <= Math.max(2, lb >> 2)) {
+              const s = kernel.joined(xa, cb);
+              if (s >= 0.5) {
+                const pr = ii - q,
+                  pk = k + q - 1;
+                const prev = pr >= 0 && pk < W ? H[pr * W + pk] : 0;
+                const v = (prev > 0 ? prev : 0) + mergeScore(s, info[cb]);
+                if (v > h) {
+                  h = v;
+                  tb = 10 + q;
+                  if (prev > 0) {
+                    hi = oHi[pr * W + pk];
+                    hj = oHj[pr * W + pk];
+                  } else {
+                    hi = i - q + 1;
+                    hj = j;
+                  }
+                }
+              }
+            }
+            // α word i ↔ β words j-q+1 … j
+            const xb = B.cat[q - 2][j];
+            if (xb >= 0 && Math.abs(kernel.length(xb) - la) <= Math.max(2, la >> 2)) {
+              const s = kernel.joined(ca, xb);
+              if (s >= 0.5) {
+                const pr = ii - 1,
+                  pk = k - q + 1;
+                const prev = pr >= 0 && pk >= 0 ? H[pr * W + pk] : 0;
+                const v = (prev > 0 ? prev : 0) + mergeScore(s, info[ca]);
+                if (v > h) {
+                  h = v;
+                  tb = 20 + q;
+                  if (prev > 0) {
+                    hi = oHi[pr * W + pk];
+                    hj = oHj[pr * W + pk];
+                  } else {
+                    hi = i;
+                    hj = j - q + 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (h <= 0) {
+          h = 0;
+          hi = i;
+          hj = j;
+          tb = 0;
+        }
+        H[idx] = h;
+        oHi[idx] = hi;
+        oHj[idx] = hj;
+        tbH[idx] = tb;
+        E[idx] = e;
+        oEi[idx] = ei;
+        oEj[idx] = ej;
+        tbE[idx] = te;
+        F[idx] = f;
+        oFi[idx] = fi;
+        oFj[idx] = fj;
+        tbF[idx] = tf;
+        if (h >= minReport) {
+          const key = hi * (m + 1) + hj;
+          const b = best.get(key);
+          if (!b || h > b.score) best.set(key, { sa: hi, sb: hj, ea: i, eb: j, score: h, ci: idx });
+        }
+      }
+      rowSim[ca] = 0;
+      for (let t = n0; t < n1; t++) rowSim[nb.ys[t]] = 0;
+    }
+    const cand = [...best.values()].sort((x, y) => y.score - x.score);
+    const out: (Hsp & { ci: number })[] = [];
+    for (const c of cand) if (!out.some(o => overlapBoth(o, c))) out.push(c);
+    return { out, W, r0, dLo };
+  };
+
+  /** Path of an alignment ending at buffer cell ci: aligned steps with their scores. */
+  const trace = (ci: number, W: number, r0: number, dLo: number) => {
+    const steps: { a0: number; a1: number; b0: number; b1: number; s: number; m?: number }[] = [];
+    let state = 0; // 0 H, 1 E, 2 F
+    let idx = ci;
+    for (let guard = 0; guard < 1_000_000; guard++) {
+      const ii = Math.floor(idx / W),
+        k = idx - ii * W;
+      const i = r0 + ii,
+        j = i + dLo + k;
+      if (state === 0) {
+        const t = tbH[idx];
+        if (t === 0) break;
+        if (t === 1) {
+          const sv = nb.sim(A.c[i], B.c[j]);
+          steps.push({ a0: i, a1: i, b0: j, b1: j, s: sigma(A.c[i], B.c[j]), m: sv > 0 ? sv * (info[A.c[i]] + info[B.c[j]]) : 0 });
+          if (ii === 0 || H[idx - W] <= 0) break;
+          idx -= W;
+        } else if (t === 2) state = 1;
+        else if (t === 3) state = 2;
+        else if (t > 20) {
+          const q = t - 20;
+          const xb = B.cat[q - 2][j];
+          const sj = kernel.joined(A.c[i], xb);
+          let infB = 0;
+          for (let t2 = j - q + 1; t2 <= j; t2++) infB += info[B.c[t2]];
+          steps.push({ a0: i, a1: i, b0: j - q + 1, b1: j, s: mergeScore(sj, info[A.c[i]]), m: sj * (info[A.c[i]] + infB) });
+          const pr = ii - 1,
+            pk = k - q + 1;
+          if (pr < 0 || pk < 0 || H[pr * W + pk] <= 0) break;
+          idx = pr * W + pk;
+        } else {
+          const q = t - 10;
+          const xa = A.cat[q - 2][i];
+          const sj = kernel.joined(xa, B.c[j]);
+          let infA = 0;
+          for (let t2 = i - q + 1; t2 <= i; t2++) infA += info[A.c[t2]];
+          steps.push({ a0: i - q + 1, a1: i, b0: j, b1: j, s: mergeScore(sj, info[B.c[j]]), m: sj * (infA + info[B.c[j]]) });
+          const pr = ii - q,
+            pk = k + q - 1;
+          if (pr < 0 || pk >= W || H[pr * W + pk] <= 0) break;
+          idx = pr * W + pk;
+        }
+      } else if (state === 1) {
+        // β word j unmatched (gap in α)
+        const ext = tbE[idx] === 1;
+        steps.push({ a0: i + 1, a1: i, b0: j, b1: j, s: -(ext ? P.gapExtend : P.gapOpen) });
+        idx -= 1;
+        state = ext ? 1 : 0;
+      } else {
+        const ext = tbF[idx] === 1;
+        steps.push({ a0: i, a1: i, b0: j + 1, b1: j, s: -(ext ? P.gapExtend : P.gapOpen) });
+        idx -= W - 1;
+        state = ext ? 2 : 0;
+      }
+    }
+    return steps.reverse();
+  };
+
+  /** Long alignments are cut into pieces at sentence/verse ends (or every MAXP words). */
+  /**
+   * An alignment is reported as pieces: it is cut where one witness has three or more words
+   * the other lacks (a commentary between two quotations, say), and long ones also at
+   * sentence or verse ends (or every MAXP words). Pieces keep the whole alignment's E-value.
+   */
+  const LONG = 60,
+    TARGET = 18,
+    MAXP = 120,
+    GAP_SPLIT = P.gapSplit,
+    PIECE_MIN = P.pieceMin;
+  const pieces = (h: Hsp, steps: ReturnType<typeof trace>): Hsp[] => {
+    if (!ctl.split || steps.length === 0) return [h];
+    const long = h.ea - h.sa + 1 > LONG;
+    const out: Hsp[] = [];
+    let cur: (Hsp & { pairs: number }) | null = null;
+    let gapA = 0,
+      gapB = 0,
+      gapScore = 0,
+      gapEa = -1,
+      gapEb = -1;
+    const flush = () => {
+      if (cur && cur.score >= PIECE_MIN && cur.pairs >= 2) out.push({ sa: cur.sa, ea: cur.ea, sb: cur.sb, eb: cur.eb, score: cur.score, matched: cur.matched });
+      cur = null;
+    };
+    for (const st of steps) {
+      const isGapA = st.a1 < st.a0,
+        isGapB = st.b1 < st.b0;
+      if (isGapA || isGapB) {
+        if (!cur) continue;
+        if (isGapA) gapB++;
+        else gapA++;
+        gapScore += st.s;
+        if (!isGapA) gapEa = st.a1;
+        if (!isGapB) gapEb = st.b1;
+        continue;
+      }
+      if (cur && (gapA >= GAP_SPLIT || gapB >= GAP_SPLIT)) flush();
+      if (!cur) cur = { sa: st.a0, ea: st.a1, sb: st.b0, eb: st.b1, score: 0, pairs: 0, matched: 0 };
+      else if (gapA || gapB) {
+        cur.score += gapScore;
+        if (gapEa >= 0) cur.ea = Math.max(cur.ea, gapEa);
+        if (gapEb >= 0) cur.eb = Math.max(cur.eb, gapEb);
+      }
+      gapA = gapB = 0;
+      gapScore = 0;
+      gapEa = gapEb = -1;
+      cur.score += st.s;
+      cur.matched = (cur.matched ?? 0) + (st.m ?? 0);
+      cur.ea = st.a1;
+      cur.eb = st.b1;
+      cur.pairs++;
+      const len = cur.ea - cur.sa + 1;
+      if ((long && len >= TARGET && ctl.breaksA && ctl.breaksA[st.a1]) || len >= MAXP) flush();
+    }
+    flush();
+    return out;
+  };
+
+  const hsps: Hsp[] = [];
+  const pieceList: Hsp[] = [];
+  const CELL_BUDGET = 300_000_000;
+  for (let q = 0; q < clusters.length; q++) {
+    if ((q & 31) === 0) {
+      ctl.cancel();
+      ctl.progress?.(q / Math.max(1, clusters.length));
+    }
+    const cl = clusters[q];
+    const emit = (res: ReturnType<typeof align>) => {
+      for (const h of res.out) {
+        hsps.push({ sa: h.sa, ea: h.ea, sb: h.sb, eb: h.eb, score: h.score });
+        const wantLearn = !!ctl.learned && h.score >= (ctl.learnMin ?? 25);
+        const steps = ctl.split || wantLearn ? trace(h.ci, res.W, res.r0, res.dLo) : [];
+        if (wantLearn) {
+          const rec: Learned = { score: h.score, pos: [], xs: [], ys: [] };
+          for (const st of steps)
+            if (st.a0 === st.a1 && st.b0 === st.b1) {
+              rec.pos.push(st.a0);
+              rec.xs.push(A.c[st.a0]);
+              rec.ys.push(B.c[st.b0]);
+            }
+          ctl.learned!.push(rec);
+        }
+        if (ctl.split) {
+          const ps = pieces(h, steps);
+          for (const p of ps) {
+            p.parent = h.score; // the evidence is the whole alignment's score
+            pieceList.push(p);
+          }
+        }
+      }
+    };
+    if (cl.i1 - cl.i0 < CHUNK) {
+      // short cluster (most are chance hits): tight region first, wider only if the best alignment reaches its edge
+      let d0 = Infinity,
+        d1 = -Infinity;
+      for (const g of cl.segs) {
+        d0 = Math.min(d0, segD[g]);
+        d1 = Math.max(d1, segD[g]);
+      }
+      let r0 = Math.max(0, cl.i0 - 12),
+        r1 = Math.min(n, cl.i1 + 13),
+        dLo = d0 - 8,
+        dHi = d1 + 8;
+      let res = align(r0, r1, dLo, dHi);
+      const top = res.out[0];
+      if (top && top.score >= P.trigger && ((top.sa <= r0 && r0 > 0) || (top.ea >= r1 - 1 && r1 < n) || top.sb - top.sa <= dLo || top.eb - top.ea >= dHi)) {
+        r0 = Math.max(0, cl.i0 - 4 * MARGIN);
+        r1 = Math.min(n, cl.i1 + 4 * MARGIN + 1);
+        dLo = d0 - 2 * BANDM;
+        dHi = d1 + 2 * BANDM;
+        res = align(r0, r1, dLo, dHi);
+      }
+      emit(res);
+      if (cells > CELL_BUDGET) break;
+      continue;
+    }
+    const lo = Math.max(0, cl.i0 - MARGIN),
+      hi = Math.min(n, cl.i1 + MARGIN + 1);
+    for (let a = lo; a < hi; a += CHUNK) {
+      const b = Math.min(hi, a + CHUNK + OVERLAP);
+      let d0 = Infinity,
+        d1 = -Infinity;
+      for (const g of cl.segs)
+        if (segI1[g] >= a - MARGIN && segI0[g] <= b + MARGIN) {
+          d0 = Math.min(d0, segD[g]);
+          d1 = Math.max(d1, segD[g]);
+        }
+      if (!isFinite(d0)) continue;
+      let dLo = d0 - BANDM,
+        dHi = d1 + BANDM;
+      if (dHi - dLo > 800) {
+        const mid = Math.round((d0 + d1) / 2);
+        dLo = mid - 400;
+        dHi = mid + 400;
+      }
+      emit(align(a, b, dLo, dHi));
+      if (b >= hi) break;
+    }
+    if (cells > CELL_BUDGET) break;
+  }
+  return { hsps: dedupe(hsps, (x, y) => y.score - x.score), pieces: ctl.split ? dedupe(pieceList, (x, y) => (y.parent ?? 0) - (x.parent ?? 0) || y.score - x.score) : [], seeds: S, regions: clusters.length, cells };
+}
+
+/** Removes alignments that repeat a stronger one (regions and chunks overlap). */
+function dedupe(list: Hsp[], cmp: (x: Hsp, y: Hsp) => number): Hsp[] {
+  list.sort(cmp);
+  const kept: Hsp[] = [];
+  const bucket = new Map<number, Hsp[]>();
+  const BK = 64;
+  for (const h of list) {
+    let dup = false;
+    for (let b = (h.sa / BK) | 0; b <= ((h.ea / BK) | 0) && !dup; b++) {
+      const l = bucket.get(b);
+      if (l)
+        for (const o of l)
+          if (overlapBoth(o, h)) {
+            dup = true;
+            break;
+          }
+    }
+    if (dup) continue;
+    kept.push(h);
+    for (let b = (h.sa / BK) | 0; b <= ((h.ea / BK) | 0); b++) {
+      let l = bucket.get(b);
+      if (!l) bucket.set(b, (l = []));
+      l.push(h);
+    }
+  }
+  return kept;
+}
+
+/** Two alignments describe the same parallel when each overlaps the other by half on both sides. */
+function overlapBoth(a: Hsp, b: Hsp): boolean {
+  const oa = Math.min(a.ea, b.ea) - Math.max(a.sa, b.sa) + 1;
+  if (oa <= 0) return false;
+  const ob = Math.min(a.eb, b.eb) - Math.max(a.sb, b.sb) + 1;
+  if (ob <= 0) return false;
+  const la = Math.min(a.ea - a.sa, b.ea - b.sa) + 1;
+  const lb = Math.min(a.eb - a.sb, b.eb - b.sb) + 1;
+  return oa >= 0.5 * la && ob >= 0.5 * lb;
+}
+
+interface NullModel {
+  lambda: number;
+  u: number;
+  rateU: number;
+  scores: number[];
+  /** replicates, in units of the real search space */
+  R: number;
+}
+
+/** Null-tail model: E(S) from shuffled searches (empirical where dense, exponential tail beyond). */
+function fitNull(scores: number[], R: number): NullModel {
+  scores.sort((a, b) => b - a);
+  const K = Math.min(scores.length, 200);
+  if (K < 10) {
+    // too few chance alignments to fit: theoretical log-odds decay, anchored conservatively
+    const u = scores.length ? scores[scores.length - 1] : 12;
+    return { lambda: Math.LN2, u, rateU: Math.max(1, scores.length) / R, scores, R };
+  }
+  const u = scores[K - 1];
+  let mean = 0;
+  for (let k = 0; k < K - 1; k++) mean += scores[k] - u;
+  mean /= Math.max(1, K - 1);
+  const lambda = Math.max(0.15, Math.min(1.5, 1 / Math.max(1e-6, mean)));
+  return { lambda, u, rateU: K / R, scores, R };
+}
+
+function eValueOf(S: number, model: NullModel, _R?: number) {
+  if (S >= model.u || model.scores.length < 10) return model.rateU * Math.exp(-model.lambda * (S - model.u));
+  let lo = 0,
+    hi = model.scores.length; // sorted descending
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (model.scores[mid] >= S) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo / model.R;
+}
+
+/**
+ * Correspondences learned from the alignments themselves, as substitution matrices are
+ * learned from aligned blocks in biology: two words of different classes that the
+ * significant alignments (E ≤ 10⁻³) set opposite each other at least three times, and
+ * in at least a quarter of either word's aligned occurrences, become similar
+ * (s = 0.4 + 0.5 · that share, at most 0.9). Captures dialect pairs (ⲁⲩⲱ ~ ⲟⲩⲟϩ),
+ * synonyms and a scribe's spelling habits that the orthographic kernel cannot see.
+ */
+function learnCorrespondences(recs: Learned[], model: NullModel, R: number, cls: Classes, nb: Neighbors, n: number) {
+  const seen = new Uint8Array(n);
+  const cx = new Map<number, number>(),
+    cy = new Map<number, number>(),
+    cxy = new Map<number, number>();
+  const BIG = 16777216;
+  recs.sort((a, b) => b.score - a.score);
+  for (const r of recs) {
+    if (eValueOf(r.score, model, R) > 1e-3) continue;
+    for (let k = 0; k < r.pos.length; k++) {
+      if (seen[r.pos[k]]) continue;
+      seen[r.pos[k]] = 1;
+      const x = r.xs[k],
+        y = r.ys[k];
+      cx.set(x, (cx.get(x) || 0) + 1);
+      cy.set(y, (cy.get(y) || 0) + 1);
+      if (x !== y) cxy.set(x * BIG + y, (cxy.get(x * BIG + y) || 0) + 1);
+    }
+  }
+  const pairs = new Map<number, Map<number, number>>();
+  const list: { a: string; b: string; n: number; s: number }[] = [];
+  cxy.forEach((c, key) => {
+    if (c < 3) return;
+    const x = Math.floor(key / BIG),
+      y = key - x * BIG;
+    const share = c / Math.min(cx.get(x) || 1, cy.get(y) || 1);
+    if (share < 0.25) return;
+    const s = Math.min(0.9, 0.4 + 0.5 * share);
+    if (nb.sim(x, y) >= s) return;
+    let m = pairs.get(x);
+    if (!m) pairs.set(x, (m = new Map()));
+    m.set(y, s);
+    list.push({ a: cls.surface[x] ?? cls.lex.str[x], b: cls.surface[y] ?? cls.lex.str[y], n: c, s: Math.round(s * 100) / 100 });
+  });
+  list.sort((p, q) => q.n - p.n || q.s - p.s);
+  return { pairs, list: list.slice(0, 60) };
+}
+
+export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], options: SiaOptions = {}): { hits: SiaHit[]; stats: SiaStats } {
+  const P: SiaParams = { ...SIA_DEFAULTS, ...(options.params || {}) };
+  const cancel = () => {
+    if (options.shouldCancel?.()) throw options.cancelled ? options.cancelled() : new Error('cancelled');
+  };
+  options.onProgress?.(0.05, 'Classes and weights');
+  const cls = classify(tokensA, tokensB, P.nominaSacra);
+  const kernel = new Kernel(cls.lex);
+  const inA = new Uint8Array(cls.C),
+    inB = new Uint8Array(cls.C);
+  for (const c of cls.cA) inA[c] = 1;
+  for (const c of cls.cB) inB[c] = 1;
+  const nb = new Neighbors(cls.C, cls.lex.str, kernel, inA, inB);
+  const A = makeSide(cls.cA, cls, P);
+  const B = makeSide(cls.cB, cls, P);
+  const MIN = 8; // bits: anything weaker is never significant
+  const R = P.nulls;
+  const NULL_MAX = 25_000;
+  const passes = P.learn ? 2 : 1;
+  const span = 0.85 / passes / (1 + R);
+  let base = 0.08;
+
+  const runPass = (nbUse: Neighbors, learn: boolean) => {
+    options.onProgress?.(base, 'Aligning');
+    const learned: Learned[] | undefined = learn ? [] : undefined;
+    const real = search(A, B, cls, kernel, nbUse, P, MIN, {
+      cancel,
+      split: true,
+      breaksA: options.breaksA,
+      learned,
+      learnMin: 25,
+      progress: f => options.onProgress?.(base + span * f, 'Aligning'),
+    });
+    const nullScores: number[] = [];
+    const rnd = mulberry32(P.rngSeed * 2654435761);
+    // long witnesses: calibrate on random stretches of at most NULL_MAX words and scale the
+    // expected counts by the search space (local-alignment E-values grow with n·m)
+    const nA = A.c.length,
+      nB = B.c.length;
+    const subA = Math.min(nA, NULL_MAX),
+      subB = Math.min(nB, NULL_MAX);
+    const scale = (nA / subA) * (nB / subB);
+    for (let r = 0; r < R; r++) {
+      let shuffled = P.nullModel === 'bigram' ? bigramShuffle(cls.cB, rnd) : fisherYates(cls.cB, rnd);
+      if (subB < nB) shuffled = shuffled.slice(0, subB);
+      const Bn = makeSide(shuffled, cls, P);
+      let An = A;
+      if (subA < nA) {
+        const s0 = Math.floor(rnd() * (nA - subA + 1));
+        An = makeSide(cls.cA.slice(s0, s0 + subA), cls, P);
+      }
+      const res = search(An, Bn, cls, kernel, nbUse, P, MIN, {
+        cancel,
+        split: false,
+        progress: f => options.onProgress?.(base + span * (r + 1 + f), 'Calibrating significance'),
+      });
+      for (const h of res.hsps) nullScores.push(h.score);
+    }
+    base += span * (1 + R);
+    return { real, learned, model: fitNull(nullScores, Math.max(1, R) / scale), nullCount: nullScores.length };
+  };
+
+  let pass = runPass(nb, P.learn);
+  let passCount = 1;
+  let learnedOut: { a: string; b: string; n: number; s: number }[] | undefined;
+  if (P.learn && pass.learned) {
+    // ── substitution learning: words that the significant alignments keep putting opposite each other ──
+    const L = learnCorrespondences(pass.learned, pass.model, Math.max(1, R), cls, nb, A.c.length);
+    if (L.pairs.size >= 3) {
+      pass = runPass(nb.withExtra(L.pairs), false);
+      passCount = 2;
+      learnedOut = L.list;
+    }
+  }
+  const { real, model } = pass;
+  const hits: SiaHit[] = [];
+  for (const h of real.pieces) {
+    const evalue = eValueOf(h.parent ?? h.score, model, Math.max(1, R));
+    if (evalue > P.eValue) continue;
+    // similarity: share of the two spans' information carried by the words matched across them
+    const infoBoth = A.infoPrefix[h.ea + 1] - A.infoPrefix[h.sa] + (B.infoPrefix[h.eb + 1] - B.infoPrefix[h.sb]);
+    const similarity =
+      h.matched !== undefined
+        ? Math.max(0, Math.min(100, (100 * h.matched) / Math.max(1e-9, infoBoth)))
+        : Math.max(0, Math.min(100, (100 * h.score) / Math.max(1e-9, (A.selfPrefix[h.ea + 1] - A.selfPrefix[h.sa] + B.selfPrefix[h.eb + 1] - B.selfPrefix[h.sb]) / 2)));
+    hits.push({ sa: h.sa, ea: h.ea, sb: h.sb, eb: h.eb, score: h.score, similarity, evalue });
+  }
+  hits.sort((x, y) => x.sa - y.sa || x.sb - y.sb);
+  let scoreAtE = model.u + Math.log(model.rateU / P.eValue) / model.lambda;
+  if (!isFinite(scoreAtE)) scoreAtE = 0;
+  options.onProgress?.(0.95, 'Aligning');
+  return {
+    hits,
+    stats: {
+      seeds: real.seeds,
+      regions: real.regions,
+      cells: real.cells,
+      nullHsps: pass.nullCount,
+      lambda: model.lambda,
+      u: model.u,
+      rateU: model.rateU,
+      scoreAtE,
+      reported: hits.length,
+      candidates: real.hsps.length,
+      learned: learnedOut,
+      passes: passCount,
+    },
+  };
+}

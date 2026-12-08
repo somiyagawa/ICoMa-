@@ -117,7 +117,7 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
       const a0 = xA(d.sourcePosition);
       const a1 = Math.max(a0 + 2, xA(Math.min(sourceLength, d.sourcePosition + len)));
       const b0 = xB(d.targetPosition);
-      const b1 = Math.max(b0 + 2, xB(Math.min(targetLength, d.targetPosition + len)));
+      const b1 = Math.max(b0 + 2, xB(Math.min(targetLength, d.targetPosition + (d.targetLength || len))));
       return { a0, a1, b0, b1 };
     };
 

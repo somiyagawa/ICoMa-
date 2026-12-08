@@ -30,6 +30,13 @@ export interface IntertextualityCategoryHelp {
 const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
   en: [
     {
+      name: "SIA — Significance-tested Information-weighted Alignment (ICoMa)",
+      description: "Aligns stretches of any length (no fixed window) with a local alignment in which every word counts by its rarity (−log₂ p bits) and by its orthographic similarity after phonetic folding; two or three words may stand against one (different division of bound groups), nomina sacra are expanded, and word correspondences such as dialect forms are learned from the texts themselves. Each alignment receives an E-value from the same search run against shuffled text.",
+      pros: "Statistical significance instead of an arbitrary threshold; finds variable-length parallels with omissions, additions and spelling or dialect differences; learns correspondences (e.g. Sahidic ⲁⲩⲱ ~ Bohairic ⲟⲩⲟϩ).",
+      cons: "Slower than the window measures on very long texts (it searches several times to calibrate significance); a very short shared phrase of common words is rarely significant.",
+      bestFor: "Quotations, allusions and versions of the same text in different dialects or editions — the recommended default.",
+    },
+    {
       name: "Levenshtein (Edit Distance)",
       description: "Calculates the minimum number of single-character edits (insertions, deletions, or substitutions) required to change one word into the other.",
       pros: "Highly accurate for exact character-level variations (typos, minor spelling changes).",
@@ -87,6 +94,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
     }
   ],
   ja: [
+    {
+      name: "SIA — 有意性検定つき・情報量加重アラインメント（ICoMa 独自）",
+      description: "固定の窓を使わず、任意の長さの範囲を局所アラインメントで整列します。各語は稀さ（−log₂ p ビット）と、音韻的同一視を施したうえでの綴りの類似度によって数えます。一方の 2～3 語を他方の 1 語に対応させることができ（結合語群の分かち書きの違い）、nomina sacra は展開し、方言形などの語の対応はテクスト自体から学習します。各アラインメントには、並べ替えたテクストに対する同じ探索から求めた E 値が付きます。",
+      pros: "恣意的な閾値ではなく統計的な有意性で判定します。欠落・付加・綴りや方言の違いを含む長さの異なる並行箇所を見つけ、対応語を学習します（例：サイード方言 ⲁⲩⲱ ～ ボハイラ方言 ⲟⲩⲟϩ）。",
+      cons: "有意性の較正のために探索を繰り返すので、非常に長いテクストでは窓方式より時間がかかります。頻出語だけからなるごく短い共通句は、有意になることがまれです。",
+      bestFor: "引用・暗示、方言や版の異なる同一テクストの比較。推奨の既定手法です。",
+    },
     {
       name: "レーベンシュタイン距離（編集距離）",
       description: "一つの語を別の語に変換するために必要な単一文字編集（挿入、削除、置換）の最小数を計算します。",
@@ -146,6 +160,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
   ],
   zh: [
     {
+      name: "SIA —— 带显著性检验、按信息量加权的比对（ICoMa）",
+      description: "不使用固定窗口，以局部比对对齐任意长度的片段；每个词按其罕见程度（−log₂ p 比特）及语音折叠后的拼写相似度计分。一方的两三个词可对应另一方的一个词（黏着词组划分不同），圣名缩写予以展开，方言形式等词语对应从文本本身学习。每处比对都附有通过对打乱文本进行同样搜索而得的 E 值。",
+      pros: "以统计显著性代替任意阈值；能找出含脱文、衍文、拼写或方言差异的不等长平行段落；能学习对应词（如萨希德方言 ⲁⲩⲱ ～ 波海里方言 ⲟⲩⲟϩ）。",
+      cons: "为校准显著性需多次搜索，在超长文本上比窗口方法慢；仅由常用词构成的很短的共同短语很少达到显著。",
+      bestFor: "引文、暗引，以及不同方言或版本的同一文本——推荐的默认方法。",
+    },
+    {
       name: "莱文斯坦距离（编辑距离）",
       description: "计算将一个单词变换为另一个单词所需的单字符编辑（插入、删除或替换）的最小数量。",
       pros: "对精确的字符级变动（打字错误、轻微拼写变化）高度准确。",
@@ -203,6 +224,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
     }
   ],
   ko: [
+    {
+      name: "SIA — 유의성 검정·정보량 가중 정렬(ICoMa)",
+      description: "고정된 창 없이 임의 길이의 구간을 국소 정렬로 맞춥니다. 각 단어는 희귀도(−log₂ p비트)와 음운 접기 후의 철자 유사도로 계산합니다. 한쪽의 두세 단어를 다른 쪽의 한 단어에 대응시킬 수 있고(결합어군 띄어쓰기 차이), nomina sacra는 풀어 쓰며, 방언형 같은 단어 대응은 텍스트 자체에서 학습합니다. 각 정렬에는 섞은 텍스트에 대한 같은 탐색으로 구한 E 값이 붙습니다.",
+      pros: "임의의 임계값 대신 통계적 유의성으로 판정합니다. 누락·추가·철자나 방언 차이가 있는 길이가 다른 병행 구절을 찾고, 대응어를 학습합니다(예: 사히드 방언 ⲁⲩⲱ ~ 보하이르 방언 ⲟⲩⲟϩ).",
+      cons: "유의성 보정을 위해 탐색을 여러 번 하므로 매우 긴 텍스트에서는 창 방식보다 느립니다. 흔한 단어로만 된 아주 짧은 공통 어구는 유의하게 되는 일이 드뭅니다.",
+      bestFor: "인용과 암시, 방언이나 판본이 다른 같은 텍스트 — 권장 기본 방법입니다.",
+    },
     {
       name: "레벤슈타인 거리（편집 거리）",
       description: "한 단어를 다른 단어로 변환하는 데 필요한 단일 문자 편집(삽입, 삭제, 치환)의 최소 개수를 계산합니다.",
@@ -262,6 +290,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
   ],
   de: [
     {
+      name: "SIA — signifikanzgetestete, informationsgewichtete Alignierung (ICoMa)",
+      description: "Aligniert Abschnitte beliebiger Länge (ohne festes Fenster) mit einer lokalen Alignierung, in der jedes Wort nach seiner Seltenheit (−log₂ p Bit) und seiner orthographischen Ähnlichkeit nach phonetischer Faltung zählt; zwei oder drei Wörter dürfen einem gegenüberstehen (abweichende Trennung gebundener Gruppen), Nomina sacra werden aufgelöst, und Wortentsprechungen wie Dialektformen werden aus den Texten selbst gelernt. Jede Alignierung erhält einen E-Wert aus derselben Suche gegen gemischten Text.",
+      pros: "Statistische Signifikanz statt willkürlicher Schwelle; findet Parallelen unterschiedlicher Länge mit Auslassungen, Zusätzen, Schreib- und Dialektunterschieden; lernt Entsprechungen (z. B. sahidisch ⲁⲩⲱ ~ bohairisch ⲟⲩⲟϩ).",
+      cons: "Bei sehr langen Texten langsamer als die Fenstermaße (zur Kalibrierung wird mehrfach gesucht); eine sehr kurze gemeinsame Wendung aus häufigen Wörtern ist selten signifikant.",
+      bestFor: "Zitate, Anspielungen und Fassungen desselben Textes in verschiedenen Dialekten oder Ausgaben — die empfohlene Voreinstellung.",
+    },
+    {
       name: "Levenshtein-Distanz (Bearbeitungsdistanz)",
       description: "Berechnet die Mindestanzahl einzelner Zeichenbearbeitungen (Einfügungen, Löschungen oder Ersetzungen), die erforderlich sind, um ein Wort in ein anderes zu ändern.",
       pros: "Hochgenau bei genauen Zeichenebenen-Variationen (Tippfehler, geringfügige Schreibweisen).",
@@ -320,6 +355,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
   ],
   la: [
     {
+      name: "SIA — collatio significantiae probatione instructa et informatione ponderata (ICoMa)",
+      description: "Loca cuiusvis longitudinis (sine fenestra fixa) collatione locali confert, in qua quodque verbum raritate sua (−log₂ p bitorum) et similitudine orthographica post plicationem phoneticam valet; duo triave verba uni opponi possunt (diversa coniunctorum verborum divisio), nomina sacra resolvuntur, correspondentiae verborum ut formae dialecticae ex ipsis textibus discuntur. Cuique collationi valor E tribuitur ex eadem inquisitione contra textum permixtum facta.",
+      pros: "Significantia statistica pro limine arbitrario; loca parallela diversae longitudinis cum omissionibus, additionibus, discrepantiis orthographicis vel dialecticis invenit; correspondentias discit (e.g. Sahidice ⲁⲩⲱ ~ Bohairice ⲟⲩⲟϩ).",
+      cons: "In textibus longissimis tardior quam mensurae fenestrarum (ad significantiam calibrandam saepius quaerit); brevissima locutio communis ex verbis frequentibus raro significans fit.",
+      bestFor: "Citationes, allusiones, eiusdem textus versiones diversis dialectis vel editionibus — ratio praefinita commendata.",
+    },
+    {
       name: "Distantia Levenshteinii (Distantia Emendationis)",
       description: "Minimus numerus emendationum singularium characterum (insertiones, deletiones, substitutiones) computat, qui ad mutandum verbum in aliud verbum necessarius est.",
       pros: "Maxime accurata pro variationibus exactis characterum (errata typographica, mutationes orthographiae leves).",
@@ -377,6 +419,13 @@ const algorithmHelpData: Record<Language, AlgorithmHelp[]> = {
     }
   ],
   it: [
+    {
+      name: "SIA — allineamento con test di significatività e pesi informativi (ICoMa)",
+      description: "Allinea tratti di qualsiasi lunghezza (senza finestra fissa) con un allineamento locale in cui ogni parola conta per la sua rarità (−log₂ p bit) e per la somiglianza ortografica dopo un ripiegamento fonetico; due o tre parole possono stare di fronte a una sola (diversa divisione dei gruppi legati), i nomina sacra sono sciolti e le corrispondenze lessicali, come le forme dialettali, sono apprese dai testi stessi. Ogni allineamento riceve un valore E dalla stessa ricerca eseguita su testo rimescolato.",
+      pros: "Significatività statistica invece di una soglia arbitraria; trova paralleli di lunghezza diversa con omissioni, aggiunte, differenze grafiche o dialettali; apprende corrispondenze (es. saidico ⲁⲩⲱ ~ bohairico ⲟⲩⲟϩ).",
+      cons: "Su testi molto lunghi è più lento delle misure a finestra (per calibrare la significatività ripete la ricerca); una frase comune brevissima di parole frequenti raramente risulta significativa.",
+      bestFor: "Citazioni, allusioni e versioni dello stesso testo in dialetti o edizioni diversi: il metodo predefinito consigliato.",
+    },
     {
       name: "Levenshtein (Distanza di Modifica)",
       description: "Calcola il numero minimo di modifiche a singolo carattere (inserimenti, cancellazioni o sostituzioni) necessarie per trasformare una parola in un'altra.",
