@@ -2,6 +2,55 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.7.0] - 2026-12-09
+### Added
+- **Task presets** (`components/TaskPresets.tsx`). The parameters card opens with "What are you comparing?":
+  - quotations and allusions: SIA, E ≤ 0.01, learning on;
+  - versions of one text: SIA, E ≤ 10⁻³;
+  - near-identical copies: Levenshtein, window 6, 80 %;
+  - very long texts, quick look: Levenshtein, window 6, 60 %.
+
+  The algorithm, threshold, window and SIA controls move into an *Advanced settings* disclosure, which opens by itself when the current settings match no preset.
+- **Command palette** (`components/CommandPalette.tsx`; ⌘K / Ctrl+K, or `?`). It offers fuzzy search over:
+  - collation actions;
+  - file loading;
+  - presets and examples;
+  - views;
+  - export;
+  - history;
+  - the AI panel;
+  - text size;
+  - interface language.
+
+  Each entry shows its keyboard shortcut.
+- **Keyboard shortcuts.** ⌘/Ctrl+Enter runs the collation. With a result:
+  - `1`–`4` switch views;
+  - `/` focuses the match filter (Esc clears it);
+  - `E` opens the export;
+  - ← → step through the matches.
+
+  Shortcuts are ignored while typing or while a dialog is open.
+- **Straight to the results.** After a run the input folds into one line (witnesses, method, preset, token counts, Re-run, Edit) and the page scrolls to the results.
+  - Setting: *Display* → "Go straight to the results" (`icoma-auto-collapse`).
+- **Display menu** (`components/DisplayMenu.tsx`) replaces the header's font controls (typeface, text size, the setting above).
+- **Drafts.** Texts and witness names are saved in the browser as you type (debounced, up to 2 M characters; `icoma-draft`). They are restored after a reload, with a notice and "Start afresh".
+- **Examples menu** (`components/ExamplesMenu.tsx`) instead of nine chips, with the witnesses of each pair.
+- **Toasts** (`components/Toasts.tsx`) for saved sessions and applied presets, replacing a blocking alert.
+- **SIA results:**
+  - sort by E-value;
+  - the statistics show the number of learned correspondences (or the significance level) instead of unique n-grams.
+### Changed
+- **AI panel.** It folds into one line until an AI provider is connected; the choice is remembered (`icoma-ai-open`). While folded it does not re-run on its own after a collation.
+- **Editor.** The text areas fill the input panel on wide screens.
+- **Onboarding.** The guide describes presets, the Examples menu and ⌘K.
+- **Translation into all seven interface languages:**
+  - workspace tabs;
+  - match filter, similarity tiers and sort options;
+  - match stepper;
+  - compact bar;
+  - Swap / Clear / Collapse / Guide / Issues;
+  - the AI panel's notices, which were previously shown in Japanese in every language.
+
 ## [3.6.0] - 2026-12-08
 ### Added
 - **SIA — Significance-tested, Information-weighted Alignment** (`services/sia.ts`; description and evaluation in `docs/SIA.md`), a new collation algorithm and the new default.

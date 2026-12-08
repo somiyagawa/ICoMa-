@@ -41,6 +41,11 @@ import { produce, saveBlob, type ExportFormat } from './services/export/exportSe
 import { fmtInt, tx } from './services/i18nExtra';
 import { SIA_LEVELS, formatE } from './services/sia';
 import SiaSummary from './components/SiaSummary';
+import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
+import ExamplesMenu from './components/ExamplesMenu';
+import CommandPalette, { type Command } from './components/CommandPalette';
+import DisplayMenu from './components/DisplayMenu';
+import { useToasts, ToastStack } from './components/Toasts';
 
 const EXAMPLES = {
   english_long: {
@@ -397,12 +402,55 @@ const App: React.FC = () => {
   const keyState = useKeyStore();
   const connectedProviders = (['claude', 'gemini', 'chatgpt', 'openrouter'] as const).filter(p => keyState.enabled[p] && keyState.keys[p].trim());
   const [inputCollapsed, setInputCollapsed] = useState(false);
+  const { toasts, notify, dismiss: dismissToast } = useToasts();
+  const [showPalette, setShowPalette] = useState(false);
+  const readPref = (k: string, d: boolean) => {
+    try {
+      const v = localStorage.getItem(k);
+      return v === null ? d : v === 'true';
+    } catch {
+      return d;
+    }
+  };
+  const writePref = (k: string, v: boolean) => {
+    try {
+      localStorage.setItem(k, String(v));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  /** Collapse the input and scroll to the results when a collation finishes. */
+  const [autoCollapse, setAutoCollapseState] = useState(() => readPref('icoma-auto-collapse', true));
+  const setAutoCollapse = (v: boolean) => {
+    setAutoCollapseState(v);
+    writePref('icoma-auto-collapse', v);
+  };
+  const [showAdvanced, setShowAdvancedState] = useState(() => readPref('icoma-advanced', false));
+  const setShowAdvanced = (v: boolean) => {
+    setShowAdvancedState(v);
+    writePref('icoma-advanced', v);
+  };
+  const [aiOpenPref, setAiOpenPref] = useState<boolean | null>(() => {
+    try {
+      const v = localStorage.getItem('icoma-ai-open');
+      return v === null ? null : v === 'true';
+    } catch {
+      return null;
+    }
+  });
+  const setAiOpen = (v: boolean) => {
+    setAiOpenPref(v);
+    writePref('icoma-ai-open', v);
+  };
+  const [draftRestored, setDraftRestored] = useState<number | null>(null);
+  const resultsTopRef = useRef<HTMLDivElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'overview' | 'reader' | 'charts' | 'findings'>('overview');
   const findingsRef = useRef<HTMLDivElement>(null);
   const matchTableRef = useRef<HTMLDivElement>(null);
   const [matchSearch, setMatchSearch] = useState('');
   const [simFilter, setSimFilter] = useState<'all' | 'exact' | 'high' | 'low'>('all');
-  const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length'>('similarity');
+  const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length' | 'evalue'>('similarity');
   const [detailModalMatch, setDetailModalMatch] = useState<Match | null>(null);
   const [activeExampleKey, setActiveExampleKey] = useState<string | null>(null);
   const fileInputARef = useRef<HTMLInputElement>(null);
@@ -525,6 +573,11 @@ const App: React.FC = () => {
       setSelectedMatch(null);
       setCollationTrigger(prev => prev + 1);
       saveToHistory(res);
+      if (autoCollapse) {
+        setInputCollapsed(true);
+        // once the results have rendered
+        setTimeout(() => resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
         console.error('Collation failed:', err);
@@ -537,7 +590,7 @@ const App: React.FC = () => {
       setCollationProgress(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, lang]);
+  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, lang, autoCollapse]);
 
   const handleSaveSession = useCallback(async () => {
     if (!result) return;
@@ -555,7 +608,7 @@ const App: React.FC = () => {
           ? { summary: { matches: result.matches.length, meanSimilarity: result.stats.meanSimilarity, tokensA: result.tokensA.length, tokensB: result.tokensB.length } }
           : { result: compactForHistory(result) }),
       });
-      alert(t(lang, 'Session saved to history'));
+      notify(t(lang, 'Session saved to history'), { label: t(lang, 'History'), run: () => setIsHistoryOpen(true) });
     } catch (err) {
       console.error('Failed to save session:', err);
     }
@@ -633,6 +686,7 @@ const App: React.FC = () => {
     else if (sortBy === 'source') list.sort((a, b) => a.sourcePosition - b.sourcePosition);
     else if (sortBy === 'target') list.sort((a, b) => a.targetPosition - b.targetPosition);
     else if (sortBy === 'length') list.sort((a, b) => (b.length || 0) - (a.length || 0) || b.similarity - a.similarity);
+    else if (sortBy === 'evalue') list.sort((a, b) => (a.evalue ?? Infinity) - (b.evalue ?? Infinity) || b.similarity - a.similarity);
 
     return list;
   }, [result, simFilter, matchSearch, sortBy]);
@@ -821,6 +875,71 @@ const App: React.FC = () => {
     }
   }, [pendingRun, sourceText, targetText, isProcessing, performAnalysis]);
 
+  // ── draft: the texts being edited survive a reload (this browser only) ──
+  const aiOpen = aiOpenPref ?? connectedProviders.length > 0;
+  const renderAiDock = (evidence?: () => string | undefined) => (
+    <section data-testid="ai-dock" data-open={aiOpen ? 'true' : 'false'}>
+      {!aiOpen && (
+        <button
+          type="button"
+          onClick={() => setAiOpen(true)}
+          data-testid="ai-expand"
+          aria-expanded={false}
+          className="w-full flex flex-wrap items-center justify-between gap-3 bg-white border border-gray-200 rounded-md shadow-sm px-5 py-3 hover:border-academic-blue transition-colors text-left"
+        >
+          <span className="flex items-center gap-2 text-sm font-serif font-bold text-academic-blue">
+            <span className="text-amber-500">✦</span> {tx(lang, 'ai.dock.title')}
+            {aiAnalysisResults.length > 0 && <span className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{tx(lang, 'ai.dock.ready')}</span>}
+          </span>
+          <span className="text-[11px] text-gray-500 flex-1 min-w-[12rem]">
+            {connectedProviders.length ? tx(lang, 'ai.connected', { p: connectedProviders.map(providerLabel).join(' + ') }) : tx(lang, 'ai.dock.hint')}
+          </span>
+          <span className="text-[11px] font-semibold text-academic-blue">{tx(lang, 'ai.dock.open')} ▾</span>
+        </button>
+      )}
+      <div className={aiOpen ? '' : 'hidden'}>
+        <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={evidence} autoRun={aiOpen} onCollapse={() => setAiOpen(false)} />
+      </div>
+    </section>
+  );
+
+  const DRAFT_KEY = 'icoma-draft';
+  const DRAFT_MAX = 2_000_000;
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (draftLoaded.current) return;
+    draftLoaded.current = true;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw || sourceText || targetText) return;
+      const d = JSON.parse(raw) as { a?: string; b?: string; an?: string; bn?: string; t?: number };
+      if (!d.a && !d.b) return;
+      setSourceText(d.a ?? '');
+      setTargetText(d.b ?? '');
+      if (d.an) setWitnessAlphaName(d.an);
+      if (d.bn) setWitnessBetaName(d.bn);
+      setDraftRestored(d.t ?? Date.now());
+    } catch {
+      /* malformed or unavailable */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!draftLoaded.current) return;
+    const id = window.setTimeout(() => {
+      try {
+        if (!sourceText && !targetText) localStorage.removeItem(DRAFT_KEY);
+        else if (sourceText.length + targetText.length <= DRAFT_MAX)
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName, t: Date.now() }));
+        else localStorage.removeItem(DRAFT_KEY); // too long to keep: never restore an older, different draft
+      } catch {
+        /* quota exceeded: drop the older draft rather than restore a stale one */
+        try { localStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
+      }
+    }, 1200);
+    return () => window.clearTimeout(id);
+  }, [sourceText, targetText, witnessAlphaName, witnessBetaName]);
+
   const wordsA = useMemo(() => countWords(sourceText), [sourceText]);
   const wordsB = useMemo(() => countWords(targetText), [targetText]);
 
@@ -834,9 +953,36 @@ const App: React.FC = () => {
         }
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setShowPalette(s => !s);
+        return;
+      }
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (detailModalMatch || activeHelpModal || isChangelogOpen || isHistoryOpen) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
+      if (detailModalMatch || activeHelpModal || isChangelogOpen || isHistoryOpen || showPalette || showExport) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowPalette(true);
+        return;
+      }
+      if (result) {
+        if (e.key === '/') {
+          e.preventDefault();
+          filterInputRef.current?.focus();
+          return;
+        }
+        const tabs = ['overview', 'reader', 'charts', 'findings'] as const;
+        if (e.key >= '1' && e.key <= '4') {
+          setActiveWorkspaceTab(tabs[Number(e.key) - 1]);
+          return;
+        }
+        if (e.key === 'e') {
+          setShowExport(true);
+          return;
+        }
+      }
 
       if (e.key === 'ArrowRight' && sortedMatches.length > 0) {
         e.preventDefault();
@@ -850,7 +996,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch]);
+  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch, showPalette, showExport, result]);
 
   // Track fullscreen state for Match Gallery
   useEffect(() => {
@@ -893,6 +1039,73 @@ const App: React.FC = () => {
     scrollToSelectedInContainer(dispersionRef);
   }, [selectedMatch]);
 
+  const loadExample = (key: string) => {
+    const val = (EXAMPLES as Record<string, { a: string; b: string; alphaName?: string; betaName?: string }>)[key];
+    if (!val) return;
+    setSourceText(val.a);
+    setTargetText(val.b);
+    if (val.alphaName) setWitnessAlphaName(val.alphaName);
+    if (val.betaName) setWitnessBetaName(val.betaName);
+    setActiveExampleKey(key);
+    setInputCollapsed(false);
+  };
+
+  const clearTexts = () => {
+    setSourceText('');
+    setTargetText('');
+    setActiveExampleKey(null);
+    setImportNotice({});
+    lastImportRef.current = {};
+    setDraftRestored(null);
+  };
+
+  const applyPreset = (id: PresetId, patch: Partial<AnalysisConfig>) => {
+    setConfig(c => ({ ...c, ...patch }));
+    notify(tx(lang, 'preset.applied', { p: tx(lang, `preset.${id}`) }), undefined, 2800, 'preset');
+  };
+
+  const commands: Command[] = (() => {
+    const g = (k: string) => tx(lang, `cmd.g.${k}`);
+    const list: Command[] = [
+      { id: 'run', group: g('collate'), label: t(lang, 'RUN COLLATION ENGINE'), keys: '⌘↵', run: performAnalysis, disabled: !sourceText || !targetText || isProcessing },
+      { id: 'edit', group: g('collate'), label: tx(lang, 'ui.editTexts'), run: () => { setInputCollapsed(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }, disabled: !result || !inputCollapsed },
+      { id: 'fileA', group: g('collate'), label: tx(lang, 'cmd.fileA'), run: () => { setInputCollapsed(false); fileInputARef.current?.click(); } },
+      { id: 'fileB', group: g('collate'), label: tx(lang, 'cmd.fileB'), run: () => { setInputCollapsed(false); fileInputBRef.current?.click(); } },
+      { id: 'package', group: g('collate'), label: tx(lang, 'imp.openPackage'), run: () => packageInputRef.current?.click() },
+      { id: 'swap', group: g('collate'), label: tx(lang, 'ui.swap'), run: handleSwapTexts, disabled: !sourceText && !targetText },
+      { id: 'clear', group: g('collate'), label: tx(lang, 'ui.clear'), run: clearTexts, disabled: !sourceText && !targetText },
+      ...PRESETS.map(p => ({ id: `preset-${p.id}`, group: g('preset'), label: tx(lang, `preset.${p.id}`), hint: p.method, run: () => applyPreset(p.id, p.patch) })),
+      ...Object.entries(EXAMPLES).map(([k, v]) => ({ id: `ex-${k}`, group: g('examples'), label: v.label, hint: `${v.alphaName ?? ''} ${v.betaName ?? ''}`, run: () => loadExample(k) })),
+    ];
+    if (result) {
+      const tabs: [string, string][] = [
+        ['overview', tx(lang, 'tab.overview')],
+        ['reader', tx(lang, 'tab.reader')],
+        ['charts', tx(lang, 'tab.charts')],
+        ['findings', tx(lang, 'tab.findings')],
+      ];
+      tabs.forEach(([id, label], i) => list.push({ id: `tab-${id}`, group: g('view'), label, keys: String(i + 1), run: () => setActiveWorkspaceTab(id as typeof activeWorkspaceTab) }));
+      list.push(
+        { id: 'filter', group: g('view'), label: tx(lang, 'cmd.filter'), keys: '/', run: () => filterInputRef.current?.focus() },
+        { id: 'next', group: g('view'), label: tx(lang, 'ui.next'), keys: '→', run: () => handleStepMatch(1) },
+        { id: 'prev', group: g('view'), label: tx(lang, 'ui.prev'), keys: '←', run: () => handleStepMatch(-1) },
+        { id: 'export', group: g('results'), label: tx(lang, 'xc.title'), keys: 'E', run: () => setShowExport(true) },
+        { id: 'save', group: g('results'), label: t(lang, 'Save Session'), run: handleSaveSession }
+      );
+    }
+    list.push(
+      { id: 'history', group: g('app'), label: t(lang, 'Session History'), run: () => setIsHistoryOpen(true) },
+      { id: 'ai', group: g('app'), label: tx(lang, 'ai.connect'), run: () => setApiSetup('settings') },
+      { id: 'ai-panel', group: g('app'), label: tx(lang, aiOpen ? 'ai.dock.hide' : 'ai.dock.show'), run: () => { const next = !aiOpen; setAiOpen(next); if (next) setTimeout(() => document.querySelector('[data-testid=ai-dock]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } },
+      { id: 'guide', group: g('app'), label: tx(lang, 'ui.guide'), run: () => setShowOnboarding(true) },
+      { id: 'changelog', group: g('app'), label: 'Changelog', run: () => setIsChangelogOpen(true) },
+      { id: 'bigger', group: g('app'), label: tx(lang, 'cmd.bigger'), run: () => setFontSize(s => Math.min(24, s + 1)) },
+      { id: 'smaller', group: g('app'), label: tx(lang, 'cmd.smaller'), run: () => setFontSize(s => Math.max(10, s - 1)) },
+      ...(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => ({ id: `lang-${code}`, group: g('language'), label: name, hint: 'language langue Sprache 言語', run: () => setLang(code) }))
+    );
+    return list;
+  })();
+
   const FONT_FAMILIES = [
     { value: 'serif', label: 'Serif (Default)' },
     { value: 'sans-serif', label: 'Sans-Serif' },
@@ -923,6 +1136,8 @@ const App: React.FC = () => {
       {showOnboarding && !apiSetup && (
         <OnboardingGuide lang={lang} onDismiss={() => setShowOnboarding(false)} />
       )}
+      {showPalette && <CommandPalette lang={lang} commands={commands} onClose={() => setShowPalette(false)} />}
+      <ToastStack toasts={toasts} dismiss={dismissToast} />
       <header className="bg-gradient-to-r from-[#243447] via-academic-blue to-[#1c2836] text-white border-b-4 border-academic-red px-4 sm:px-6 py-4 shadow-lg shrink-0">
         <div className="w-full max-w-[1920px] mx-auto flex flex-wrap justify-between items-center gap-4">
           <div className="min-w-0">
@@ -948,23 +1163,27 @@ const App: React.FC = () => {
                 </select>
              </div>
 
-             {/* Font Controls */}
-             <div className="flex items-center gap-1 bg-white/10 border border-white/15 rounded-md px-2 py-1">
-                <select
-                  value={fontFamily}
-                  onChange={e => setFontFamily(e.target.value)}
-                  className="bg-transparent text-white text-[10px] focus:outline-none cursor-pointer max-w-[100px]"
-                  title={t(lang, 'Font')}
-                >
-                  {FONT_FAMILIES.map(f => (
-                    <option key={f.value} value={f.value} className="text-academic-blue bg-white">{f.label}</option>
-                  ))}
-                </select>
-                <div className="w-px h-3.5 bg-white/20 mx-0.5" />
-                <button onClick={() => setFontSize(s => Math.max(10, s - 1))} className="text-white text-xs w-5 h-5 rounded hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Decrease font size')}>−</button>
-                <span className="text-[10px] font-mono text-slate-200 w-6 text-center">{fontSize}</span>
-                <button onClick={() => setFontSize(s => Math.min(24, s + 1))} className="text-white text-xs w-5 h-5 rounded hover:bg-white/20 transition-colors flex items-center justify-center" title={t(lang, 'Increase font size')}>+</button>
-             </div>
+             <DisplayMenu
+               lang={lang}
+               fonts={FONT_FAMILIES}
+               fontFamily={fontFamily}
+               setFontFamily={setFontFamily}
+               fontSize={fontSize}
+               setFontSize={setFontSize}
+               autoCollapse={autoCollapse}
+               setAutoCollapse={setAutoCollapse}
+             />
+             <button
+               type="button"
+               onClick={() => setShowPalette(true)}
+               data-testid="palette-button"
+               title={tx(lang, 'cmd.title')}
+               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-slate-100 text-[11px] font-semibold transition-colors"
+             >
+               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+               <span className="hidden lg:inline">{tx(lang, 'cmd.button')}</span>
+               <kbd className="hidden sm:inline text-[9px] font-mono opacity-70 border border-white/25 rounded px-1">⌘K</kbd>
+             </button>
 
              {/* Action Pill Group: Save, Report, History, Guide, Issues */}
              <div className="flex items-center gap-1.5">
@@ -999,7 +1218,7 @@ const App: React.FC = () => {
                 </button>
                 <button onClick={() => { setShowOnboarding(true); try { localStorage.removeItem('icoma-onboarding-dismissed'); } catch {} }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title="How to Use">
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                  <span className="hidden md:inline">Guide</span>
+                  <span className="hidden md:inline">{tx(lang, 'ui.guide')}</span>
                 </button>
                 <a
                   href="https://github.com/somiyagawa/ICoMa-/issues/new"
@@ -1009,7 +1228,7 @@ const App: React.FC = () => {
                   title={t(lang, 'Bug Report / Feature Request')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
-                  <span>Issues</span>
+                  <span>{tx(lang, 'ui.issues')}</span>
                 </a>
              </div>
           </div>
@@ -1032,49 +1251,37 @@ const App: React.FC = () => {
               <span className="font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
                 {config.algorithm === 'sia' ? `SIA • E ≤ ${formatE(config.significance ?? 0.01)}` : `${config.algorithm} • ≥${config.threshold}% • N=${config.windowSize}`}
               </span>
+              {activePreset(config) && (
+                <span className="text-[11px] text-gray-500 hidden md:inline" data-testid="compact-preset">{tx(lang, `preset.${activePreset(config)}`)}</span>
+              )}
+              <span className="text-[11px] font-mono text-gray-400 hidden lg:inline">{fmtInt(lang, result.tokensA.length)} / {fmtInt(lang, result.tokensB.length)} {tx(lang, 'ui.tokens')}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={performAnalysis}
                 disabled={isProcessing}
                 className="px-3 py-1.5 bg-academic-gold text-white text-[11px] font-bold uppercase tracking-wider rounded hover:bg-academic-blue transition-colors"
+                data-testid="rerun"
+                title="⌘/Ctrl + Enter"
               >
-                Re-run
+                {tx(lang, 'ui.rerun')}
               </button>
               <button
                 onClick={() => setInputCollapsed(false)}
                 className="px-3 py-1.5 bg-white border border-gray-300 text-academic-blue text-[11px] font-semibold rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
+                data-testid="edit-texts"
               >
-                <span>▾</span> Edit Texts &amp; Parameters
+                <span>▾</span> {tx(lang, 'ui.editTexts')}
               </button>
             </div>
           </div>
         ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Input Section */}
-          <div className="xl:col-span-8 bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md">
+          <div className="xl:col-span-8 bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md xl:flex xl:flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-gray-100 pb-3" data-tour="step-quickload">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-gray-400 uppercase mr-1">{t(lang, 'Quick Load')}:</span>
-                {Object.entries(EXAMPLES).map(([key, val]) => (
-                  <button
-                    key={key}
-                    onClick={() => {
-                      setSourceText(val.a);
-                      setTargetText(val.b);
-                      if (val.alphaName) setWitnessAlphaName(val.alphaName);
-                      if (val.betaName) setWitnessBetaName(val.betaName);
-                      setActiveExampleKey(key);
-                    }}
-                    className={`text-[10px] px-2.5 py-1 border transition-all font-mono rounded-full ${
-                      activeExampleKey === key
-                        ? 'bg-academic-blue text-white border-academic-blue shadow-sm'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-academic-blue hover:text-white hover:border-academic-blue'
-                    }`}
-                  >
-                    {val.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <ExamplesMenu lang={lang} examples={EXAMPLES} active={activeExampleKey} onPick={loadExample} />
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -1088,26 +1295,26 @@ const App: React.FC = () => {
                 <button
                   onClick={handleSwapTexts}
                   className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
-                  title="Swap Source and Target texts"
+                  title={tx(lang, 'ui.swap')}
                 >
-                  ⇄ Swap
+                  ⇄ {tx(lang, 'ui.swap')}
                 </button>
                 {(sourceText || targetText) && (
                   <button
-                    onClick={() => { setSourceText(''); setTargetText(''); setActiveExampleKey(null); setImportNotice({}); lastImportRef.current = {}; }}
+                    onClick={clearTexts}
                     className="text-[10px] px-2 py-1 bg-white border border-gray-200 hover:border-red-300 text-gray-500 hover:text-red-600 rounded font-semibold transition-colors"
-                    title="Clear both text fields"
+                    title={tx(lang, 'ui.clear')}
                   >
-                    Clear
+                    {tx(lang, 'ui.clear')}
                   </button>
                 )}
                 {result && (
                   <button
                     onClick={() => setInputCollapsed(true)}
                     className="text-[10px] px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded font-semibold transition-colors"
-                    title="Collapse input panel to maximize analysis workspace"
+                    title={tx(lang, 'ui.collapse')}
                   >
-                    ▴ Collapse
+                    ▴ {tx(lang, 'ui.collapse')}
                   </button>
                 )}
               </div>
@@ -1116,13 +1323,22 @@ const App: React.FC = () => {
             <input ref={fileInputARef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('A')} data-testid="file-input-a" />
             <input ref={fileInputBRef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('B')} data-testid="file-input-b" />
             <input ref={packageInputRef} type="file" accept=".zip" className="hidden" onChange={handlePackageUpload} data-testid="package-input" />
+            {draftRestored && (
+              <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border border-sky-200 bg-sky-50/70 text-[11.5px] text-sky-950" data-testid="draft-restored">
+                <span>{tx(lang, 'draft.restored', { d: new Date(draftRestored).toLocaleString() })}</span>
+                <button type="button" onClick={clearTexts} className="underline decoration-dotted underline-offset-2 text-sky-800 hover:text-sky-950">
+                  {tx(lang, 'draft.fresh')}
+                </button>
+                <button type="button" onClick={() => setDraftRestored(null)} className="ml-auto text-sky-700/60 hover:text-sky-900" aria-label="×">×</button>
+              </div>
+            )}
             {importNotice.session && (
               <div className="-mt-2 mb-3">
                 <ImportNoticeBar notice={importNotice.session} lang={lang} testId="import-session" onDismiss={() => setImportNotice(prev => ({ ...prev, session: undefined }))} />
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 xl:flex-1">
               <div className="flex flex-col" data-tour="step-source">
                 <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
                    <div className="flex items-center gap-1.5 min-w-0">
@@ -1149,11 +1365,11 @@ const App: React.FC = () => {
                      </span>
                    </div>
                 </div>
-                <div className="relative" {...dragProps('A')} data-testid="drop-a">
+                <div className="relative xl:flex-1 xl:flex xl:flex-col" {...dragProps('A')} data-testid="drop-a">
                   {sourceText.length > LARGE_TEXT && !editFull.A ? (
                     <LargeTextPreview text={sourceText} words={wordsA} lang={lang} fontSize={fontSize} tone="blue" onEdit={() => setEditFull(s => ({ ...s, A: true }))} testId="large-a" />
                   ) : (
-                    <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
                   )}
                   {dragSide === 'A' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-blue-400 bg-blue-50/85 flex items-center justify-center pointer-events-none">
@@ -1202,11 +1418,11 @@ const App: React.FC = () => {
                      </span>
                    </div>
                 </div>
-                <div className="relative" {...dragProps('B')} data-testid="drop-b">
+                <div className="relative xl:flex-1 xl:flex xl:flex-col" {...dragProps('B')} data-testid="drop-b">
                   {targetText.length > LARGE_TEXT && !editFull.B ? (
                     <LargeTextPreview text={targetText} words={wordsB} lang={lang} fontSize={fontSize} tone="amber" onEdit={() => setEditFull(s => ({ ...s, B: true }))} testId="large-b" />
                   ) : (
-                    <textarea className="w-full h-44 p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
                   )}
                   {dragSide === 'B' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-amber-400 bg-amber-50/85 flex items-center justify-center pointer-events-none">
@@ -1240,6 +1456,25 @@ const App: React.FC = () => {
                   <HelpButton topic="algorithm" onClick={setActiveHelpModal} />
                 </h2>
                 <div className="grid grid-cols-1 gap-4 mb-5">
+                  <TaskPresets lang={lang} config={config} onApply={applyPreset} />
+                  <div data-testid="advanced">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvanced(!(showAdvanced || !activePreset(config)))}
+                      aria-expanded={showAdvanced || !activePreset(config)}
+                      data-testid="advanced-toggle"
+                      className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-academic-blue uppercase py-1 border-t border-gray-100 pt-3"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span className={`text-[9px] transition-transform ${showAdvanced || !activePreset(config) ? 'rotate-90' : ''}`}>▶</span>
+                        {tx(lang, 'adv.title')}
+                      </span>
+                      <span className="font-mono normal-case font-normal text-[10px] text-gray-500 truncate">
+                        {config.algorithm === 'sia' ? `SIA · E ≤ ${formatE(config.significance ?? 0.01)}` : `${config.algorithm} · ${config.windowSize} · ${config.threshold} %`}
+                      </span>
+                    </button>
+                    {(showAdvanced || !activePreset(config)) && (
+                      <div className="grid grid-cols-1 gap-4 mt-3" data-testid="advanced-body">
                   <div>
                     <label className="block text-[11px] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
                     <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
@@ -1307,6 +1542,9 @@ const App: React.FC = () => {
                     </div>
                   </div>
                   )}
+                      </div>
+                    )}
+                  </div>
                   <div data-testid="normalization">
                     <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'norm.title')}</label>
                     <div className="flex flex-wrap gap-1.5">
@@ -1382,7 +1620,7 @@ const App: React.FC = () => {
         )}
 
         {result && (
-          <div className="flex flex-col gap-6 animate-fade-in flex-1 max-w-full">
+          <div ref={resultsTopRef} className="flex flex-col gap-6 animate-fade-in flex-1 max-w-full scroll-mt-4" data-testid="results">
             {/* Global Stats Dashboard */}
             <div className="bg-white px-6 py-4 rounded-md border border-gray-200 shadow-sm flex flex-wrap justify-between items-center gap-6">
                <div className="flex flex-wrap gap-y-4">
@@ -1407,6 +1645,25 @@ const App: React.FC = () => {
                    topic="alignments"
                    onHelpClick={setActiveHelpModal}
                  />
+                 {result.stats.engine?.sia ? (
+                   result.stats.engine.sia.learned?.length ? (
+                     <StatItem
+                       label={tx(lang, 'stat.learned')}
+                       value={result.stats.engine.sia.learned.length}
+                       description={tx(lang, 'stat.learned.desc')}
+                       topic="alignments"
+                       onHelpClick={setActiveHelpModal}
+                     />
+                   ) : (
+                     <StatItem
+                       label={tx(lang, 'stat.significance')}
+                       value={`E ≤ ${formatE(result.stats.engine.sia.eValue)}`}
+                       description={tx(lang, 'stat.significance.desc')}
+                       topic="alignments"
+                       onHelpClick={setActiveHelpModal}
+                     />
+                   )
+                 ) : (
                  <StatItem
                    label={t(lang, 'Unique N-Grams')}
                    value={result.stats.uniqueNgrams}
@@ -1414,6 +1671,7 @@ const App: React.FC = () => {
                    topic="uniqueNgrams"
                    onHelpClick={setActiveHelpModal}
                  />
+                 )}
                </div>
                <div className="flex flex-col gap-1.5 pl-6 border-l border-gray-100">
                   <div className="text-[10px] text-gray-400 uppercase font-bold tracking-widest flex items-center">
@@ -1451,14 +1709,16 @@ const App: React.FC = () => {
                 {/* Workspace Mode Tabs */}
                 <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-md">
                   {([
-                    { id: 'overview', label: 'Overview', icon: '◫' },
-                    { id: 'reader', label: 'Reader & Diff', icon: '📖' },
-                    { id: 'charts', label: 'Visual Analytics', icon: '📊' },
+                    { id: 'overview', label: tx(lang, 'tab.overview'), icon: '◫' },
+                    { id: 'reader', label: tx(lang, 'tab.reader'), icon: '📖' },
+                    { id: 'charts', label: tx(lang, 'tab.charts'), icon: '📊' },
                     { id: 'findings', label: tx(lang, 'tab.findings'), icon: '§' },
-                  ] as const).map(tab => (
+                  ] as const).map((tab, i) => (
                     <button
                       key={tab.id}
                       onClick={() => setActiveWorkspaceTab(tab.id)}
+                      title={`${tab.label} (${i + 1})`}
+                      data-tab={tab.id}
                       className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center gap-1.5 ${
                         activeWorkspaceTab === tab.id
                           ? 'bg-academic-blue text-white shadow-sm'
@@ -1475,10 +1735,14 @@ const App: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
                   <div className="relative min-w-[160px] max-w-[240px] flex-1 sm:flex-initial">
                     <input
+                      ref={filterInputRef}
                       type="text"
                       value={matchSearch}
                       onChange={e => setMatchSearch(e.target.value)}
-                      placeholder="Filter phrases..."
+                      onKeyDown={e => { if (e.key === 'Escape') { setMatchSearch(''); (e.target as HTMLInputElement).blur(); } }}
+                      placeholder={`${tx(lang, 'ui.filter')}  /`}
+                      aria-label={tx(lang, 'ui.filter')}
+                      data-testid="match-filter"
                       className="w-full pl-7 pr-6 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-md focus:bg-white focus:border-academic-blue focus:outline-none"
                     />
                     <svg className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -1492,7 +1756,7 @@ const App: React.FC = () => {
                   {/* Similarity Tier Chips */}
                   <div className="flex items-center gap-1 text-[10px]">
                     {([
-                      { id: 'all', label: 'All' },
+                      { id: 'all', label: tx(lang, 'ui.all') },
                       { id: 'exact', label: '95%+' },
                       { id: 'high', label: '80–94%' },
                       { id: 'low', label: '<80%' },
@@ -1516,12 +1780,14 @@ const App: React.FC = () => {
                     value={sortBy}
                     onChange={e => setSortBy(e.target.value as any)}
                     className="text-[11px] bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-academic-blue cursor-pointer"
-                    title="Sort matches"
+                    title={tx(lang, 'sort.title')}
+                    data-testid="sort-select"
                   >
-                    <option value="similarity">Sort: Similarity ↓</option>
-                    <option value="source">Sort: Source Order ↑</option>
-                    <option value="target">Sort: Target Order ↑</option>
-                    <option value="length">Sort: Longest First ↓</option>
+                    <option value="similarity">{tx(lang, 'sort.similarity')}</option>
+                    {result.stats.engine?.sia && <option value="evalue">{tx(lang, 'sort.evalue')}</option>}
+                    <option value="source">{tx(lang, 'sort.source')}</option>
+                    <option value="target">{tx(lang, 'sort.target')}</option>
+                    <option value="length">{tx(lang, 'sort.length')}</option>
                   </select>
 
                   <span className="text-[10px] font-mono text-gray-500 bg-gray-100 px-2 py-1 rounded">
@@ -1539,7 +1805,7 @@ const App: React.FC = () => {
                     </span>
                     {selectedMatchIdx >= 0 && (
                       <span className="text-[10px] font-mono text-gray-500 shrink-0">
-                        Match #{selectedMatchIdx + 1} / {sortedMatches.length}
+                        {tx(lang, 'ui.matchN', { n: selectedMatchIdx + 1, total: sortedMatches.length })}
                       </span>
                     )}
                     <span className="text-xs font-coptic text-academic-blue truncate italic">
@@ -1547,10 +1813,10 @@ const App: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title="Previous match (←)">← Prev</button>
-                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title="Next match (→)">Next →</button>
-                    <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[11px] font-semibold">Inspect Context</button>
-                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-400 hover:text-academic-red text-xs font-bold" title="Clear selection (Esc)">✕</button>
+                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`}>← {tx(lang, 'ui.prev')}</button>
+                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`}>{tx(lang, 'ui.next')} →</button>
+                    <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[11px] font-semibold">{tx(lang, 'ui.inspect')}</button>
+                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-400 hover:text-academic-red text-xs font-bold" title={`${tx(lang, 'ui.clearSel')} (Esc)`}>✕</button>
                   </div>
                 </div>
               )}
@@ -1795,14 +2061,12 @@ const App: React.FC = () => {
             )}
 
             {/* AI Intertextuality Analysis */}
-            <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={insights?.passages.length ? aiEvidence : undefined} />
+            {renderAiDock(insights?.passages.length ? aiEvidence : undefined)}
           </div>
         )}
 
         {/* AI Analysis available even without collation results */}
-        {!result && (
-          <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} />
-        )}
+        {!result && renderAiDock()}
       </main>
       
       {/* Visual Footer */}
@@ -1844,6 +2108,18 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.7.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Task presets</strong>: “What are you comparing?” — quotations and allusions, versions of one text, near-identical copies, or very long texts — sets the algorithm and its parameters in one click. The individual settings are kept under <strong>Advanced settings</strong>, which opens by itself when the settings match no preset.</li>
+                  <li><strong>Command palette</strong> (⌘K / Ctrl+K, or ?): every action in one searchable list — run, load files, examples, presets, views, export, history, AI, text size and interface language — with its keyboard shortcut.</li>
+                  <li><strong>Keyboard</strong>: ⌘/Ctrl+Enter runs the collation; with a result, 1–4 switch views, / filters the matches, E opens the export, ← → step through the matches, Esc clears.</li>
+                  <li><strong>Straight to the results</strong>: after a run the input folds into one line (witnesses, method, preset, token counts, Re-run, Edit) and the page scrolls to the results; this can be turned off under <strong>Display</strong>, which now also holds the typeface and text size.</li>
+                  <li><strong>Drafts are kept</strong>: the texts and witness names are saved in the browser as you type and restored after a reload or a closed tab, with a one-click “Start afresh”.</li>
+                  <li>Examples in one menu with the witnesses of each pair; larger text areas that fill the panel; a quieter header; the AI panel folds into one line until an AI provider is connected (and does not re-run on its own while folded).</li>
+                  <li>SIA results: sort by E-value; the statistics show the learned correspondences or the significance level instead of n-gram counts. The workspace toolbar, sort options, match stepper and AI notices are translated into all seven interface languages.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.6.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

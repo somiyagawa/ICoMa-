@@ -27,6 +27,10 @@ interface AIAnalysisPanelProps {
   onResultChange?: (results: AIAnalysisResult[]) => void;
   /** Builds ICoMa's findings (top passages + apparatus) to ground the analysis in. */
   evidence?: () => string | undefined;
+  /** Re-run automatically when the collation runs (off while the panel is collapsed). */
+  autoRun?: boolean;
+  /** Collapse the panel to a slim bar. */
+  onCollapse?: () => void;
 }
 
 export const CUSTOM_MODEL_SENTINEL = '__custom__';
@@ -439,8 +443,12 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   collationTrigger,
   lang = 'en' as Language,
   onResultChange,
-  evidence
+  evidence,
+  autoRun = true,
+  onCollapse
 }) => {
+  const autoRunRef = useRef(autoRun);
+  autoRunRef.current = autoRun;
   // ICoMa's findings, read at call time (the collation may finish a render later)
   const evidenceRef = useRef(evidence);
   evidenceRef.current = evidence;
@@ -676,7 +684,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   useEffect(() => {
     if (collationTrigger !== undefined && collationTrigger > 0 && collationTrigger !== prevTrigger.current) {
       prevTrigger.current = collationTrigger;
-      if (activeProviders.length > 0 && sourceText.trim() && targetText.trim()) {
+      if (autoRunRef.current && activeProviders.length > 0 && sourceText.trim() && targetText.trim()) {
         const timer = window.setTimeout(() => runAnalysisRef.current(), 400);
         return () => window.clearTimeout(timer);
       }
@@ -710,6 +718,16 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
               className="text-[10px] px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors uppercase tracking-wider"
             >
               {showConfig ? 'Hide Config' : 'Show Config'}
+            </button>
+          )}
+          {onCollapse && (
+            <button
+              onClick={onCollapse}
+              data-testid="ai-collapse"
+              title={tx(lang, 'ai.dock.hide')}
+              className="text-[10px] px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors uppercase tracking-wider"
+            >
+              ▴ {tx(lang, 'ui.collapse')}
             </button>
           )}
         </div>
@@ -943,8 +961,8 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
           {(missingTexts || missingProviders) && (
             <div className="mt-2.5 text-[10px] text-amber-700 font-sans">
               {missingTexts
-                ? '※ 先に上部の Source / Target テキストを入力するか Quick Load からサンプルを読み込んでください。'
-                : '※ 利用したいAIプロバイダの API キーを入力してください（キーを入力すると自動的に有効になります）。'}
+                ? `※ ${tx(lang, 'ai.needTexts')}`
+                : `※ ${tx(lang, 'ai.needKey')}`}
             </div>
           )}
         </div>
