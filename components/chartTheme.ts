@@ -1,4 +1,21 @@
 import * as d3 from 'd3';
+import type { Language } from '../services/i18n';
+import { tx } from '../services/i18nExtra';
+
+/** Interface language for text drawn inside the SVGs (set by the app on every render). */
+let chartLang: Language = 'en';
+export const setChartLang = (l: Language): void => {
+  chartLang = l;
+};
+/** Translated chart string (axis titles, legends, annotations). */
+export const ct = (key: string, vars?: Record<string, string | number>): string => tx(chartLang, key, vars);
+
+/** Rough rendered width of a label: CJK and other wide glyphs count one em, the rest ~0.56 em. */
+export function estTextW(s: string, size: number): number {
+  let w = 0;
+  for (const ch of s) w += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? size : size * 0.56;
+  return w;
+}
 
 /**
  * ICoMa chart theme — one visual system for every D3 panel.
@@ -23,7 +40,7 @@ export const FONT_STACK =
 export const INK = {
   primary: '#1f2937',
   secondary: '#64748b',
-  muted: '#94a3b8',
+  muted: '#6b7686',
 } as const;
 
 export const CHROME = {
@@ -89,10 +106,10 @@ export const transpositionColor = (shift: number): string =>
   shift < 0.12 ? TRANSPOSITION_RAMP[0] : shift < 0.3 ? TRANSPOSITION_RAMP[1] : TRANSPOSITION_RAMP[2];
 
 export const TYPE = {
-  tick: 10,
-  label: 10.5,
-  title: 11,
-  annotation: 9.5,
+  tick: 11,
+  label: 11.5,
+  title: 12,
+  annotation: 10.5,
 } as const;
 
 type AnySelection = d3.Selection<any, any, any, any>;
@@ -186,8 +203,17 @@ export function addSwatchLabel(
 
 /** Truncate a label to roughly fit `maxWidth` px at the given font size. */
 export function clipText(s: string, maxWidth: number, size = TYPE.label): string {
-  const maxChars = Math.max(6, Math.floor(maxWidth / (size * 0.58)));
-  return s.length > maxChars ? s.slice(0, maxChars - 1) + '…' : s;
+  if (estTextW(s, size * 1.04) <= maxWidth) return s;
+  const room = Math.max(size * 4, maxWidth - size);
+  let out = '';
+  let w = 0;
+  for (const ch of s) {
+    const cw = (ch.codePointAt(0) ?? 0) >= 0x2e80 ? size : size * 0.58;
+    if (w + cw > room) break;
+    out += ch;
+    w += cw;
+  }
+  return out + '…';
 }
 
 /** Path for a vertical bar with 4px rounded data-end and a square baseline. */
@@ -213,9 +239,9 @@ export function drawSimilarityLegend(
   parent: AnySelection,
   x: number,
   y: number,
-  { width = 96, anchor = 'start', caption = 'Similarity' }: { width?: number; anchor?: 'start' | 'end'; caption?: string } = {}
+  { width = 96, anchor = 'start', caption = ct('viz.similarity') }: { width?: number; anchor?: 'start' | 'end'; caption?: string } = {}
 ) {
-  const captionW = caption ? caption.length * TYPE.annotation * 0.56 + 8 : 0;
+  const captionW = caption ? estTextW(caption, TYPE.annotation) + 8 : 0;
   const total = captionW + width;
   const x0 = anchor === 'end' ? x - total : x;
   const g = parent.append('g').attr('class', 'legend-similarity').attr('transform', `translate(${x0},${y})`).style('pointer-events', 'none');
@@ -232,21 +258,21 @@ export function drawSimilarityLegend(
     { v: '≤60', p: 0, a: 'start' },
     { v: '80', p: 0.5, a: 'middle' },
     { v: '100%', p: 1, a: 'end' },
-  ].forEach(t => addText(bar, t.p * width, 15, t.v, { anchor: t.a as 'start' | 'middle' | 'end', size: 8.5, weight: 500, color: INK.muted }));
+  ].forEach(t => addText(bar, t.p * width, 15, t.v, { anchor: t.a as 'start' | 'middle' | 'end', size: 10, weight: 500, color: INK.muted }));
   return g;
 }
 
 /** In-SVG key for transposition colouring (three ordered classes). */
 export function drawTranspositionLegend(parent: AnySelection, x: number, y: number, { anchor = 'start' }: { anchor?: 'start' | 'end' } = {}) {
-  const items = TRANSPOSITION_CLASSES.map(c => c.label);
-  const widths = items.map(s => 14 + s.length * TYPE.annotation * 0.56 + 10);
+  const items = TRANSPOSITION_CLASSES.map(c => ct(`viz.tp.${c.label.toLowerCase()}`));
+  const widths = items.map(s => 14 + estTextW(s, TYPE.annotation) + 10);
   const total = widths.reduce((a, b) => a + b, 0);
   const x0 = anchor === 'end' ? x - total : x;
   const g = parent.append('g').attr('class', 'legend-transposition').attr('transform', `translate(${x0},${y})`).style('pointer-events', 'none');
   let cx = 0;
   TRANSPOSITION_CLASSES.forEach((c, i) => {
     g.append('rect').attr('x', cx).attr('y', -3.5).attr('width', 10).attr('height', 7).attr('rx', 1.5).attr('fill', c.color);
-    addText(g, cx + 14, 0, c.label, { size: TYPE.annotation, color: INK.secondary, baseline: 'middle' });
+    addText(g, cx + 14, 0, items[i], { size: TYPE.annotation, color: INK.secondary, baseline: 'middle' });
     cx += widths[i];
   });
   return g;

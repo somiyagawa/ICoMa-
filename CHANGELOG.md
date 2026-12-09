@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.8.0] - 2026-12-09
+### Changed — readability
+- **Type sizes.** The interface had text as small as 7–10 px; on the main result view 236 of 498 text runs were below 11 px. Now none is.
+  - Every arbitrary pixel size was converted to rem with a floor of 11 px (9–10 px → 11–11.5 px, 11 px → 12 px, and so on).
+  - Chart labels are at least 10 px: ticks 11 px, labels 11.5 px, annotations 10.5 px.
+- **Contrast** (WCAG 2.1 AA). An axe-core scan found 13–94 violations per view (86 on the result overview); there are now none in any of the 14 states tested (English, Japanese and mobile).
+  - Grey 400 text is now grey 500, and slate 400 is now slate 500.
+  - The muted chart ink is darker (#6b7686), and so is the brand gold (#7d6549), so that white text on it passes.
+  - Witness β text and badges use amber 700.
+- **Keyboard focus** is always visible on buttons, links, tabs and options, even where a utility class removed the outline.
+- **Reduced motion.** The system's reduced-motion setting is respected.
+- **CJK letter spacing.** Japanese, Chinese and Korean headings are no longer letter-spaced.
+### Added
+- **Interface size** (Display menu: 90 / 100 / 112 / 125 %). One CSS variable scales the whole rem-based interface, labels, buttons and charts alike, and keeps the browser's own default font size as 100 %. It is set separately from the text size of the witnesses.
+- **Display settings** (typeface, text size, interface size) are remembered (`icoma-display`) and can be restored to the defaults.
+- **Interface language.**
+  - On a first visit it follows the browser (ja-JP → Japanese and so on).
+  - The choice is remembered (`icoma-lang`).
+  - `<html lang>` is set, for screen readers and CJK glyph forms.
+- **Translations** (`services/uiLang.tsx`: `LangContext`, `useTx`; `chartTheme.setChartLang`/`ct` for text inside the SVGs). About 150 new strings in seven languages cover:
+  - the charts (alignment flow, circos, heatmap, density landscape, explorer, network, histogram, dispersion; legends, axis titles, tooltips, controls);
+  - the parallel reader;
+  - the match gallery and diff;
+  - the match inspector;
+  - the chart toolbars;
+  - the AI panel's settings and actions.
+- **Navigation.**
+  - Switching result views while scrolled past the toolbar starts the new view at its top.
+  - Floating buttons return to the result toolbar and to the top of the page.
+  - The workspace tabs are proper ARIA tabs.
+  - A polite live region announces the number of matches when a collation finishes.
+### Fixed
+- **Phones and narrow windows.**
+  - The view tabs stay on one scrollable line.
+  - Chart titles wrap instead of truncating; the toolbar wraps beneath.
+  - The parallel reader and the match gallery each get their own height (the gallery was squeezed to a sliver).
+  - The result toolbar is sticky only from tablet width up.
+  - "Inspect" in the gallery is visible without hovering (touch, keyboard).
+- **Accessibility.**
+  - The match inspector is a modal dialog with focus inside it.
+  - The match table follows the ARIA grid pattern.
+  - The reader panes are focusable regions.
+  - The language select and the command list have labels; help buttons have accessible names.
+- **Display.**
+  - Witness names in the gallery were cut at 12 characters (now 22).
+  - Chart labels in CJK are measured as wide glyphs, so they are clipped correctly.
+
 ## [3.7.0] - 2026-12-09
 ### Added
 - **Task presets** (`components/TaskPresets.tsx`). The parameters card opens with "What are you comparing?":

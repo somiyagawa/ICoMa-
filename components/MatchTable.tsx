@@ -118,14 +118,14 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
       tag="NEW"
       toolbar={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <span className="text-[9.5px] uppercase tracking-widest font-bold text-slate-400 mr-0.5">{tx(lang, 'export.label')}</span>
+          <span className="text-[0.6875rem] uppercase tracking-widest font-bold text-slate-500 mr-0.5">{tx(lang, 'export.label')}</span>
           {exports.map(x => (
             <button
               key={x.key}
               onClick={x.run}
               disabled={total === 0}
               title={x.title}
-              className="px-2 py-1 rounded border border-gray-200 bg-white text-[10.5px] font-semibold text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40"
+              className="px-2 py-1 rounded border border-gray-200 bg-white text-[0.75rem] font-semibold text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40"
             >
               {x.label}
             </button>
@@ -133,33 +133,34 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
         </div>
       }
     >
-      <div className="border border-gray-200 rounded-md overflow-hidden font-sans" role="grid" aria-rowcount={total} aria-colcount={7}>
-        <div className="grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200" style={{ gridTemplateColumns: COLS }} role="row">
+      <div className="border border-gray-200 rounded-md overflow-hidden font-sans" role="grid" aria-rowcount={total + 1} aria-colcount={7}>
+        <div className="grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200" style={{ gridTemplateColumns: COLS }} role="row" aria-rowindex={1}>
           {header.map(h => (
             <button
               key={h.key}
               role="columnheader"
               aria-sort={sort.key === h.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
               onClick={() => toggleSort(h.key)}
-              className={`text-[9.5px] uppercase tracking-wider font-bold text-slate-500 hover:text-academic-blue flex items-center gap-0.5 min-w-0 ${h.align === 'right' ? 'justify-end' : ''}`}
+              className={`text-[0.6875rem] uppercase tracking-wider font-bold text-slate-500 hover:text-academic-blue flex items-center gap-0.5 min-w-0 ${h.align === 'right' ? 'justify-end' : ''}`}
             >
               <span className="truncate"><KeepGreek text={h.label} /></span>
-              <span className="text-[9px] w-2">{sort.key === h.key ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
+              <span className="text-[0.6875rem] w-2">{sort.key === h.key ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
             </button>
           ))}
         </div>
         {total === 0 ? (
-          <div className="py-10 text-center text-[12px] text-slate-500">{tx(lang, 'table.empty')}</div>
+          <div className="py-10 text-center text-[0.8125rem] text-slate-500">{tx(lang, 'table.empty')}</div>
         ) : (
           <div
             ref={scrollRef}
             onScroll={onScroll}
             onKeyDown={onKeyDown}
             tabIndex={0}
+            role="rowgroup"
             className="overflow-y-auto custom-scrollbar relative focus:outline-none focus-visible:ring-2 focus-visible:ring-academic-blue/30"
             style={{ height: Math.min(VIEW_H, total * ROW_H + 2) }}
           >
-            <div style={{ height: total * ROW_H, position: 'relative' }}>
+            <div role="presentation" style={{ height: total * ROW_H, position: 'relative' }}>
               {rows.slice(first, last).map((mi, k) => {
                 const m = matches[mi];
                 const i = first + k;
@@ -170,29 +171,29 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
                     key={mi}
                     role="row"
                     aria-selected={sel}
-                    aria-rowindex={i + 1}
+                    aria-rowindex={i + 2}
                     onClick={() => onSelectMatch(m)}
                     className={`absolute left-0 right-0 grid gap-3 px-3 items-center cursor-pointer border-b border-gray-100 ${
                       sel ? 'bg-red-50' : i % 2 ? 'bg-slate-50/40 hover:bg-slate-100/70' : 'bg-white hover:bg-slate-100/70'
                     }`}
                     style={{ top: i * ROW_H, height: ROW_H, gridTemplateColumns: COLS, boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
                   >
-                    <span className="font-mono text-[10.5px] text-slate-400 text-right tabular-nums">{mi + 1}</span>
-                    <span className="font-mono text-[11px] text-right tabular-nums flex items-center justify-end gap-1 text-slate-700">
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-500 text-right tabular-nums">{mi + 1}</span>
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-right tabular-nums flex items-center justify-end gap-1 text-slate-700">
                       <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: similarityColor(m.similarity) }} />
-                      <span title={m.evalue !== undefined ? `E = ${formatE(m.evalue)} · ${m.score ?? ''} bits` : undefined}>{m.similarity.toFixed(1)}</span>
+                      <span title={m.evalue !== undefined ? `E = ${formatE(m.evalue)} · ${m.score ?? ''} ${tx(lang, 'md.bits')}` : undefined}>{m.similarity.toFixed(1)}</span>
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">
                       {m.sourcePosition + 1}–{m.sourcePosition + L}
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">
                       {m.targetPosition + 1}–{m.targetPosition + (m.targetLength ?? L)}
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-600 text-right tabular-nums">{L}</span>
-                    <span className="font-coptic text-[12.5px] text-academic-blue truncate" title={m.sourcePhrase}>
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">{L}</span>
+                    <span role="gridcell" className="font-coptic text-[0.84375rem] text-academic-blue truncate" title={m.sourcePhrase}>
                       {m.sourcePhrase}
                     </span>
-                    <span className="font-coptic text-[12.5px] text-[#8a4b0f] truncate" title={m.targetPhrase}>
+                    <span role="gridcell" className="font-coptic text-[0.84375rem] text-[#8a4b0f] truncate" title={m.targetPhrase}>
                       {m.targetPhrase}
                     </span>
                   </div>
@@ -202,7 +203,7 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
           </div>
         )}
       </div>
-      <div className="mt-1.5 text-[10.5px] text-slate-400 font-sans">{tx(lang, 'table.rows', { n: fmtInt(lang, total) })}</div>
+      <div className="mt-1.5 text-[0.75rem] text-slate-500 font-sans">{tx(lang, 'table.rows', { n: fmtInt(lang, total) })}</div>
     </VizPanel>
   );
 });

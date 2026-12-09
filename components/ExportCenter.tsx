@@ -82,10 +82,10 @@ const ExportCenter: React.FC<Props> = props => {
       title: tx(lang, 'xc.g.data'),
       items: [
         { format: 'xlsx', ext: 'XLSX', color: '#1d6f42', title: tx(lang, 'xc.xlsx'), desc: tx(lang, 'xc.xlsx.d') },
-        { format: 'csv-matches', ext: 'CSV', color: '#7b8794', title: tx(lang, 'xc.csvm'), desc: tx(lang, 'xc.csvm.d') },
-        { format: 'csv-passages', ext: 'CSV', color: '#7b8794', title: tx(lang, 'xc.csvp'), desc: tx(lang, 'xc.csvp.d') },
-        { format: 'csv-variants', ext: 'CSV', color: '#7b8794', title: tx(lang, 'xc.csvv'), desc: tx(lang, 'xc.csvv.d') },
-        { format: 'json', ext: 'JSON', color: '#8b7355', title: tx(lang, 'xc.json'), desc: tx(lang, 'xc.json.d') },
+        { format: 'csv-matches', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvm'), desc: tx(lang, 'xc.csvm.d') },
+        { format: 'csv-passages', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvp'), desc: tx(lang, 'xc.csvp.d') },
+        { format: 'csv-variants', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvv'), desc: tx(lang, 'xc.csvv.d') },
+        { format: 'json', ext: 'JSON', color: '#7d6549', title: tx(lang, 'xc.json'), desc: tx(lang, 'xc.json.d') },
       ],
     },
     {
@@ -153,17 +153,17 @@ const ExportCenter: React.FC<Props> = props => {
         busy === item.format ? 'border-academic-blue bg-blue-50/60' : 'border-gray-200 bg-white hover:border-academic-blue hover:bg-slate-50'
       } disabled:cursor-wait`}
     >
-      <span className="shrink-0 w-11 h-7 rounded text-[10px] font-bold tracking-wide text-white flex items-center justify-center font-sans" style={{ background: item.color }}>
+      <span className="shrink-0 w-11 h-7 rounded text-[0.71875rem] font-bold tracking-wide text-white flex items-center justify-center font-sans" style={{ background: item.color }}>
         {item.ext}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-semibold text-academic-blue font-sans">{item.title}</span>
-        <span className="block text-[11.5px] leading-snug text-slate-500 font-sans">{item.desc}</span>
+        <span className="block text-[0.875rem] font-semibold text-academic-blue font-sans">{item.title}</span>
+        <span className="block text-[0.78125rem] leading-snug text-slate-500 font-sans">{item.desc}</span>
         {item.format === 'pdf' && complex.length > 0 && (
-          <span className="block mt-1 text-[11px] leading-snug text-amber-700 font-sans">{tx(lang, 'xc.shaping', { scripts: complex.join(', ') })}</span>
+          <span className="block mt-1 text-[0.75rem] leading-snug text-amber-700 font-sans">{tx(lang, 'xc.shaping', { scripts: complex.join(', ') })}</span>
         )}
       </span>
-      <span className="shrink-0 self-center text-slate-400" aria-hidden="true">
+      <span className="shrink-0 self-center text-slate-500" aria-hidden="true">
         {busy === item.format ? (
           <svg className="w-4 h-4 animate-spin text-academic-blue" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity=".25" strokeWidth="3" />
@@ -184,21 +184,21 @@ const ExportCenter: React.FC<Props> = props => {
         <div ref={dialogRef} tabIndex={-1} className="w-full max-w-[980px] bg-academic-cream rounded-lg shadow-2xl border border-white/40 overflow-hidden focus:outline-none">
           <div className="px-6 pt-5 pb-4 border-b border-gray-200 bg-white/70 flex items-start justify-between gap-4">
             <div>
-              <h2 id="export-title" className="text-[22px] font-serif font-bold text-academic-blue">
+              <h2 id="export-title" className="text-[1.375rem] font-serif font-bold text-academic-blue">
                 {tx(lang, 'xc.title')}
               </h2>
-              <p className="text-[12.5px] text-slate-500 font-sans mt-0.5">{tx(lang, 'xc.sub')}</p>
+              <p className="text-[0.84375rem] text-slate-500 font-sans mt-0.5">{tx(lang, 'xc.sub')}</p>
             </div>
-            <button onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-full text-slate-400 hover:text-academic-red hover:bg-gray-100 text-xl leading-none disabled:opacity-40" aria-label={tx(lang, 'xc.close')}>
+            <button onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-full text-slate-500 hover:text-academic-red hover:bg-gray-100 text-xl leading-none disabled:opacity-40" aria-label={tx(lang, 'xc.close')}>
               ×
             </button>
           </div>
 
           {/* Options */}
-          <div className="px-6 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gray-200 font-sans text-[12px] text-slate-600 bg-white/40">
+          <div className="px-6 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gray-200 font-sans text-[0.8125rem] text-slate-600 bg-white/40">
             <label className="flex items-center gap-2">
               <span className="font-semibold text-slate-500">{tx(lang, 'xc.reportLang')}</span>
-              <select value={reportLang} onChange={e => setReportLang(e.target.value as Language)} className="border border-gray-300 rounded px-2 py-1 bg-white text-[12px]" data-testid="report-lang">
+              <select value={reportLang} onChange={e => setReportLang(e.target.value as Language)} className="border border-gray-300 rounded px-2 py-1 bg-white text-[0.8125rem]" data-testid="report-lang">
                 {REPORT_LANGUAGES.map(l => (
                   <option key={l.value} value={l.value}>
                     {l.label}
@@ -224,7 +224,7 @@ const ExportCenter: React.FC<Props> = props => {
           <div className="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-5">
             {groups.map(g => (
               <section key={g.title} className={g.items.length > 2 ? 'lg:row-span-2' : ''}>
-                <h3 className="text-[10.5px] uppercase tracking-widest font-bold text-slate-500 font-sans mb-2">{g.title}</h3>
+                <h3 className="text-[0.75rem] uppercase tracking-widest font-bold text-slate-500 font-sans mb-2">{g.title}</h3>
                 <div className="flex flex-col gap-2">
                   {g.items.map(it => (
                     <Row key={it.format} item={it} />
@@ -236,7 +236,7 @@ const ExportCenter: React.FC<Props> = props => {
 
           {/* Package */}
           <div className="px-6 pb-5">
-            <h3 className="text-[10.5px] uppercase tracking-widest font-bold text-slate-500 font-sans mb-2">{tx(lang, 'xc.g.package')}</h3>
+            <h3 className="text-[0.75rem] uppercase tracking-widest font-bold text-slate-500 font-sans mb-2">{tx(lang, 'xc.g.package')}</h3>
             <button
               type="button"
               onClick={() => run('package')}
@@ -257,13 +257,13 @@ const ExportCenter: React.FC<Props> = props => {
                 )}
               </span>
               <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-academic-blue font-sans">{tx(lang, 'xc.package')} · ZIP</span>
-                <span className="block text-[12px] leading-snug text-slate-500 font-sans">{tx(lang, 'xc.package.d')}</span>
+                <span className="block text-[0.9375rem] font-semibold text-academic-blue font-sans">{tx(lang, 'xc.package')} · ZIP</span>
+                <span className="block text-[0.8125rem] leading-snug text-slate-500 font-sans">{tx(lang, 'xc.package.d')}</span>
               </span>
             </button>
           </div>
 
-          <div className="px-6 py-2.5 border-t border-gray-200 bg-white/70 min-h-[38px] text-[12px] font-sans flex items-center" aria-live="polite">
+          <div className="px-6 py-2.5 border-t border-gray-200 bg-white/70 min-h-[38px] text-[0.8125rem] font-sans flex items-center" aria-live="polite">
             {status ? (
               <span className="text-academic-blue">{status}</span>
             ) : message ? (
@@ -272,7 +272,7 @@ const ExportCenter: React.FC<Props> = props => {
                 {message.text}
               </span>
             ) : (
-              <span className="text-slate-400">{props.witnessA} · {props.witnessB}</span>
+              <span className="text-slate-500">{props.witnessA} · {props.witnessB}</span>
             )}
           </div>
         </div>

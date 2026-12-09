@@ -15,9 +15,9 @@ const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; k
   const [open, setOpen] = useState(false);
   const learned = sia.learned ?? [];
   return (
-    <div className="-mt-3 px-4 py-2.5 rounded-md border border-sky-200 bg-sky-50/70 text-[11.5px] leading-relaxed text-sky-950 font-sans" role="note" data-testid="sia-summary">
+    <div className="-mt-3 px-4 py-2.5 rounded-md border border-sky-200 bg-sky-50/70 text-[0.78125rem] leading-relaxed text-sky-950 font-sans" role="note" data-testid="sia-summary">
       <div className="flex gap-2.5">
-        <span className="shrink-0 mt-px w-4 h-4 rounded-full bg-sky-700 text-white text-[9px] font-bold flex items-center justify-center" aria-hidden="true">
+        <span className="shrink-0 mt-px w-4 h-4 rounded-full bg-sky-700 text-white text-[0.6875rem] font-bold flex items-center justify-center" aria-hidden="true">
           Σ
         </span>
         <div className="min-w-0">
@@ -45,11 +45,11 @@ const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; k
       </div>
       {open && learned.length > 0 && (
         <div className="mt-2 pl-6" data-testid="sia-learned">
-          <p className="text-[10.5px] text-sky-900/80 mb-1.5">{tx(lang, 'sia.learned.note')}</p>
+          <p className="text-[0.75rem] text-sky-900/80 mb-1.5">{tx(lang, 'sia.learned.note')}</p>
           <div className="flex flex-wrap gap-1.5">
             {learned.map((p, i) => (
-              <span key={i} className="px-1.5 py-0.5 rounded border border-sky-200 bg-white text-[11px] font-serif" title={tx(lang, 'sia.learned.pair', { n: p.n, s: p.s })}>
-                {p.a} <span className="text-sky-500">~</span> {p.b} <span className="font-mono text-[9.5px] text-gray-400">{p.n}</span>
+              <span key={i} className="px-1.5 py-0.5 rounded border border-sky-200 bg-white text-[0.75rem] font-serif" title={tx(lang, 'sia.learned.pair', { n: p.n, s: p.s })}>
+                {p.a} <span className="text-sky-500">~</span> {p.b} <span className="font-mono text-[0.6875rem] text-gray-500">{p.n}</span>
               </span>
             ))}
           </div>

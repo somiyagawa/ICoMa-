@@ -192,7 +192,7 @@ function renderSide(
     } else {
       first = end = '⁁';
       node = (
-        <span key={k} className="text-slate-400 text-[0.8em] align-super select-none" title={[joinWords(other), label(u)].filter(Boolean).join(' — ')}>
+        <span key={k} className="text-slate-500 text-[0.8em] align-super select-none" title={[joinWords(other), label(u)].filter(Boolean).join(' — ')}>
           ⁁
         </span>
       );
@@ -218,7 +218,7 @@ function EntryView({ e, lang }: { e: AppEntry; lang: Language }) {
   const bracket = (
     <>
       {' '}
-      <span className="text-slate-400">]</span>{' '}
+      <span className="text-slate-500">]</span>{' '}
     </>
   );
   const cause = e.cause && (
@@ -237,7 +237,7 @@ function EntryView({ e, lang }: { e: AppEntry; lang: Language }) {
           {bracket}
           <span className="bg-[#fdecc8] rounded-sm px-px">{e.reading}</span> <Siglum s="β" />
           {e.type && TYPE_BADGE[e.type] && (
-            <span className={`ml-1.5 align-middle inline-block px-1 rounded border font-sans text-[9px] leading-[14px] ${TYPE_BADGE[e.type]}`} data-type={e.type}>
+            <span className={`ml-1.5 align-middle inline-block px-1 rounded border font-sans text-[0.6875rem] leading-[14px] ${TYPE_BADGE[e.type]}`} data-type={e.type}>
               {rt(lang, `vt.${e.type}`)}
             </span>
           )}
@@ -297,8 +297,8 @@ const PassageHeader: React.FC<{
   aiOpen?: boolean;
   onToggleAI?: (id: number) => void;
 }> = ({ p, c, n, lang, onLocate, aiOpen, onToggleAI }) => (
-  <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[10.5px] font-sans text-slate-500">
-    <b className="text-academic-blue text-[11px]">§{fmtInt(lang, n)}</b>
+  <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.75rem] font-sans text-slate-500">
+    <b className="text-academic-blue text-[0.75rem]">§{fmtInt(lang, n)}</b>
     <span className="tabular-nums">
       <span style={{ color: '#2563eb' }}>α</span> {fmtInt(lang, p.sStart + 1)}–{fmtInt(lang, p.sEnd)}
     </span>
@@ -317,14 +317,14 @@ const PassageHeader: React.FC<{
       </span>
     )}
     {p.formulaic && (
-      <span className="px-1 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[9.5px]" title={tx(lang, 'syn.formulaic.title')} data-testid="syn-formulaic">
+      <span className="px-1 rounded border border-amber-300 bg-amber-50 text-amber-800 text-[0.6875rem]" title={tx(lang, 'syn.formulaic.title')} data-testid="syn-formulaic">
         {tx(lang, 'syn.formulaic')}
       </span>
     )}
     {c && (
       <span className="flex items-center gap-1.5">
         {c.entries.length === 0 ? (
-          <span className="text-slate-400">{tx(lang, 'syn.noDiff')}</span>
+          <span className="text-slate-500">{tx(lang, 'syn.noDiff')}</span>
         ) : (
           APP_KINDS.filter(k => c.counts[k]).map(k => (
             <span key={k} className="inline-flex items-center gap-1" title={tx(lang, `syn.kind.${k}`)}>
@@ -420,12 +420,12 @@ const SynopsisCard = memo(function SynopsisCard(props: CardProps) {
               ] as const
             ).map(([s, name, side, color]) => (
               <div key={s} className="px-3 py-2 min-w-0">
-                <div className="text-[10px] font-semibold font-sans truncate mb-0.5" style={{ color }}>
+                <div className="text-[0.71875rem] font-semibold font-sans truncate mb-0.5" style={{ color }}>
                   {s} · {name}
                 </div>
                 <div className="font-coptic leading-[1.75] text-slate-800 break-words" style={{ fontSize, unicodeBidi: 'plaintext' }} dir="auto">
                   {side.nodes}
-                  {side.cut && <span className="text-slate-400"> …</span>}
+                  {side.cut && <span className="text-slate-500"> …</span>}
                 </div>
               </div>
             ))}
@@ -433,7 +433,7 @@ const SynopsisCard = memo(function SynopsisCard(props: CardProps) {
           {(A.cut || B.cut) && (
             <button
               onClick={() => onExpand(p.id)}
-              className="w-full py-1 border-t border-dashed border-gray-200 text-[10.5px] font-semibold text-slate-500 hover:text-academic-blue"
+              className="w-full py-1 border-t border-dashed border-gray-200 text-[0.75rem] font-semibold text-slate-500 hover:text-academic-blue"
             >
               {tx(lang, 'syn.showAll', { n: fmtInt(lang, c.words) })}
             </button>
@@ -441,7 +441,7 @@ const SynopsisCard = memo(function SynopsisCard(props: CardProps) {
           {aiOpen && <Commentary {...props} />}
         </>
       ) : (
-        <div className="px-3 py-3 text-[11px] text-slate-400">…</div>
+        <div className="px-3 py-3 text-[0.75rem] text-slate-500">…</div>
       )}
     </article>
   );
@@ -459,7 +459,7 @@ const ApparatusSection = memo(function ApparatusSection(props: CardProps & { act
         <ol className="px-3 py-1.5 space-y-0.5 font-coptic text-slate-700" style={{ fontSize: Math.max(12, fontSize - 1) }}>
           {list.map((e, k) => (
             <li key={k} className="grid grid-cols-[4.5rem_1fr] gap-2 items-baseline" data-kind={e.kind}>
-              <span className="font-sans text-[10.5px] tabular-nums text-slate-400 text-right">{entryRef(e)}</span>
+              <span className="font-sans text-[0.75rem] tabular-nums text-slate-500 text-right">{entryRef(e)}</span>
               <span className="min-w-0 break-words" dir="auto" style={{ unicodeBidi: 'plaintext' }}>
                 <EntryView e={e} lang={lang} />
               </span>
@@ -467,14 +467,14 @@ const ApparatusSection = memo(function ApparatusSection(props: CardProps & { act
           ))}
           {list.length < entries.length && (
             <li>
-              <button onClick={() => onExpand(p.id)} className="ml-[5rem] text-[10.5px] font-sans font-semibold text-slate-500 hover:text-academic-blue">
+              <button onClick={() => onExpand(p.id)} className="ml-[5rem] text-[0.75rem] font-sans font-semibold text-slate-500 hover:text-academic-blue">
                 {tx(lang, 'syn.showAllEntries', { n: fmtInt(lang, entries.length) })}
               </button>
             </li>
           )}
         </ol>
       ) : (
-        <div className="px-3 py-2 text-[11px] text-slate-400">…</div>
+        <div className="px-3 py-2 text-[0.75rem] text-slate-500">…</div>
       )}
       {aiOpen && <Commentary {...props} />}
     </section>
@@ -618,7 +618,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
 
     const filters: Filter[] = view === 'apparatus' ? APP_KINDS : [...APP_KINDS, 'identical'];
     const btn =
-      'px-2 py-1 rounded-md text-[10.5px] font-medium font-sans border border-slate-200 bg-white text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40 disabled:cursor-not-allowed';
+      'px-2 py-1 rounded-md text-[0.75rem] font-medium font-sans border border-slate-200 bg-white text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40 disabled:cursor-not-allowed';
 
     return (
       <VizPanel
@@ -664,7 +664,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                 ]}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="filters">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tx(lang, 'cmd.filter')}>
               {filters.map(f => (
                 <ChipToggle key={f} active={active.has(f)} onClick={() => toggle(f)} title={tx(lang, `syn.kind.${f}`)}>
                   <span className="inline-flex items-center gap-1.5" data-kind={f}>
@@ -677,7 +677,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-1.5 -mt-1" role="group" aria-label={rt(lang, 'lbl.vtype')} data-testid="syn-types">
-            <span className="text-[10px] text-slate-500 mr-0.5">
+            <span className="text-[0.71875rem] text-slate-500 mr-0.5">
               <KeepGreek text={tx(lang, 'syn.kind.variant')} />:
             </span>
             {SUB_TYPES.map(st => (
@@ -690,14 +690,14 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
               </ChipToggle>
             ))}
             {totals.mechanical > 0 && (
-              <span className="ml-1 text-[10px] text-[#7c3aed]" title={rt(lang, 'app.key')} data-testid="syn-mechanical">
+              <span className="ml-1 text-[0.71875rem] text-[#7c3aed]" title={rt(lang, 'app.key')} data-testid="syn-mechanical">
                 {tx(lang, 'syn.mechanical', { n: fmtInt(lang, totals.mechanical) })}
               </span>
             )}
           </div>
 
           {!complete && total > 0 && (
-            <div className="flex items-center gap-2 text-[10.5px] text-slate-500" data-testid="syn-progress">
+            <div className="flex items-center gap-2 text-[0.75rem] text-slate-500" data-testid="syn-progress">
               <div className="h-1 w-32 bg-slate-100 rounded overflow-hidden">
                 <div className="h-full bg-academic-blue/60" style={{ width: `${(done / total) * 100}%` }} />
               </div>
@@ -706,7 +706,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
           )}
 
           {view === 'synopsis' ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-slate-600">
               <span className="font-semibold text-slate-600">{rt(lang, 'leg.title')}:</span>
               <span className="border-b-[1.5px] border-dotted border-slate-400">{rt(lang, 'leg.ortho')}</span>
               <span className="bg-[#fdecc8] rounded-sm px-1">{rt(lang, 'leg.variant')}</span>
@@ -718,19 +718,19 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                 <KeepGreek text={rt(lang, 'leg.betaOnly')} />
               </span>
               <span>
-                <span className="text-slate-400 align-super">⁁</span> {rt(lang, 'leg.gap')}
+                <span className="text-slate-500 align-super">⁁</span> {rt(lang, 'leg.gap')}
               </span>
             </div>
           ) : (
-            <p className="text-[10.5px] leading-snug text-slate-500">
+            <p className="text-[0.75rem] leading-snug text-slate-500">
               {rt(lang, 'app.key')} {rt(lang, 'app.numbers')}
             </p>
           )}
 
           {total === 0 ? (
-            <p className="py-8 text-center text-[12px] text-slate-400">{tx(lang, 'syn.noPassages')}</p>
+            <p className="py-8 text-center text-[0.8125rem] text-slate-500">{tx(lang, 'syn.noPassages')}</p>
           ) : filtered.length === 0 && complete ? (
-            <p className="py-8 text-center text-[12px] text-slate-400">{tx(lang, 'syn.empty')}</p>
+            <p className="py-8 text-center text-[0.8125rem] text-slate-500">{tx(lang, 'syn.empty')}</p>
           ) : view === 'synopsis' ? (
             <div className="flex flex-col gap-2.5">
               {shown.map(p => (
@@ -780,7 +780,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
           )}
 
           {filtered.length > 0 && (
-            <div className="flex items-center justify-between gap-3 text-[10.5px] text-slate-500">
+            <div className="flex items-center justify-between gap-3 text-[0.75rem] text-slate-500">
               <span className="tabular-nums">{tx(lang, 'syn.shown', { shown: fmtInt(lang, shown.length), total: fmtInt(lang, filtered.length) })}</span>
               {filtered.length > limit && (
                 <button onClick={() => setLimit(l => l + PAGE)} className="px-3 py-1 rounded border border-dashed border-gray-300 font-semibold text-slate-600 hover:border-academic-blue hover:text-academic-blue">

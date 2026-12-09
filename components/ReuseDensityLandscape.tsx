@@ -5,6 +5,7 @@ import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
 import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, addText, clipText, styleSvgRoot } from './chartTheme';
 import { ChartControlsRow, SegmentedControl } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface DensityBin {
   idx: number;
@@ -34,6 +35,7 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [binsCount, setBinsCount] = useState<number>(40);
@@ -129,7 +131,7 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
       { y: midY, t: '0' },
       { y: yB(50), t: '50%' },
       { y: yB(100), t: '100%' },
-    ].forEach(l => addText(g, -6, l.y, l.t, { anchor: 'end', size: 9, weight: 500, color: INK.muted, baseline: 'middle' }));
+    ].forEach(l => addText(g, -6, l.y, l.t, { anchor: 'end', size: 10.5, weight: 500, color: INK.muted, baseline: 'middle' }));
 
     type Bin = (typeof binData)[number];
     const curve = d3.curveMonotoneX;
@@ -159,10 +161,10 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
 
     // Position ticks (under the plot) and witness keys
     [0, 25, 50, 75, 100].forEach(p =>
-      addText(g, x(p), height + 13, `${p}%`, { anchor: p === 0 ? 'start' : p === 100 ? 'end' : 'middle', size: 9, weight: 500, color: INK.muted })
+      addText(g, x(p), height + 13, `${p}%`, { anchor: p === 0 ? 'start' : p === 100 ? 'end' : 'middle', size: 10.5, weight: 500, color: INK.muted })
     );
-    addSwatchLabel(g, 0, -13, WITNESS.alpha, clipText(witnessAlphaName, width - 120), { suffix: 'reuse density ▲', size: 10 });
-    addSwatchLabel(g, 0, height + 30, WITNESS.beta, clipText(witnessBetaName, width - 120), { suffix: 'reuse density ▼', size: 10 });
+    addSwatchLabel(g, 0, -13, WITNESS.alpha, clipText(witnessAlphaName, width - 120), { suffix: L('viz.densUp'), size: 10 });
+    addSwatchLabel(g, 0, height + 30, WITNESS.beta, clipText(witnessBetaName, width - 120), { suffix: L('viz.densDown'), size: 10 });
 
     // Hover readout + click-to-jump
     const hoverLine = g.append('line').attr('y1', 0).attr('y2', height).attr('stroke', INK.secondary).attr('stroke-width', 1).attr('opacity', 0.5).style('display', 'none').style('pointer-events', 'none');
@@ -183,11 +185,11 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
           visible: true,
           x: event.clientX,
           y: event.clientY,
-          title: `Around ${Math.round(pct)}% of the text`,
+          title: L('viz.around', { p: Math.round(pct) }),
           lines: [
-            { label: witnessAlphaName, value: `${b.densityA.toFixed(0)}% reused`, color: '#93c5fd' },
-            { label: witnessBetaName, value: `${b.densityB.toFixed(0)}% reused`, color: '#fcd34d' },
-            ...(b.bestA || b.bestB ? [{ label: 'Click', value: 'select strongest match here', color: '#cbd5e1' }] : []),
+            { label: witnessAlphaName, value: L('viz.reused', { p: b.densityA.toFixed(0) }), color: '#93c5fd' },
+            { label: witnessBetaName, value: L('viz.reused', { p: b.densityB.toFixed(0) }), color: '#fcd34d' },
+            ...(b.bestA || b.bestB ? [{ label: L('viz.click'), value: L('viz.selectStrongest'), color: '#cbd5e1' }] : []),
           ],
         });
       })
@@ -201,33 +203,33 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
         const target = my < midY ? b.bestA || b.bestB : b.bestB || b.bestA;
         if (target) onSelectMatch(target);
       });
-  }, [binData, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, binsCount, dims]);
+  }, [binData, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, binsCount, dims, L]);
 
   const linearityLabel =
     linearity === null
-      ? 'n/a'
+      ? L('viz.lin.na')
       : linearity > 0.75
-      ? 'strong linear order'
+      ? L('viz.lin.strong')
       : linearity > 0.3
-      ? 'moderate linear order'
+      ? L('viz.lin.moderate')
       : linearity < -0.3
-      ? 'inverted order'
-      : 'reordered / patchwork';
+      ? L('viz.lin.inverted')
+      : L('viz.lin.patchwork');
 
   return (
     <div className="w-full flex flex-col">
       <ChartControlsRow
         left={
-          <span className="text-[11px] text-slate-600 font-sans" title="Pearson correlation between the relative positions of each match in α and β">
-            Structural linearity <span className="font-semibold text-slate-800 tabular-nums">r = {linearity !== null ? linearity.toFixed(2) : '—'}</span>
-            <span className="text-slate-400"> · {linearityLabel}</span>
+          <span className="text-[0.75rem] text-slate-600 font-sans" title={L('viz.linearity.hint')}>
+            {L('viz.linearity')} <span className="font-semibold text-slate-800 tabular-nums">r = {linearity !== null ? linearity.toFixed(2) : '—'}</span>
+            <span className="text-slate-500"> · {linearityLabel}</span>
           </span>
         }
         right={
           <>
-            <span>Resolution</span>
+            <span>{L('viz.resolution')}</span>
             <SegmentedControl<string>
-              ariaLabel="Number of slices"
+              ariaLabel={L('viz.slices')}
               value={String(binsCount)}
               onChange={v => setBinsCount(Number(v))}
               options={[20, 40, 80].map(n => ({ value: String(n), label: String(n) }))}

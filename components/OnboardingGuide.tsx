@@ -445,7 +445,7 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
             {STEPS.map((s, i) => (
               <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <StepIcon type={s.icon} color={s.color} size={32} />
-                <span style={{ fontSize: 9, fontWeight: 'bold', color: '#9ca3af', textTransform: 'uppercase' }}>
+                <span style={{ fontSize: 11, fontWeight: 'bold', color: '#6b7280', textTransform: 'uppercase' }}>
                   Step {i + 1}
                 </span>
               </div>
@@ -473,7 +473,7 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
             <button
               onClick={dismiss}
               style={{
-                background: 'none', border: 'none', fontSize: 12, color: '#9ca3af',
+                background: 'none', border: 'none', fontSize: 12, color: '#6b7280',
                 cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3,
               }}
             >
@@ -482,7 +482,7 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
               <input type="checkbox" checked={dontShow} onChange={e => setDontShow(e.target.checked)}
                 style={{ width: 14, height: 14, accentColor: '#1e40af' }} />
-              <span style={{ fontSize: 11, color: '#9ca3af' }}>{tx('dontshow', lang)}</span>
+              <span style={{ fontSize: 11, color: '#6b7280' }}>{tx('dontshow', lang)}</span>
             </label>
           </div>
         </div>
@@ -549,14 +549,14 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
                   <h3 style={{ fontSize: 14, fontWeight: 'bold', color: '#1f2937', margin: 0 }}>
                     {tx(step.titleKey, lang)}
                   </h3>
-                  <span style={{ fontSize: 10, color: '#9ca3af', fontFamily: 'monospace', flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, color: '#6b7280', fontFamily: 'monospace', flexShrink: 0 }}>
                     {stepIdx + 1} {tx('step_of', lang)} {STEPS.length}
                   </span>
                 </div>
                 <p style={{ fontSize: 12, color: '#4b5563', lineHeight: 1.6, margin: '0 0 6px' }}>
                   {tx(step.descKey, lang)}
                 </p>
-                <p style={{ fontSize: 11, color: '#9ca3af', fontStyle: 'italic', margin: 0 }}>
+                <p style={{ fontSize: 11, color: '#6b7280', fontStyle: 'italic', margin: 0 }}>
                   {tx(step.exampleKey, lang)}
                 </p>
                 {step.tipKey && (
@@ -590,7 +590,7 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
               <button
                 onClick={dismiss}
                 style={{
-                  background: 'none', border: 'none', fontSize: 11, color: '#9ca3af',
+                  background: 'none', border: 'none', fontSize: 11, color: '#6b7280',
                   cursor: 'pointer', padding: '4px 0',
                 }}
               >

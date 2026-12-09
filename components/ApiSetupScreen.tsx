@@ -130,14 +130,14 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
         <div ref={dialogRef} className="w-full max-w-[860px] bg-academic-cream rounded-lg shadow-2xl border border-white/40 overflow-hidden">
           {/* Masthead */}
           <div className="bg-gradient-to-r from-[#243447] via-academic-blue to-[#1c2836] text-white px-6 sm:px-8 pt-6 pb-5 border-b-4 border-academic-red relative">
-            <div className="text-[10px] uppercase tracking-[0.2em] text-slate-300/80 font-sans font-semibold">
+            <div className="text-[0.71875rem] uppercase tracking-[0.2em] text-slate-300/80 font-sans font-semibold">
               ICoMa · Intertextuality Collation Machine
             </div>
-            <div className="mt-3 text-[11px] uppercase tracking-[0.18em] text-amber-300/90 font-sans font-semibold">{tx(lang, 'setup.kicker')}</div>
-            <h2 id="api-setup-title" className="mt-1 text-2xl sm:text-[28px] font-serif font-bold tracking-tight">
+            <div className="mt-3 text-[0.75rem] uppercase tracking-[0.18em] text-amber-300/90 font-sans font-semibold">{tx(lang, 'setup.kicker')}</div>
+            <h2 id="api-setup-title" className="mt-1 text-2xl sm:text-[1.75rem] font-serif font-bold tracking-tight">
               {tx(lang, 'setup.title')}
             </h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-slate-200 font-sans max-w-[680px]">{tx(lang, 'setup.lead')}</p>
+            <p className="mt-2 text-[0.875rem] leading-relaxed text-slate-200 font-sans max-w-[680px]">{tx(lang, 'setup.lead')}</p>
             {mode === 'settings' && (
               <button
                 onClick={onClose}
@@ -153,7 +153,7 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
           <div className="px-6 sm:px-8 py-6 flex flex-col gap-5 font-sans">
             {/* Provider choice */}
             <fieldset>
-              <legend className="text-[10px] uppercase tracking-widest font-bold text-slate-500 mb-2">{tx(lang, 'setup.provider')}</legend>
+              <legend className="text-[0.71875rem] uppercase tracking-widest font-bold text-slate-500 mb-2">{tx(lang, 'setup.provider')}</legend>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5" role="radiogroup">
                 {PROVIDERS.map(p => {
                   const active = p === provider;
@@ -171,10 +171,10 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
                     >
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: META[p].dot }} />
-                        <span className="text-[13px] font-semibold text-academic-blue">{META[p].name}</span>
+                        <span className="text-[0.875rem] font-semibold text-academic-blue">{META[p].name}</span>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">{META[p].vendor || tx(lang, 'setup.manyModels')}</div>
-                      <div className="mt-1.5 text-[10.5px] font-mono text-slate-400">{stored ? '● ' + stored.slice(0, 7) + '…' : META[p].prefix}</div>
+                      <div className="mt-0.5 text-[0.75rem] text-slate-500">{META[p].vendor || tx(lang, 'setup.manyModels')}</div>
+                      <div className="mt-1.5 text-[0.75rem] font-mono text-slate-400">{stored ? '● ' + stored.slice(0, 7) + '…' : META[p].prefix}</div>
                     </button>
                   );
                 })}
@@ -184,10 +184,10 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
             {/* Key */}
             <div>
               <div className="flex items-baseline justify-between gap-3 mb-1.5">
-                <label htmlFor="api-setup-key" className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                <label htmlFor="api-setup-key" className="text-[0.71875rem] uppercase tracking-widest font-bold text-slate-500">
                   {tx(lang, 'setup.key')} · {META[provider].name}
                 </label>
-                <a href={META[provider].url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-academic-blue underline underline-offset-2 decoration-slate-300 hover:decoration-academic-blue">
+                <a href={META[provider].url} target="_blank" rel="noopener noreferrer" className="text-[0.75rem] text-academic-blue underline underline-offset-2 decoration-slate-300 hover:decoration-academic-blue">
                   {tx(lang, 'setup.getKey')} ↗
                 </a>
               </div>
@@ -208,12 +208,12 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
                     placeholder={tx(lang, 'setup.keyPlaceholder')}
                     autoComplete="off"
                     spellCheck={false}
-                    className="w-full font-mono text-[13px] px-3 py-2.5 pr-16 rounded-md border border-gray-300 bg-white focus:outline-none focus:border-academic-blue focus:ring-2 focus:ring-academic-blue/15"
+                    className="w-full font-mono text-[0.875rem] px-3 py-2.5 pr-16 rounded-md border border-gray-300 bg-white focus:outline-none focus:border-academic-blue focus:ring-2 focus:ring-academic-blue/15"
                   />
                   <button
                     type="button"
                     onClick={() => setReveal(r => !r)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-500 hover:text-academic-blue px-1.5 py-0.5"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[0.75rem] text-slate-500 hover:text-academic-blue px-1.5 py-0.5"
                   >
                     {reveal ? tx(lang, 'setup.hide') : tx(lang, 'setup.show')}
                   </button>
@@ -222,12 +222,12 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
                   type="button"
                   onClick={runTest}
                   disabled={!clean || testing}
-                  className="shrink-0 px-3.5 py-2 rounded-md border border-gray-300 bg-white text-[12px] font-semibold text-academic-blue hover:border-academic-blue disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="shrink-0 px-3.5 py-2 rounded-md border border-gray-300 bg-white text-[0.8125rem] font-semibold text-academic-blue hover:border-academic-blue disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {testing ? tx(lang, 'setup.testing') : tx(lang, 'setup.test')}
                 </button>
               </div>
-              <div className="min-h-[20px] mt-1.5 text-[11.5px]" aria-live="polite">
+              <div className="min-h-[20px] mt-1.5 text-[0.78125rem]" aria-live="polite">
                 {test ? (
                   test.ok ? (
                     <span className="text-emerald-700">✓ {tx(lang, 'setup.ok', { ms: test.latencyMs })}{test.resolvedModel ? ` · ${test.resolvedModel}` : ''}</span>
@@ -245,14 +245,14 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
             {/* Model + remember */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
               <div>
-                <label htmlFor="api-setup-model" className="text-[10px] uppercase tracking-widest font-bold text-slate-500 block mb-1.5">
+                <label htmlFor="api-setup-model" className="text-[0.71875rem] uppercase tracking-widest font-bold text-slate-500 block mb-1.5">
                   {tx(lang, 'setup.model')}
                 </label>
                 <select
                   id="api-setup-model"
                   value={model}
                   onChange={e => setModel(e.target.value)}
-                  className="w-full text-[13px] px-3 py-2 rounded-md border border-gray-300 bg-white focus:outline-none focus:border-academic-blue"
+                  className="w-full text-[0.875rem] px-3 py-2 rounded-md border border-gray-300 bg-white focus:outline-none focus:border-academic-blue"
                 >
                   {!modelInList && <option value={model}>{model}</option>}
                   {models.map(m => (
@@ -262,19 +262,19 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
                   ))}
                 </select>
               </div>
-              <label className="flex items-start gap-2 text-[12px] text-slate-600 cursor-pointer pb-2">
+              <label className="flex items-start gap-2 text-[0.8125rem] text-slate-600 cursor-pointer pb-2">
                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="mt-0.5 w-4 h-4 accent-academic-gold" />
                 <span>{tx(lang, 'setup.remember')}</span>
               </label>
             </div>
 
             {/* What you get */}
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px] text-slate-600">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[0.8125rem] text-slate-600">
               <li className="rounded-md bg-white/70 border border-gray-200 px-3 py-2">{tx(lang, 'setup.engineOnly')}</li>
               <li className="rounded-md bg-white/70 border border-gray-200 px-3 py-2">{tx(lang, 'setup.withKey')}</li>
             </ul>
 
-            <p className="text-[11.5px] leading-relaxed text-slate-500 flex gap-2">
+            <p className="text-[0.78125rem] leading-relaxed text-slate-500 flex gap-2">
               <svg className="w-4 h-4 shrink-0 mt-px text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
@@ -284,16 +284,16 @@ const ApiSetupScreen: React.FC<Props> = ({ lang, mode, onClose }) => {
 
           {/* Actions */}
           <div className="px-6 sm:px-8 py-4 bg-white/70 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 font-sans">
-            <span className="text-[11px] text-slate-500">{tx(lang, 'setup.later')}</span>
+            <span className="text-[0.75rem] text-slate-500">{tx(lang, 'setup.later')}</span>
             <div className="flex items-center gap-2 ml-auto">
-              <button type="button" onClick={skip} className="px-3.5 py-2 rounded-md text-[12.5px] font-semibold text-slate-600 hover:text-academic-blue hover:bg-gray-100">
+              <button type="button" onClick={skip} className="px-3.5 py-2 rounded-md text-[0.84375rem] font-semibold text-slate-600 hover:text-academic-blue hover:bg-gray-100">
                 {mode === 'first-run' ? tx(lang, 'setup.skip') : tx(lang, 'setup.close')}
               </button>
               <button
                 type="button"
                 onClick={save}
                 disabled={!clean}
-                className="px-4 py-2 rounded-md bg-academic-blue text-white text-[12.5px] font-semibold hover:bg-academic-lightBlue disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+                className="px-4 py-2 rounded-md bg-academic-blue text-white text-[0.84375rem] font-semibold hover:bg-academic-lightBlue disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
               >
                 {tx(lang, 'setup.save')}
               </button>

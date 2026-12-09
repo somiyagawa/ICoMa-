@@ -121,7 +121,7 @@ export const MarkdownLite: React.FC<{ text: string }> = ({ text }) => {
     if (h) {
       flush(k);
       blocks.push(
-        <h4 key={k} className="mt-2.5 mb-1 text-[11px] font-sans font-bold uppercase tracking-wider text-academic-blue">
+        <h4 key={k} className="mt-2.5 mb-1 text-[0.75rem] font-sans font-bold uppercase tracking-wider text-academic-blue">
           {inline(h[1], `h${k}`)}
         </h4>
       );
@@ -233,11 +233,11 @@ const AICommentary: React.FC<Props> = props => {
     }
   };
 
-  const btn = 'px-2 py-0.5 rounded border border-slate-200 bg-white text-[10.5px] font-semibold text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40';
+  const btn = 'px-2 py-0.5 rounded border border-slate-200 bg-white text-[0.75rem] font-semibold text-slate-600 hover:border-academic-blue hover:text-academic-blue disabled:opacity-40';
 
   if (!prov)
     return (
-      <div className="px-3 py-2.5 border-t border-dashed border-violet-200 bg-violet-50/40 text-[11px] font-sans text-slate-600 flex flex-wrap items-center gap-2" data-testid="ai-commentary">
+      <div className="px-3 py-2.5 border-t border-dashed border-violet-200 bg-violet-50/40 text-[0.75rem] font-sans text-slate-600 flex flex-wrap items-center gap-2" data-testid="ai-commentary">
         <span>{tx(lang, 'aic.noKey')}</span>
         <button className={btn} onClick={onSetupAI} data-testid="aic-setup">
           {tx(lang, 'aic.setup')}
@@ -258,13 +258,13 @@ const AICommentary: React.FC<Props> = props => {
 
   return (
     <div className="border-t border-dashed border-violet-200 bg-violet-50/30" data-testid="ai-commentary">
-      <div className="px-3 py-1.5 flex flex-wrap items-center gap-2 text-[10.5px] font-sans text-slate-500">
+      <div className="px-3 py-1.5 flex flex-wrap items-center gap-2 text-[0.75rem] font-sans text-slate-500">
         <span className="font-semibold text-violet-700">✦ {tx(lang, 'aic.title')}</span>
         {ready.length > 1 ? (
           <select
             value={prov}
             onChange={e => setProvider(e.target.value as AIProvider)}
-            className="text-[10.5px] border border-slate-200 rounded px-1 py-0.5 bg-white"
+            className="text-[0.75rem] border border-slate-200 rounded px-1 py-0.5 bg-white"
             aria-label="provider"
           >
             {ready.map(p => (
@@ -276,7 +276,7 @@ const AICommentary: React.FC<Props> = props => {
         ) : (
           <span>{providerLabel(prov)}</span>
         )}
-        <span className="font-mono text-slate-400" data-testid="aic-model">
+        <span className="font-mono text-slate-500" data-testid="aic-model">
           {meta?.model ?? model}
         </span>
         {statusText && (
@@ -306,7 +306,7 @@ const AICommentary: React.FC<Props> = props => {
         </span>
       </div>
       {error && (
-        <div className="mx-3 mb-2 px-2.5 py-1.5 rounded border border-red-200 bg-red-50 text-[11px] text-red-800 font-sans" role="alert" data-testid="aic-error">
+        <div className="mx-3 mb-2 px-2.5 py-1.5 rounded border border-red-200 bg-red-50 text-[0.75rem] text-red-800 font-sans" role="alert" data-testid="aic-error">
           <b>{tx(lang, `aic.err.${error.kind}`)}</b> {error.status ? `(${error.status}) ` : ''}
           {error.message}
           {error.kind === 'auth' && (
@@ -318,15 +318,15 @@ const AICommentary: React.FC<Props> = props => {
       )}
       {(text || running) && (
         <div
-          className="px-3 pb-2.5 text-[13px] leading-relaxed text-slate-800"
+          className="px-3 pb-2.5 text-[0.875rem] leading-relaxed text-slate-800"
           style={{ fontFamily: "'ICoMa Coptic', 'EB Garamond', 'Noto Sans SC', 'Noto Sans Syriac', 'Noto Sans Devanagari', serif" }}
           data-testid="aic-text"
           aria-live="polite"
         >
           <MarkdownLite text={text} />
           {running && <span className="inline-block w-1.5 h-3.5 align-middle bg-violet-400 animate-pulse ml-0.5" />}
-          {meta?.truncated && <p className="mt-1 text-[10.5px] font-sans text-amber-700">{tx(lang, 'aic.truncated')}</p>}
-          {!running && text && <p className="mt-1.5 text-[9.5px] font-sans text-slate-400">{tx(lang, 'aic.disclaimer')}</p>}
+          {meta?.truncated && <p className="mt-1 text-[0.75rem] font-sans text-amber-700">{tx(lang, 'aic.truncated')}</p>}
+          {!running && text && <p className="mt-1.5 text-[0.6875rem] font-sans text-slate-500">{tx(lang, 'aic.disclaimer')}</p>}
         </div>
       )}
     </div>

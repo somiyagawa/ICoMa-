@@ -27,7 +27,7 @@ export function useToasts() {
 export const ToastStack: React.FC<{ toasts: Toast[]; dismiss: (id: number) => void }> = ({ toasts, dismiss }) => (
   <div className="fixed bottom-4 right-4 z-[95] flex flex-col gap-2 items-end pointer-events-none" aria-live="polite" data-testid="toasts">
     {toasts.map(t => (
-      <div key={t.id} className="pointer-events-auto flex items-center gap-3 bg-academic-blue text-white text-[12px] px-3.5 py-2 rounded-md shadow-lg animate-fade-in max-w-[90vw]">
+      <div key={t.id} className="pointer-events-auto flex items-center gap-3 bg-academic-blue text-white text-[0.8125rem] px-3.5 py-2 rounded-md shadow-lg animate-fade-in max-w-[90vw]">
         <span>{t.text}</span>
         {t.action && (
           <button

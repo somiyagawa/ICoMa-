@@ -81,7 +81,7 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
         aria-label={tx(lang, 'cmd.title')}
       >
         <div className="flex items-center gap-2 px-3 border-b border-gray-100">
-          <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <svg className="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -108,16 +108,16 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
             data-testid="command-input"
             aria-controls="command-list"
           />
-          <kbd className="text-[9.5px] font-mono text-gray-400 border border-gray-200 rounded px-1">Esc</kbd>
+          <kbd className="text-[0.6875rem] font-mono text-gray-500 border border-gray-200 rounded px-1">Esc</kbd>
         </div>
-        <div ref={list} id="command-list" role="listbox" className="max-h-[52vh] overflow-auto py-1">
-          {shown.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">{tx(lang, 'cmd.none')}</div>}
+        <div ref={list} id="command-list" role="listbox" aria-label={tx(lang, 'cmd.title')} className="max-h-[52vh] overflow-auto py-1">
+          {shown.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-500">{tx(lang, 'cmd.none')}</div>}
           {shown.map((c, i) => {
             const head = !q.trim() && c.group !== lastGroup ? c.group : null;
             lastGroup = c.group;
             return (
               <React.Fragment key={c.id}>
-                {head && <div className="px-3 pt-2 pb-0.5 text-[9.5px] font-bold uppercase tracking-widest text-gray-400">{head}</div>}
+                {head && <div className="px-3 pt-2 pb-0.5 text-[0.6875rem] font-bold uppercase tracking-widest text-gray-500">{head}</div>}
                 <button
                   type="button"
                   role="option"
@@ -126,19 +126,19 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
                   data-cmd={c.id}
                   onMouseMove={() => setSel(i)}
                   onClick={() => run(c)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[12.5px] ${i === sel ? 'bg-academic-blue text-white' : 'text-academic-blue'}`}
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[0.84375rem] ${i === sel ? 'bg-academic-blue text-white' : 'text-academic-blue'}`}
                 >
                   <span className="truncate">
-                    {q.trim() && <span className={`text-[10px] mr-1.5 ${i === sel ? 'text-white/70' : 'text-gray-400'}`}>{c.group} ›</span>}
+                    {q.trim() && <span className={`text-[0.71875rem] mr-1.5 ${i === sel ? 'text-white/70' : 'text-gray-500'}`}>{c.group} ›</span>}
                     {c.label}
                   </span>
-                  {c.keys && <kbd className={`shrink-0 text-[10px] font-mono rounded px-1.5 border ${i === sel ? 'border-white/40 text-white/90' : 'border-gray-200 text-gray-500'}`}>{c.keys}</kbd>}
+                  {c.keys && <kbd className={`shrink-0 text-[0.71875rem] font-mono rounded px-1.5 border ${i === sel ? 'border-white/40 text-white/90' : 'border-gray-200 text-gray-500'}`}>{c.keys}</kbd>}
                 </button>
               </React.Fragment>
             );
           })}
         </div>
-        <div className="px-3 py-1.5 border-t border-gray-100 text-[10px] text-gray-400 flex flex-wrap gap-x-3">
+        <div className="px-3 py-1.5 border-t border-gray-100 text-[0.71875rem] text-gray-500 flex flex-wrap gap-x-3">
           <span>↑↓ {tx(lang, 'cmd.move')}</span>
           <span>↵ {tx(lang, 'cmd.run')}</span>
           <span>⌘K / Ctrl+K · ? {tx(lang, 'cmd.open')}</span>

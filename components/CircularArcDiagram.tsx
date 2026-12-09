@@ -19,6 +19,7 @@ import {
   transpositionColor,
 } from './chartTheme';
 import { ChartControlsRow, RangeControl, SegmentedControl } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface CircularArcDiagramProps {
   matches: Match[];
@@ -44,6 +45,7 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>('similarity');
@@ -126,14 +128,14 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
         const [lx, ly] = polar(tickR, a);
         const side = Math.sin(a);
         const anchor = Math.abs(side) < 0.5 ? 'middle' : side > 0 ? 'start' : 'end';
-        addText(g, lx, ly, `${Math.round(p * 100)}%`, { anchor, size: 9, weight: 500, color: INK.muted, baseline: 'middle' });
+        addText(g, lx, ly, `${Math.round(p * 100)}%`, { anchor, size: 10.5, weight: 500, color: INK.muted, baseline: 'middle' });
       });
     });
 
     // ---- Corner keys + legend (inside the SVG so exported figures keep them) -
     const keyRoom = width / 2 - 70;
-    addSwatchLabel(svg, 6, 12, WITNESS.alpha, clipText(witnessAlphaName, keyRoom - 60), { suffix: `${sourceLength} tok.` });
-    addSwatchLabel(svg, width - 6, 12, WITNESS.beta, clipText(witnessBetaName, keyRoom - 60), { anchor: 'end', suffix: `${targetLength} tok.` });
+    addSwatchLabel(svg, 6, 12, WITNESS.alpha, clipText(witnessAlphaName, keyRoom - 60), { suffix: L('viz.nTok', { n: sourceLength }) });
+    addSwatchLabel(svg, width - 6, 12, WITNESS.beta, clipText(witnessBetaName, keyRoom - 60), { anchor: 'end', suffix: L('viz.nTok', { n: targetLength }) });
     if (colorMode === 'similarity') drawSimilarityLegend(svg, 6, height - 18);
     else drawTranspositionLegend(svg, 6, height - 12);
 
@@ -210,28 +212,28 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
     const centre = g.append('g').style('pointer-events', 'none');
     centre.append('circle').attr('r', 23).attr('fill', 'rgba(255,255,255,0.92)');
     addText(centre, 0, -1, String(displayMatches.length), { anchor: 'middle', size: 15, weight: 600, color: INK.primary });
-    addText(centre, 0, 11, 'chords', { anchor: 'middle', size: 8.5, weight: 500, color: INK.muted });
-  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, minSim, dims]);
+    addText(centre, 0, 11, L('viz.chords'), { anchor: 'middle', size: 10, weight: 500, color: INK.muted });
+  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, minSim, dims, L]);
 
   return (
     <div className="w-full flex flex-col">
       <ChartControlsRow
         left={
           <SegmentedControl<ColorMode>
-            ariaLabel="Colour chords by"
+            ariaLabel={L('viz.colourChords')}
             value={colorMode}
             onChange={setColorMode}
             options={[
-              { value: 'similarity', label: 'Similarity' },
-              { value: 'transposition', label: 'Transposition' },
+              { value: 'similarity', label: L('viz.similarity') },
+              { value: 'transposition', label: L('viz.transposition') },
             ]}
           />
         }
-        right={<RangeControl label="Min. similarity" value={minSim} min={0} max={95} step={5} format={v => `${v}%`} onChange={setMinSim} />}
+        right={<RangeControl label={L('viz.minSim')} value={minSim} min={0} max={95} step={5} format={v => `${v}%`} onChange={setMinSim} />}
       />
       <div ref={containerRef} className="w-full" style={{ height: dims.height }} />
-      <div className="mt-1 text-[10.5px] text-slate-400 font-sans tabular-nums">
-        {visibleCount < matches.length ? `${visibleCount} of ${matches.length} matches shown` : `${matches.length} matches`} · outer ring = reuse density along each witness
+      <div className="mt-1 text-[0.75rem] text-slate-500 font-sans tabular-nums">
+        {visibleCount < matches.length ? L('viz.nOfMShown', { n: visibleCount, m: matches.length }) : L('viz.nMatches', { n: matches.length })} · {L('viz.outerRing')}
       </div>
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>

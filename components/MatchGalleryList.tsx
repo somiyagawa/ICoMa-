@@ -3,6 +3,7 @@ import { Match } from '../types';
 import { Language, t } from '../services/i18n';
 import DiffView from './DiffView';
 import { INK, similarityBandColor } from './chartTheme';
+import { useTx } from '../services/uiLang';
 
 /**
  * Match Gallery list — scale-safe.
@@ -50,6 +51,7 @@ const CompactCard = memo(function CompactCard({
   onSelect: (m: Match) => void;
   onInspect: (m: Match) => void;
 }) {
+  const L = useTx();
   return (
     <div
       data-match-index={idx}
@@ -60,8 +62,8 @@ const CompactCard = memo(function CompactCard({
     >
       <div className="flex justify-between items-center mb-1.5">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono font-bold text-gray-400">#{idx + 1}</span>
-          <span className="text-[9px] font-mono text-gray-400">
+          <span className="text-[0.71875rem] font-mono font-bold text-gray-500">#{idx + 1}</span>
+          <span className="text-[0.6875rem] font-mono text-gray-500">
             S:{m.sourcePosition} ↔ T:{m.targetPosition}
           </span>
         </div>
@@ -69,7 +71,7 @@ const CompactCard = memo(function CompactCard({
           <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">
             <div className="h-full rounded-full" style={{ width: `${m.similarity}%`, backgroundColor: similarityBandColor(m.similarity) }} />
           </div>
-          <span className="text-[11px] font-mono font-bold" style={{ color: INK.primary }}>
+          <span className="text-[0.75rem] font-mono font-bold" style={{ color: INK.primary }}>
             {m.similarity.toFixed(1)}%
           </span>
           <button
@@ -77,10 +79,10 @@ const CompactCard = memo(function CompactCard({
               e.stopPropagation();
               onInspect(m);
             }}
-            className="opacity-0 group-hover:opacity-100 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 hover:bg-academic-blue hover:text-white text-gray-600 transition-all"
-            title="Inspect passage in context"
+            className="opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 text-[0.6875rem] font-semibold px-1.5 py-0.5 rounded bg-gray-100 hover:bg-academic-blue hover:text-white text-gray-700 transition-all"
+            title={L('gal.inspect.hint')}
           >
-            Inspect
+            {L('gal.inspect')}
           </button>
         </div>
       </div>
@@ -138,13 +140,13 @@ const RankCard = memo(function RankCard({
               width: isTop3 ? '36px' : '28px',
               height: isTop3 ? '36px' : '28px',
               fontSize: isTop3 ? '15px' : '11px',
-              background: isTop3 ? MEDALS[idx] : '#9ca3af',
+              background: isTop3 ? MEDALS[idx] : '#6b7280',
               boxShadow: isTop3 ? `0 2px 8px ${MEDALS[idx]}66` : undefined,
             }}
           >
             {idx + 1}
           </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+          <span className="text-[0.71875rem] font-bold uppercase tracking-wider text-gray-500">
             {t(lang, 'Rank')} #{idx + 1} {idx === 0 && `— ${t(lang, 'Best Match')}`}
             {idx === 1 && '— 2nd'}
             {idx === 2 && '— 3rd'}
@@ -168,7 +170,7 @@ const RankCard = memo(function RankCard({
           witnessAlphaName={witnessAlphaName}
           witnessBetaName={witnessBetaName}
         />
-        <div className="flex gap-4 mt-3 text-xs text-gray-400 font-mono">
+        <div className="flex gap-4 mt-3 text-xs text-gray-500 font-mono">
           <span title={witnessAlphaName} className="truncate" style={{ maxWidth: '180px' }}>
             {witnessAlphaName} {t(lang, 'pos')}: {m.sourcePosition}
           </span>
@@ -271,7 +273,7 @@ const MatchGalleryList: React.FC<Props> = ({
         )
       )}
       {more > 0 && (
-        <div ref={sentinelRef} className="py-3 text-center text-[11px] text-gray-400 font-sans tabular-nums">
+        <div ref={sentinelRef} className="py-3 text-center text-[0.75rem] text-gray-500 font-sans tabular-nums">
           Showing {shown.length.toLocaleString()} of {matches.length.toLocaleString()} ·{' '}
           <button type="button" className="underline hover:text-academic-blue" onClick={() => setLimit(l => Math.min(matches.length, l + PAGE * 5))}>
             load more

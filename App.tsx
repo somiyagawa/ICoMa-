@@ -44,7 +44,9 @@ import SiaSummary from './components/SiaSummary';
 import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
 import ExamplesMenu from './components/ExamplesMenu';
 import CommandPalette, { type Command } from './components/CommandPalette';
-import DisplayMenu from './components/DisplayMenu';
+import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
+import { LangContext, LANG_KEY, initialLanguage, useTx } from './services/uiLang';
+import { setChartLang } from './components/chartTheme';
 import { useToasts, ToastStack } from './components/Toasts';
 
 const EXAMPLES = {
@@ -219,21 +221,25 @@ const renderHelpContent = (topic: string, lang: Language): { title: string, cont
 };
 
 
-const HelpButton = ({ topic, onClick }: { topic: string, onClick: (topic: string) => void }) => (
-  <button 
-    onClick={() => onClick(topic)} 
-    className="text-gray-400 hover:text-academic-blue transition-colors ml-1 focus:outline-none" 
-    title="Help"
+const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => {
+  const L = useTx();
+  return (
+  <button
+    onClick={() => onClick(topic)}
+    className="text-gray-500 hover:text-academic-blue transition-colors ml-1"
+    title={L('viz.help')}
+    aria-label={L('viz.help')}
   >
     <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   </button>
-);
+  );
+};
 
 const StatItem = ({ label, value, description, topic, onHelpClick }: { label: string, value: string | number, description: string, topic?: string, onHelpClick?: (topic: string) => void }) => (
   <div className="group relative flex flex-col border-r border-gray-100 last:border-0 px-6">
-    <div className="text-[10px] uppercase font-bold text-gray-400 flex items-center gap-1.5">
+    <div className="text-[0.71875rem] uppercase font-bold text-gray-500 flex items-center gap-1.5">
       {label}
       {topic && onHelpClick ? (
         <HelpButton topic={topic} onClick={onHelpClick} />
@@ -243,7 +249,7 @@ const StatItem = ({ label, value, description, topic, onHelpClick }: { label: st
     </div>
     <div className="text-3xl font-serif font-bold text-academic-blue leading-tight">{value}</div>
     {!topic && (
-      <div className="absolute top-full left-6 mt-2 hidden group-hover:block z-[100] bg-academic-blue text-white text-[11px] p-4 rounded shadow-2xl w-64 leading-relaxed border border-academic-lightBlue">
+      <div className="absolute top-full left-6 mt-2 hidden group-hover:block z-[100] bg-academic-blue text-white text-[0.75rem] p-4 rounded shadow-2xl w-64 leading-relaxed border border-academic-lightBlue">
         <div className="font-bold text-academic-gold mb-1">{label}</div>
         {description}
       </div>
@@ -316,7 +322,7 @@ const LargeTextPreview: React.FC<{ text: string; words: number; lang: Language; 
       {text.slice(0, PREVIEW_CHARS)}
       <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-gray-50 to-transparent pointer-events-none" />
     </div>
-    <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-gray-200 bg-white/80 text-[10.5px] font-sans text-gray-500">
+    <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-gray-200 bg-white/80 text-[0.75rem] font-sans text-gray-500">
       <span className="flex-1 min-w-0">{tx(lang, 'lt.note', { c: fmtInt(lang, text.length), w: fmtInt(lang, words) })}</span>
       <button
         onClick={onEdit}
@@ -334,7 +340,7 @@ const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismis
   <div
     role={notice.tone === 'error' ? 'alert' : 'status'}
     data-testid={testId}
-    className={`mt-1.5 px-2.5 py-1.5 rounded border text-[10.5px] leading-snug font-sans flex items-start gap-2 ${
+    className={`mt-1.5 px-2.5 py-1.5 rounded border text-[0.75rem] leading-snug font-sans flex items-start gap-2 ${
       notice.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'
     }`}
   >
@@ -348,7 +354,7 @@ const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismis
         </button>
       )}
     </span>
-    <button onClick={onDismiss} className="shrink-0 text-slate-400 hover:text-slate-700" aria-label={tx(lang, 'imp.dismiss')} title={tx(lang, 'imp.dismiss')}>
+    <button onClick={onDismiss} className="shrink-0 text-slate-500 hover:text-slate-700" aria-label={tx(lang, 'imp.dismiss')} title={tx(lang, 'imp.dismiss')}>
       ✕
     </button>
   </div>
@@ -380,9 +386,36 @@ const App: React.FC = () => {
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [collationTrigger, setCollationTrigger] = useState(0);
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
-  const [lang, setLang] = useState<Language>('en');
-  const [fontSize, setFontSize] = useState<number>(14);
-  const [fontFamily, setFontFamily] = useState<string>('serif');
+  const [lang, setLang] = useState<Language>(initialLanguage);
+  setChartLang(lang); // text drawn inside the SVG charts follows the interface language
+  // Display settings persist across visits: text font and size, and the interface size (CSS --ui-scale)
+  const displayPrefs = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('icoma-display') || '{}') as { fontSize?: number; fontFamily?: string; uiScale?: number };
+    } catch {
+      return {};
+    }
+  }, []);
+  const [fontSize, setFontSize] = useState<number>(() => (typeof displayPrefs.fontSize === 'number' ? Math.min(24, Math.max(10, displayPrefs.fontSize)) : 14));
+  const [fontFamily, setFontFamily] = useState<string>(() => displayPrefs.fontFamily || 'serif');
+  const [uiScale, setUiScale] = useState<number>(() => (typeof displayPrefs.uiScale === 'number' && displayPrefs.uiScale >= 0.85 && displayPrefs.uiScale <= 1.4 ? displayPrefs.uiScale : 1));
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+    try {
+      localStorage.setItem('icoma-display', JSON.stringify({ fontSize, fontFamily, uiScale }));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [fontSize, fontFamily, uiScale]);
+  useEffect(() => {
+    // The page language drives screen readers, hyphenation and the CJK glyph forms (ja/zh/ko Han variants)
+    document.documentElement.lang = lang;
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [lang]);
   const [galleryZoom, setGalleryZoom] = useState<number>(1.0);
   const [activeHelpModal, setActiveHelpModal] = useState<string | null>(null);
   const [witnessAlphaName, setWitnessAlphaName] = useState<string>('Source Text');
@@ -446,6 +479,32 @@ const App: React.FC = () => {
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'overview' | 'reader' | 'charts' | 'findings'>('overview');
+  // Zero-height marker just above the (sticky) result toolbar: its natural position, even while the toolbar is stuck
+  const toolbarAnchorRef = useRef<HTMLDivElement>(null);
+  const scrollToToolbar = useCallback((onlyIfPast: boolean) => {
+    const a = toolbarAnchorRef.current;
+    if (!a) return;
+    const top = a.getBoundingClientRect().top + window.scrollY - 8;
+    if (!onlyIfPast || window.scrollY > top + 1) window.scrollTo({ top: Math.max(0, top) });
+  }, []);
+  /** Switch result views; if the reader had scrolled past the toolbar, start the new view at its top. */
+  const switchTab = useCallback((id: 'overview' | 'reader' | 'charts' | 'findings') => {
+    const a = toolbarAnchorRef.current;
+    const wasPast = !!a && window.scrollY > a.getBoundingClientRect().top + window.scrollY - 7;
+    setActiveWorkspaceTab(id);
+    if (!wasPast) return;
+    // Charts size themselves after mounting, so settle the position once more after layout
+    requestAnimationFrame(() => scrollToToolbar(false));
+    window.setTimeout(() => scrollToToolbar(false), 250);
+  }, [scrollToToolbar]);
+  // Back-to-top button after a screen of scrolling
+  const [showTop, setShowTop] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > window.innerHeight * 1.2);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const findingsRef = useRef<HTMLDivElement>(null);
   const matchTableRef = useRef<HTMLDivElement>(null);
   const [matchSearch, setMatchSearch] = useState('');
@@ -889,12 +948,12 @@ const App: React.FC = () => {
         >
           <span className="flex items-center gap-2 text-sm font-serif font-bold text-academic-blue">
             <span className="text-amber-500">✦</span> {tx(lang, 'ai.dock.title')}
-            {aiAnalysisResults.length > 0 && <span className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{tx(lang, 'ai.dock.ready')}</span>}
+            {aiAnalysisResults.length > 0 && <span className="text-[0.71875rem] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">{tx(lang, 'ai.dock.ready')}</span>}
           </span>
-          <span className="text-[11px] text-gray-500 flex-1 min-w-[12rem]">
+          <span className="text-[0.75rem] text-gray-500 flex-1 min-w-[12rem]">
             {connectedProviders.length ? tx(lang, 'ai.connected', { p: connectedProviders.map(providerLabel).join(' + ') }) : tx(lang, 'ai.dock.hint')}
           </span>
-          <span className="text-[11px] font-semibold text-academic-blue">{tx(lang, 'ai.dock.open')} ▾</span>
+          <span className="text-[0.75rem] font-semibold text-academic-blue">{tx(lang, 'ai.dock.open')} ▾</span>
         </button>
       )}
       <div className={aiOpen ? '' : 'hidden'}>
@@ -975,7 +1034,7 @@ const App: React.FC = () => {
         }
         const tabs = ['overview', 'reader', 'charts', 'findings'] as const;
         if (e.key >= '1' && e.key <= '4') {
-          setActiveWorkspaceTab(tabs[Number(e.key) - 1]);
+          switchTab(tabs[Number(e.key) - 1]);
           return;
         }
         if (e.key === 'e') {
@@ -1084,7 +1143,7 @@ const App: React.FC = () => {
         ['charts', tx(lang, 'tab.charts')],
         ['findings', tx(lang, 'tab.findings')],
       ];
-      tabs.forEach(([id, label], i) => list.push({ id: `tab-${id}`, group: g('view'), label, keys: String(i + 1), run: () => setActiveWorkspaceTab(id as typeof activeWorkspaceTab) }));
+      tabs.forEach(([id, label], i) => list.push({ id: `tab-${id}`, group: g('view'), label, keys: String(i + 1), run: () => switchTab(id as typeof activeWorkspaceTab) }));
       list.push(
         { id: 'filter', group: g('view'), label: tx(lang, 'cmd.filter'), keys: '/', run: () => filterInputRef.current?.focus() },
         { id: 'next', group: g('view'), label: tx(lang, 'ui.next'), keys: '→', run: () => handleStepMatch(1) },
@@ -1101,6 +1160,8 @@ const App: React.FC = () => {
       { id: 'changelog', group: g('app'), label: 'Changelog', run: () => setIsChangelogOpen(true) },
       { id: 'bigger', group: g('app'), label: tx(lang, 'cmd.bigger'), run: () => setFontSize(s => Math.min(24, s + 1)) },
       { id: 'smaller', group: g('app'), label: tx(lang, 'cmd.smaller'), run: () => setFontSize(s => Math.max(10, s - 1)) },
+      { id: 'ui-bigger', group: g('app'), label: tx(lang, 'cmd.uiBigger'), run: () => setUiScale(s => UI_SCALES[Math.min(UI_SCALES.length - 1, UI_SCALES.findIndex(v => v >= s - 0.001) + 1)]) },
+      { id: 'ui-smaller', group: g('app'), label: tx(lang, 'cmd.uiSmaller'), run: () => setUiScale(s => UI_SCALES[Math.max(0, UI_SCALES.findIndex(v => v >= s - 0.001) - 1)]) },
       ...(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => ({ id: `lang-${code}`, group: g('language'), label: name, hint: 'language langue Sprache 言語', run: () => setLang(code) }))
     );
     return list;
@@ -1115,6 +1176,7 @@ const App: React.FC = () => {
   ];
 
   return (
+    <LangContext.Provider value={lang}>
     <div className="min-h-screen bg-academic-cream text-academic-blue pb-20 flex flex-col" style={{ fontFamily: fontFamily }}>
       {apiSetup && <ApiSetupScreen lang={lang} mode={apiSetup} onClose={() => setApiSetup(false)} />}
       {showExport && result && (
@@ -1138,10 +1200,39 @@ const App: React.FC = () => {
       )}
       {showPalette && <CommandPalette lang={lang} commands={commands} onClose={() => setShowPalette(false)} />}
       <ToastStack toasts={toasts} dismiss={dismissToast} />
+      <div className="sr-only" aria-live="polite" data-testid="result-live">
+        {result && !isProcessing ? tx(lang, 'ui.resultLive', { n: result.matches.length }) : ''}
+      </div>
+      {showTop && (
+        <div className="fixed bottom-4 left-4 z-40 flex flex-col gap-2 print:hidden" data-testid="float-nav">
+          {result && (
+            <button
+              type="button"
+              onClick={() => scrollToToolbar(false)}
+              title={tx(lang, 'ui.toTools')}
+              aria-label={tx(lang, 'ui.toTools')}
+              data-testid="to-toolbar"
+              className="w-10 h-10 rounded-full bg-white border border-gray-300 shadow-md text-academic-blue hover:border-academic-blue flex items-center justify-center text-[0.9375rem]"
+            >
+              ☰
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            title={tx(lang, 'ui.top')}
+            aria-label={tx(lang, 'ui.top')}
+            data-testid="to-top"
+            className="w-10 h-10 rounded-full bg-academic-blue text-white shadow-md hover:bg-academic-lightBlue flex items-center justify-center text-[1rem]"
+          >
+            ↑
+          </button>
+        </div>
+      )}
       <header className="bg-gradient-to-r from-[#243447] via-academic-blue to-[#1c2836] text-white border-b-4 border-academic-red px-4 sm:px-6 py-4 shadow-lg shrink-0">
         <div className="w-full max-w-[1920px] mx-auto flex flex-wrap justify-between items-center gap-4">
           <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-[0.2em] text-slate-300/80 mb-0.5 font-sans font-semibold truncate">So Miyagawa Computational Linguistics Lab, University of Tsukuba</div>
+            <div className="text-[0.71875rem] uppercase tracking-[0.2em] text-slate-300/80 mb-0.5 font-sans font-semibold truncate">So Miyagawa Computational Linguistics Lab, University of Tsukuba</div>
             <h1 className="text-2xl sm:text-3xl font-bold font-serif tracking-tight flex items-baseline flex-wrap gap-x-3">
               <span>{t(lang, 'ICoMa')}</span>
               <span className="text-amber-300/90 font-light text-base sm:text-lg italic">{t(lang, 'Intertextuality Collation Machine')}</span>
@@ -1151,11 +1242,12 @@ const App: React.FC = () => {
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
              {/* Language Selector */}
              <div className="flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-md px-2 py-1">
-                <span className="text-[9px] text-slate-300 uppercase font-sans hidden sm:inline">{t(lang, 'UI Language')}</span>
+                <span className="text-[0.6875rem] text-slate-300 uppercase font-sans hidden sm:inline">{t(lang, 'UI Language')}</span>
                 <select
                   value={lang}
+                  aria-label={t(lang, 'UI Language')}
                   onChange={e => setLang(e.target.value as Language)}
-                  className="bg-transparent text-white text-[11px] font-medium focus:outline-none cursor-pointer"
+                  className="bg-transparent text-white text-[0.75rem] font-medium focus:outline-none cursor-pointer"
                 >
                   {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
                     <option key={code} value={code} className="text-academic-blue bg-white">{name}</option>
@@ -1170,6 +1262,9 @@ const App: React.FC = () => {
                setFontFamily={setFontFamily}
                fontSize={fontSize}
                setFontSize={setFontSize}
+               uiScale={uiScale}
+               setUiScale={setUiScale}
+               onReset={() => { setFontSize(14); setFontFamily('serif'); setUiScale(1); }}
                autoCollapse={autoCollapse}
                setAutoCollapse={setAutoCollapse}
              />
@@ -1178,22 +1273,22 @@ const App: React.FC = () => {
                onClick={() => setShowPalette(true)}
                data-testid="palette-button"
                title={tx(lang, 'cmd.title')}
-               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-slate-100 text-[11px] font-semibold transition-colors"
+               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-slate-100 text-[0.75rem] font-semibold transition-colors"
              >
                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                <span className="hidden lg:inline">{tx(lang, 'cmd.button')}</span>
-               <kbd className="hidden sm:inline text-[9px] font-mono opacity-70 border border-white/25 rounded px-1">⌘K</kbd>
+               <kbd className="hidden sm:inline text-[0.6875rem] font-mono opacity-70 border border-white/25 rounded px-1">⌘K</kbd>
              </button>
 
              {/* Action Pill Group: Save, Report, History, Guide, Issues */}
              <div className="flex items-center gap-1.5">
                 {result && (
                   <>
-                    <button onClick={handleSaveSession} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Save Session')}>
+                    <button onClick={handleSaveSession} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[0.75rem] font-semibold transition-colors" title={t(lang, 'Save Session')}>
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
                       <span className="hidden sm:inline">{t(lang, 'Save')}</span>
                     </button>
-                    <button onClick={() => setShowExport(true)} data-testid="export-button" className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-semibold transition-colors" title={tx(lang, 'xc.title')}>
+                    <button onClick={() => setShowExport(true)} data-testid="export-button" className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[0.75rem] font-semibold transition-colors" title={tx(lang, 'xc.title')}>
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                       <span className="hidden sm:inline">{tx(lang, 'xc.open')}</span>
                     </button>
@@ -1202,7 +1297,7 @@ const App: React.FC = () => {
                 <button
                   onClick={() => setApiSetup('settings')}
                   data-testid="ai-settings-button"
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[0.75rem] font-semibold transition-colors ${
                     connectedProviders.length
                       ? 'bg-white/10 hover:bg-white/20 border-white/15 text-slate-100'
                       : 'bg-academic-red/80 hover:bg-academic-red border-red-300/40 text-white'
@@ -1212,11 +1307,11 @@ const App: React.FC = () => {
                   <span className={`w-1.5 h-1.5 rounded-full ${connectedProviders.length ? 'bg-emerald-400' : 'bg-white/80'}`} />
                   <span>{connectedProviders.length ? tx(lang, 'ai.connected', { p: connectedProviders.map(providerLabel).join(' + ') }) : tx(lang, 'ai.connect')}</span>
                 </button>
-                <button onClick={() => setIsHistoryOpen(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title={t(lang, 'Session History')}>
+                <button onClick={() => setIsHistoryOpen(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[0.75rem] font-semibold transition-colors" title={t(lang, 'Session History')}>
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   <span className="hidden md:inline">{t(lang, 'History')}</span>
                 </button>
-                <button onClick={() => { setShowOnboarding(true); try { localStorage.removeItem('icoma-onboarding-dismissed'); } catch {} }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[11px] font-semibold transition-colors" title="How to Use">
+                <button onClick={() => { setShowOnboarding(true); try { localStorage.removeItem('icoma-onboarding-dismissed'); } catch {} }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-blue-200 text-[0.75rem] font-semibold transition-colors" title={tx(lang, 'ui.guide')}>
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   <span className="hidden md:inline">{tx(lang, 'ui.guide')}</span>
                 </button>
@@ -1224,7 +1319,7 @@ const App: React.FC = () => {
                   href="https://github.com/somiyagawa/ICoMa-/issues/new"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hidden xl:flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 text-yellow-200 text-[11px] font-mono transition-colors"
+                  className="hidden xl:flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 text-yellow-200 text-[0.75rem] font-mono transition-colors"
                   title={t(lang, 'Bug Report / Feature Request')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
@@ -1243,24 +1338,24 @@ const App: React.FC = () => {
               <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
                 <span className="w-2 h-2 rounded-full bg-blue-600" /> {witnessAlphaName}
               </span>
-              <span className="text-gray-400 font-bold">↔</span>
+              <span className="text-gray-500 font-bold">↔</span>
               <span className="inline-flex items-center gap-1.5 font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-100">
                 <span className="w-2 h-2 rounded-full bg-amber-600" /> {witnessBetaName}
               </span>
               <span className="text-gray-300 hidden sm:inline">|</span>
-              <span className="font-mono text-[11px] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
+              <span className="font-mono text-[0.75rem] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
                 {config.algorithm === 'sia' ? `SIA • E ≤ ${formatE(config.significance ?? 0.01)}` : `${config.algorithm} • ≥${config.threshold}% • N=${config.windowSize}`}
               </span>
               {activePreset(config) && (
-                <span className="text-[11px] text-gray-500 hidden md:inline" data-testid="compact-preset">{tx(lang, `preset.${activePreset(config)}`)}</span>
+                <span className="text-[0.75rem] text-gray-500 hidden md:inline" data-testid="compact-preset">{tx(lang, `preset.${activePreset(config)}`)}</span>
               )}
-              <span className="text-[11px] font-mono text-gray-400 hidden lg:inline">{fmtInt(lang, result.tokensA.length)} / {fmtInt(lang, result.tokensB.length)} {tx(lang, 'ui.tokens')}</span>
+              <span className="text-[0.75rem] font-mono text-gray-500 hidden lg:inline">{fmtInt(lang, result.tokensA.length)} / {fmtInt(lang, result.tokensB.length)} {tx(lang, 'ui.tokens')}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={performAnalysis}
                 disabled={isProcessing}
-                className="px-3 py-1.5 bg-academic-gold text-white text-[11px] font-bold uppercase tracking-wider rounded hover:bg-academic-blue transition-colors"
+                className="px-3 py-1.5 bg-academic-gold text-white text-[0.75rem] font-bold uppercase tracking-wider rounded hover:bg-academic-blue transition-colors"
                 data-testid="rerun"
                 title="⌘/Ctrl + Enter"
               >
@@ -1268,7 +1363,7 @@ const App: React.FC = () => {
               </button>
               <button
                 onClick={() => setInputCollapsed(false)}
-                className="px-3 py-1.5 bg-white border border-gray-300 text-academic-blue text-[11px] font-semibold rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
+                className="px-3 py-1.5 bg-white border border-gray-300 text-academic-blue text-[0.75rem] font-semibold rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
                 data-testid="edit-texts"
               >
                 <span>▾</span> {tx(lang, 'ui.editTexts')}
@@ -1286,7 +1381,7 @@ const App: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => packageInputRef.current?.click()}
-                  className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
+                  className="text-[0.71875rem] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
                   title={tx(lang, 'imp.openPackage.title')}
                   data-testid="open-package"
                 >
@@ -1294,7 +1389,7 @@ const App: React.FC = () => {
                 </button>
                 <button
                   onClick={handleSwapTexts}
-                  className="text-[10px] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
+                  className="text-[0.71875rem] px-2.5 py-1 bg-white border border-gray-200 hover:border-academic-blue text-gray-600 hover:text-academic-blue rounded font-semibold transition-colors"
                   title={tx(lang, 'ui.swap')}
                 >
                   ⇄ {tx(lang, 'ui.swap')}
@@ -1302,7 +1397,7 @@ const App: React.FC = () => {
                 {(sourceText || targetText) && (
                   <button
                     onClick={clearTexts}
-                    className="text-[10px] px-2 py-1 bg-white border border-gray-200 hover:border-red-300 text-gray-500 hover:text-red-600 rounded font-semibold transition-colors"
+                    className="text-[0.71875rem] px-2 py-1 bg-white border border-gray-200 hover:border-red-300 text-gray-500 hover:text-red-600 rounded font-semibold transition-colors"
                     title={tx(lang, 'ui.clear')}
                   >
                     {tx(lang, 'ui.clear')}
@@ -1311,7 +1406,7 @@ const App: React.FC = () => {
                 {result && (
                   <button
                     onClick={() => setInputCollapsed(true)}
-                    className="text-[10px] px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded font-semibold transition-colors"
+                    className="text-[0.71875rem] px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded font-semibold transition-colors"
                     title={tx(lang, 'ui.collapse')}
                   >
                     ▴ {tx(lang, 'ui.collapse')}
@@ -1324,7 +1419,7 @@ const App: React.FC = () => {
             <input ref={fileInputBRef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('B')} data-testid="file-input-b" />
             <input ref={packageInputRef} type="file" accept=".zip" className="hidden" onChange={handlePackageUpload} data-testid="package-input" />
             {draftRestored && (
-              <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border border-sky-200 bg-sky-50/70 text-[11.5px] text-sky-950" data-testid="draft-restored">
+              <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border border-sky-200 bg-sky-50/70 text-[0.78125rem] text-sky-950" data-testid="draft-restored">
                 <span>{tx(lang, 'draft.restored', { d: new Date(draftRestored).toLocaleString() })}</span>
                 <button type="button" onClick={clearTexts} className="underline decoration-dotted underline-offset-2 text-sky-800 hover:text-sky-950">
                   {tx(lang, 'draft.fresh')}
@@ -1342,13 +1437,13 @@ const App: React.FC = () => {
               <div className="flex flex-col" data-tour="step-source">
                 <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
                    <div className="flex items-center gap-1.5 min-w-0">
-                     <span className="text-[10px] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#2563eb', color:'#fff'}}>S</span>
+                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#2563eb', color:'#fff'}}>S</span>
                      <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessAlphaName}
                          onChange={(e) => setWitnessAlphaName(e.target.value)}
-                         className="text-[11px] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
@@ -1357,10 +1452,10 @@ const App: React.FC = () => {
                      <HelpButton topic="witnessAlpha" onClick={setActiveHelpModal} />
                    </div>
                    <div className="flex items-center gap-2 shrink-0">
-                     <button onClick={() => fileInputARef.current?.click()} className="text-[9px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-a">
+                     <button onClick={() => fileInputARef.current?.click()} className="text-[0.6875rem] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-a">
                        {tx(lang, 'imp.file')}
                      </button>
-                     <span className="text-[9px] text-gray-400 font-mono">
+                     <span className="text-[0.6875rem] text-gray-500 font-mono">
                        {fmtInt(lang, wordsA)}w · {fmtInt(lang, sourceText.length)} {t(lang, 'chars')}
                      </span>
                    </div>
@@ -1373,7 +1468,7 @@ const App: React.FC = () => {
                   )}
                   {dragSide === 'A' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-blue-400 bg-blue-50/85 flex items-center justify-center pointer-events-none">
-                      <span className="text-[12px] font-semibold text-blue-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
+                      <span className="text-[0.8125rem] font-semibold text-blue-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
                     </div>
                   )}
                 </div>
@@ -1395,13 +1490,13 @@ const App: React.FC = () => {
               <div className="flex flex-col" data-tour="step-target">
                 <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
                    <div className="flex items-center gap-1.5 min-w-0">
-                     <span className="text-[10px] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#d97706', color:'#fff'}}>T</span>
+                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#d97706', color:'#fff'}}>T</span>
                      <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessBetaName}
                          onChange={(e) => setWitnessBetaName(e.target.value)}
-                         className="text-[11px] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
@@ -1410,10 +1505,10 @@ const App: React.FC = () => {
                      <HelpButton topic="witnessBeta" onClick={setActiveHelpModal} />
                    </div>
                    <div className="flex items-center gap-2 shrink-0">
-                     <button onClick={() => fileInputBRef.current?.click()} className="text-[9px] font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-b">
+                     <button onClick={() => fileInputBRef.current?.click()} className="text-[0.6875rem] font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-1.5 py-0.5 rounded transition-colors" title={tx(lang, 'imp.file.title')} data-testid="file-button-b">
                        {tx(lang, 'imp.file')}
                      </button>
-                     <span className="text-[9px] text-gray-400 font-mono">
+                     <span className="text-[0.6875rem] text-gray-500 font-mono">
                        {fmtInt(lang, wordsB)}w · {fmtInt(lang, targetText.length)} {t(lang, 'chars')}
                      </span>
                    </div>
@@ -1426,7 +1521,7 @@ const App: React.FC = () => {
                   )}
                   {dragSide === 'B' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-amber-400 bg-amber-50/85 flex items-center justify-center pointer-events-none">
-                      <span className="text-[12px] font-semibold text-amber-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
+                      <span className="text-[0.8125rem] font-semibold text-amber-800 font-sans">⤓ {tx(lang, 'imp.drop')}</span>
                     </div>
                   )}
                 </div>
@@ -1451,7 +1546,7 @@ const App: React.FC = () => {
           <div className="xl:col-span-4 flex flex-col gap-4" data-tour="step-config">
             <div className="bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md flex-1 flex flex-col justify-between">
               <div>
-                <h2 className="text-xs font-bold uppercase text-gray-400 border-b border-gray-100 pb-2 mb-4 tracking-widest flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase text-gray-500 border-b border-gray-100 pb-2 mb-4 tracking-widest flex items-center justify-between">
                   <span>{t(lang, 'Collation Parameters')}</span>
                   <HelpButton topic="algorithm" onClick={setActiveHelpModal} />
                 </h2>
@@ -1463,20 +1558,20 @@ const App: React.FC = () => {
                       onClick={() => setShowAdvanced(!(showAdvanced || !activePreset(config)))}
                       aria-expanded={showAdvanced || !activePreset(config)}
                       data-testid="advanced-toggle"
-                      className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-academic-blue uppercase py-1 border-t border-gray-100 pt-3"
+                      className="w-full flex items-center justify-between gap-2 text-[0.75rem] font-bold text-academic-blue uppercase py-1 border-t border-gray-100 pt-3"
                     >
                       <span className="flex items-center gap-1.5">
-                        <span className={`text-[9px] transition-transform ${showAdvanced || !activePreset(config) ? 'rotate-90' : ''}`}>▶</span>
+                        <span className={`text-[0.6875rem] transition-transform ${showAdvanced || !activePreset(config) ? 'rotate-90' : ''}`}>▶</span>
                         {tx(lang, 'adv.title')}
                       </span>
-                      <span className="font-mono normal-case font-normal text-[10px] text-gray-500 truncate">
+                      <span className="font-mono normal-case font-normal text-[0.71875rem] text-gray-500 truncate">
                         {config.algorithm === 'sia' ? `SIA · E ≤ ${formatE(config.significance ?? 0.01)}` : `${config.algorithm} · ${config.windowSize} · ${config.threshold} %`}
                       </span>
                     </button>
                     {(showAdvanced || !activePreset(config)) && (
                       <div className="grid grid-cols-1 gap-4 mt-3" data-testid="advanced-body">
                   <div>
-                    <label className="block text-[11px] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
+                    <label className="block text-[0.75rem] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
                     <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
                       <option value="sia">{tx(lang, 'algo.sia')}</option>
                       <option value="smith-waterman">{t(lang, 'Smith-Waterman (Local Alignment)')}</option>
@@ -1494,7 +1589,7 @@ const App: React.FC = () => {
                     <div data-testid="sia-controls">
                       <div className="flex items-center gap-4">
                         <div className="flex-1">
-                          <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5" htmlFor="sia-level">
+                          <label className="block text-[0.75rem] font-bold text-academic-blue uppercase mb-1.5" htmlFor="sia-level">
                             {tx(lang, 'sia.level')}
                           </label>
                           <select
@@ -1512,22 +1607,22 @@ const App: React.FC = () => {
                             ))}
                           </select>
                         </div>
-                        <label className="flex items-center gap-1.5 text-[11px] text-gray-600 pt-5 cursor-pointer select-none" title={tx(lang, 'sia.learn.title')}>
+                        <label className="flex items-center gap-1.5 text-[0.75rem] text-gray-600 pt-5 cursor-pointer select-none" title={tx(lang, 'sia.learn.title')}>
                           <input type="checkbox" data-testid="sia-learn" checked={config.learn !== false} onChange={e => setConfig({ ...config, learn: e.target.checked })} className="accent-academic-gold" />
                           {tx(lang, 'sia.learn')}
                         </label>
                       </div>
-                      <p className="text-[9.5px] leading-snug text-gray-400 mt-1">{tx(lang, 'sia.level.note')}</p>
+                      <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1">{tx(lang, 'sia.level.note')}</p>
                     </div>
                   ) : (
                   <div className="flex items-center gap-5">
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: <span className="font-mono text-academic-gold">{config.threshold}%</span></label>
+                        <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: <span className="font-mono text-academic-gold">{config.threshold}%</span></label>
                         <HelpButton topic="threshold" onClick={setActiveHelpModal} />
                       </div>
                       <input type="range" min="20" max="100" value={config.threshold} onChange={(e) => setConfig({ ...config, threshold: Number(e.target.value) })} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-academic-gold" />
-                      <div className="flex justify-between text-[9px] font-mono text-gray-400 mt-1">
+                      <div className="flex justify-between text-[0.6875rem] font-mono text-gray-500 mt-1">
                         <span>20% Loose</span>
                         <span>60%</span>
                         <span>100% Exact</span>
@@ -1535,7 +1630,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="w-24">
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[11px] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
+                        <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
                         <HelpButton topic="nsize" onClick={setActiveHelpModal} />
                       </div>
                       <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
@@ -1546,7 +1641,7 @@ const App: React.FC = () => {
                     )}
                   </div>
                   <div data-testid="normalization">
-                    <label className="block text-[11px] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'norm.title')}</label>
+                    <label className="block text-[0.75rem] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'norm.title')}</label>
                     <div className="flex flex-wrap gap-1.5">
                       {NORMALIZE_KEYS.map(k => (
                         <ChipToggle
@@ -1559,7 +1654,7 @@ const App: React.FC = () => {
                         </ChipToggle>
                       ))}
                     </div>
-                    <p className="text-[9.5px] leading-snug text-gray-400 mt-1">{tx(lang, 'norm.note')}</p>
+                    <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1">{tx(lang, 'norm.note')}</p>
                   </div>
                 </div>
               </div>
@@ -1573,14 +1668,14 @@ const App: React.FC = () => {
                       )}
                       <svg className="relative animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                       {onnxProgress ? (
-                        <span className="relative text-[10px]">
+                        <span className="relative text-[0.71875rem]">
                           {onnxProgress.phase === 'model' && t(lang, 'Loading ONNX Model...')}
                           {onnxProgress.phase === 'embedding-alpha' && `${t(lang, 'Embedding')} S: ${onnxProgress.percent}%`}
                           {onnxProgress.phase === 'embedding-beta' && `${t(lang, 'Embedding')} T: ${onnxProgress.percent}%`}
                           {onnxProgress.phase === 'comparing' && `${t(lang, 'Comparing')}: ${onnxProgress.percent}%`}
                         </span>
                       ) : collationProgress ? (
-                        <span className="relative text-[10px] tabular-nums normal-case tracking-wider">
+                        <span className="relative text-[0.71875rem] tabular-nums normal-case tracking-wider">
                           {tx(lang, `phase.${collationProgress.phase}`)} · {Math.round(collationProgress.fraction * 100)}%
                           {(collationProgress.workers ?? 1) > 1 && <span className="opacity-70"> · {tx(lang, 'phase.parallel', { n: collationProgress.workers! })}</span>}
                         </span>
@@ -1589,7 +1684,7 @@ const App: React.FC = () => {
                   ) : (
                     <>
                       <span>{t(lang, 'RUN COLLATION ENGINE')}</span>
-                      <span className="text-[9px] font-mono opacity-75 bg-white/15 px-1.5 py-0.5 rounded hidden sm:inline">⌘↵</span>
+                      <span className="text-[0.6875rem] font-mono opacity-75 bg-white/15 px-1.5 py-0.5 rounded hidden sm:inline">⌘↵</span>
                     </>
                   )}
                 </button>
@@ -1597,7 +1692,7 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={cancelAnalysis}
-                    className="px-4 rounded-md border border-gray-300 bg-white text-gray-600 hover:text-academic-red hover:border-academic-red text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                    className="px-4 rounded-md border border-gray-300 bg-white text-gray-600 hover:text-academic-red hover:border-academic-red text-[0.75rem] font-semibold uppercase tracking-wider transition-colors"
                     title="Stop the running collation"
                   >
                     {tx(lang, 'run.cancel')}
@@ -1611,7 +1706,7 @@ const App: React.FC = () => {
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" fillRule="evenodd" clipRule="evenodd"></path></svg>
                   {config.algorithm === 'sia' ? tx(lang, 'sia.def.title') : t(lang, 'N-Gram Definition')}
                </h3>
-               <p className="text-[11px] leading-relaxed text-slate-300 font-sans italic">
+               <p className="text-[0.75rem] leading-relaxed text-slate-300 font-sans italic">
                  {config.algorithm === 'sia' ? tx(lang, 'sia.def') : t(lang, 'N-Gram Definition Text')}
                </p>
             </div>
@@ -1620,7 +1715,7 @@ const App: React.FC = () => {
         )}
 
         {result && (
-          <div ref={resultsTopRef} className="flex flex-col gap-6 animate-fade-in flex-1 max-w-full scroll-mt-4" data-testid="results">
+          <div ref={resultsTopRef} className="flex flex-col gap-6 animate-fade-in flex-1 max-w-full scroll-mt-4 [overflow-anchor:none]" data-testid="results">
             {/* Global Stats Dashboard */}
             <div className="bg-white px-6 py-4 rounded-md border border-gray-200 shadow-sm flex flex-wrap justify-between items-center gap-6">
                <div className="flex flex-wrap gap-y-4">
@@ -1674,20 +1769,20 @@ const App: React.FC = () => {
                  )}
                </div>
                <div className="flex flex-col gap-1.5 pl-6 border-l border-gray-100">
-                  <div className="text-[10px] text-gray-400 uppercase font-bold tracking-widest flex items-center">
+                  <div className="text-[0.71875rem] text-gray-500 uppercase font-bold tracking-widest flex items-center">
                     {t(lang, 'Total Token Count')}
                     <HelpButton topic="totalTokenCount" onClick={setActiveHelpModal} />
                   </div>
                   <div className="flex gap-2">
-                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono font-semibold shadow-sm" style={{background:'#2563eb'}}>S: {result.tokensA.length}</div>
-                    <div className="px-3 py-1 text-white rounded-full text-[10px] font-mono font-semibold shadow-sm" style={{background:'#d97706'}}>T: {result.tokensB.length}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm" style={{background:'#2563eb'}}>S: {result.tokensA.length}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm" style={{background:'#b45309'}}>T: {result.tokensB.length}</div>
                   </div>
                </div>
             </div>
 
             {result.stats.engine?.sia && <SiaSummary lang={lang} sia={result.stats.engine.sia} elapsedMs={result.stats.engine.elapsedMs} kept={result.stats.engine.kept} />}
             {result.stats.engine && !result.stats.engine.sia && (result.stats.engine.mode === 'indexed' || result.stats.engine.truncated) && (
-              <div className="-mt-3 px-4 py-2.5 rounded-md border border-amber-200 bg-amber-50/70 text-[11.5px] leading-relaxed text-amber-900 font-sans flex gap-2.5" role="note" data-testid="engine-notice">
+              <div className="-mt-3 px-4 py-2.5 rounded-md border border-amber-200 bg-amber-50/70 text-[0.78125rem] leading-relaxed text-amber-900 font-sans flex gap-2.5" role="note" data-testid="engine-notice">
                 <svg className="w-4 h-4 shrink-0 mt-px text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 <div>
                   {result.stats.engine.mode === 'indexed' && (
@@ -1704,10 +1799,11 @@ const App: React.FC = () => {
             )}
 
             {/* Sticky Workspace Toolbar: View Switcher + Filter Bar + Match Stepper */}
-            <div className="sticky top-2 z-30 bg-white/95 backdrop-blur-md px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5">
+            <div ref={toolbarAnchorRef} aria-hidden="true" className="h-0 -mt-6" />
+            <div data-testid="result-toolbar" className="md:sticky md:top-2 z-30 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5 scroll-mt-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Workspace Mode Tabs */}
-                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-md">
+                <div role="tablist" aria-label={tx(lang, 'cmd.g.view')} className="flex items-center gap-1 bg-gray-100 p-1 rounded-md max-w-full overflow-x-auto custom-scrollbar">
                   {([
                     { id: 'overview', label: tx(lang, 'tab.overview'), icon: '◫' },
                     { id: 'reader', label: tx(lang, 'tab.reader'), icon: '📖' },
@@ -1716,16 +1812,18 @@ const App: React.FC = () => {
                   ] as const).map((tab, i) => (
                     <button
                       key={tab.id}
-                      onClick={() => setActiveWorkspaceTab(tab.id)}
+                      role="tab"
+                      aria-selected={activeWorkspaceTab === tab.id}
+                      onClick={() => switchTab(tab.id)}
                       title={`${tab.label} (${i + 1})`}
                       data-tab={tab.id}
-                      className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                         activeWorkspaceTab === tab.id
                           ? 'bg-academic-blue text-white shadow-sm'
                           : 'text-gray-600 hover:text-academic-blue hover:bg-white/70'
                       }`}
                     >
-                      <span>{tab.icon}</span>
+                      <span aria-hidden="true">{tab.icon}</span>
                       <span>{tab.label}</span>
                     </button>
                   ))}
@@ -1745,16 +1843,16 @@ const App: React.FC = () => {
                       data-testid="match-filter"
                       className="w-full pl-7 pr-6 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-md focus:bg-white focus:border-academic-blue focus:outline-none"
                     />
-                    <svg className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <svg className="w-3.5 h-3.5 text-gray-500 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
                     {matchSearch && (
-                      <button onClick={() => setMatchSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs">✕</button>
+                      <button onClick={() => setMatchSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 text-xs">✕</button>
                     )}
                   </div>
 
                   {/* Similarity Tier Chips */}
-                  <div className="flex items-center gap-1 text-[10px]">
+                  <div className="flex items-center gap-1 text-[0.71875rem]">
                     {([
                       { id: 'all', label: tx(lang, 'ui.all') },
                       { id: 'exact', label: '95%+' },
@@ -1779,7 +1877,7 @@ const App: React.FC = () => {
                   <select
                     value={sortBy}
                     onChange={e => setSortBy(e.target.value as any)}
-                    className="text-[11px] bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-academic-blue cursor-pointer"
+                    className="text-[0.75rem] bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-academic-blue cursor-pointer"
                     title={tx(lang, 'sort.title')}
                     data-testid="sort-select"
                   >
@@ -1790,7 +1888,7 @@ const App: React.FC = () => {
                     <option value="length">{tx(lang, 'sort.length')}</option>
                   </select>
 
-                  <span className="text-[10px] font-mono text-gray-500 bg-gray-100 px-2 py-1 rounded">
+                  <span className="text-[0.71875rem] font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded">
                     {sortedMatches.length} / {result.matches.length}
                   </span>
                 </div>
@@ -1800,11 +1898,11 @@ const App: React.FC = () => {
               {selectedMatch && (
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100 text-xs">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="px-2 py-0.5 rounded bg-academic-red text-white font-mono font-bold text-[11px] shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-academic-red text-white font-mono font-bold text-[0.75rem] shrink-0">
                       {selectedMatch.similarity.toFixed(1)}%
                     </span>
                     {selectedMatchIdx >= 0 && (
-                      <span className="text-[10px] font-mono text-gray-500 shrink-0">
+                      <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0">
                         {tx(lang, 'ui.matchN', { n: selectedMatchIdx + 1, total: sortedMatches.length })}
                       </span>
                     )}
@@ -1813,10 +1911,10 @@ const App: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`}>← {tx(lang, 'ui.prev')}</button>
-                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[11px] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`}>{tx(lang, 'ui.next')} →</button>
-                    <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[11px] font-semibold">{tx(lang, 'ui.inspect')}</button>
-                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-400 hover:text-academic-red text-xs font-bold" title={`${tx(lang, 'ui.clearSel')} (Esc)`}>✕</button>
+                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`}>← {tx(lang, 'ui.prev')}</button>
+                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`}>{tx(lang, 'ui.next')} →</button>
+                    <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[0.75rem] font-semibold">{tx(lang, 'ui.inspect')}</button>
+                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-500 hover:text-academic-red text-xs font-bold" title={`${tx(lang, 'ui.clearSel')} (Esc)`}>✕</button>
                   </div>
                 </div>
               )}
@@ -1838,9 +1936,9 @@ const App: React.FC = () => {
 
             {/* Parallel Text Reader + Match Gallery Row */}
             {(activeWorkspaceTab === 'overview' || activeWorkspaceTab === 'reader') && (
-              <div ref={readerRowRef} className={`grid grid-cols-1 xl:grid-cols-12 gap-6 scroll-mt-28 ${activeWorkspaceTab === 'reader' ? 'h-[76vh] min-h-[620px]' : 'h-[620px]'}`}>
+              <div ref={readerRowRef} className={`grid grid-cols-1 xl:grid-cols-12 gap-6 scroll-mt-28 ${activeWorkspaceTab === 'reader' ? 'xl:h-[76vh] xl:min-h-[620px]' : 'xl:h-[620px]'}`}>
                 {/* Left Column: Parallel Viewer */}
-                <div className="xl:col-span-7 flex flex-col h-full bg-white shadow-sm rounded-md overflow-hidden border border-gray-200 min-h-[420px]">
+                <div className="xl:col-span-7 flex flex-col h-[72vh] min-h-[420px] xl:h-full bg-white shadow-sm rounded-md overflow-hidden border border-gray-200">
                   <ParallelViewer
                     tokensA={result.tokensA}
                     tokensB={result.tokensB}
@@ -1856,12 +1954,12 @@ const App: React.FC = () => {
                 </div>
 
                 {/* Right Column: Full-height Breathable Match Gallery */}
-                <div ref={matchGalleryContainerRef} className={`xl:col-span-5 bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-full`} style={galleryFullscreen ? { background: '#f8f7f4' } : undefined}>
+                <div ref={matchGalleryContainerRef} className={`xl:col-span-5 bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-[64vh] min-h-[360px] xl:h-full`} style={galleryFullscreen ? { background: '#f8f7f4' } : undefined}>
                   <div className="bg-academic-paper px-4 py-2.5 border-b border-gray-200 shrink-0">
                     <div className="flex justify-between items-center">
-                      <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center ${galleryFullscreen ? 'text-base' : 'text-[11px]'}`}>
+                      <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center ${galleryFullscreen ? 'text-base' : 'text-[0.75rem]'}`}>
                         {t(lang, 'Match Gallery')}
-                        <span className="ml-2 font-mono text-[10px] text-gray-500 font-normal">({sortedMatches.length})</span>
+                        <span className="ml-2 font-mono text-[0.71875rem] text-gray-500 font-normal">({sortedMatches.length})</span>
                         <HelpButton topic="matchGallery" onClick={setActiveHelpModal} />
                       </span>
                       <div className="flex items-center gap-2">
@@ -1871,7 +1969,7 @@ const App: React.FC = () => {
                       </div>
                     </div>
                     {galleryFullscreen && (
-                      <div className="flex items-center gap-4 mt-2 text-[10px] text-gray-500">
+                      <div className="flex items-center gap-4 mt-2 text-[0.71875rem] text-gray-500">
                         <span className="font-mono">{sortedMatches.length} {t(lang, 'matches ranked by similarity')}</span>
                         <div className="flex items-center gap-3">
                           {SIMILARITY_BANDS.map(b => (
@@ -1895,9 +1993,9 @@ const App: React.FC = () => {
                       zoom={galleryZoom}
                       scrollRootRef={matchGalleryScrollRef}
                       emptyHint={
-                        <div className="h-full flex flex-col items-center justify-center text-gray-400 py-20 px-8 text-center">
+                        <div className="h-full flex flex-col items-center justify-center text-gray-500 py-20 px-8 text-center">
                           <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                          <p className="text-[11px] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                          <p className="text-[0.75rem] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
                         </div>
                       }
                     />
@@ -2071,8 +2169,8 @@ const App: React.FC = () => {
       
       {/* Visual Footer */}
       <footer className="mt-auto py-6 border-t border-gray-200 bg-white text-center flex flex-col items-center gap-3">
-         <p className="text-[10px] text-gray-400 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
-         <div className="flex items-center gap-4 text-[10px] text-gray-500 uppercase tracking-widest">
+         <p className="text-[0.71875rem] text-gray-500 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
+         <div className="flex items-center gap-4 text-[0.71875rem] text-gray-500 uppercase tracking-widest">
             <div className="flex items-center gap-1">
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
                 <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-14h2v8h-2zm0 10h2v2h-2z"/></svg>
@@ -2091,7 +2189,7 @@ const App: React.FC = () => {
               GitHub
             </a>
          </div>
-         <p className="text-[9px] text-gray-400 mt-1">© 2026 <a href="https://somiyagawa.com/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue underline transition-colors">So Miyagawa</a> Computational Linguistics Lab, University of Tsukuba</p>
+         <p className="text-[0.6875rem] text-gray-500 mt-1">© 2026 <a href="https://somiyagawa.com/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue underline transition-colors">So Miyagawa</a> Computational Linguistics Lab, University of Tsukuba</p>
       </footer>
 
       {/* Changelog Modal */}
@@ -2103,11 +2201,21 @@ const App: React.FC = () => {
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                 {t(lang, 'Changelog')}
               </h2>
-              <button onClick={() => setIsChangelogOpen(false)} className="text-gray-400 hover:text-academic-red transition-colors">
+              <button onClick={() => setIsChangelogOpen(false)} className="text-gray-500 hover:text-academic-red transition-colors">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.8.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Easier to read</strong>: no interface text is smaller than 11 px any more (about half of it was), chart labels are larger (at least 10 px), and grey labels, badges and chart annotations now meet the WCAG AA contrast ratio; an automated accessibility scan (axe-core, WCAG 2.1 A/AA) of the main views finds no violations.</li>
+                  <li><strong>Interface size</strong> (90 / 100 / 112 / 125 %) under <strong>Display</strong> scales labels, buttons and charts together, separately from the size of the texts; display settings are remembered, and “Restore defaults” resets them.</li>
+                  <li><strong>Your language</strong>: the interface opens in the browser’s language (Japanese, Chinese, Korean, German, Latin, Italian or English) and remembers the choice. The charts, the parallel reader, the match inspector and the AI panel are now translated too, and Japanese, Chinese and Korean headings are no longer letter-spaced.</li>
+                  <li>Switching result views from far down the page starts the new view at its top; buttons for the result toolbar and the top of the page appear once you scroll; keyboard focus is always visible; motion follows the system’s reduced-motion setting.</li>
+                  <li>Phones and narrow windows: the view tabs stay on one line, chart titles no longer truncate, the reader and the match gallery each get their own height, and “Inspect” is visible without hovering.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.7.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
@@ -2287,7 +2395,7 @@ const App: React.FC = () => {
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   {helpData.title}
                 </h2>
-                <button onClick={() => setActiveHelpModal(null)} className="text-gray-400 hover:text-academic-red transition-colors">
+                <button onClick={() => setActiveHelpModal(null)} className="text-gray-500 hover:text-academic-red transition-colors">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -2329,6 +2437,7 @@ const App: React.FC = () => {
         rankInfo={detailModalMatch ? { index: Math.max(0, sortedMatches.indexOf(detailModalMatch)), total: sortedMatches.length } : undefined}
       />
     </div>
+    </LangContext.Provider>
   );
 };
 

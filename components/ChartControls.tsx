@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useTx } from '../services/uiLang';
 
 interface DownloadButtonsProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -56,6 +57,7 @@ const ZoomOutIcon = () => (
 );
 
 export const ZoomControls: React.FC<ZoomControlsProps> = ({ zoom, onZoomChange }) => {
+  const L = useTx();
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 2.0;
   const STEP = 0.1;
@@ -69,23 +71,25 @@ export const ZoomControls: React.FC<ZoomControlsProps> = ({ zoom, onZoomChange }
       <button
         onClick={zoomOut}
         disabled={zoom <= MIN_ZOOM}
-        className="text-gray-400 hover:text-academic-blue disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-0.5 rounded-sm hover:bg-gray-100"
-        title="Zoom Out"
+        className="text-gray-500 hover:text-academic-blue disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-0.5 rounded-sm hover:bg-gray-100"
+        title={L('viz.zoomOut')}
+        aria-label={L('viz.zoomOut')}
       >
         <ZoomOutIcon />
       </button>
       <button
         onClick={resetZoom}
-        className="text-[8px] font-bold text-gray-400 hover:text-academic-blue transition-colors px-1 py-0.5 rounded-sm hover:bg-gray-100 min-w-[32px] text-center tabular-nums"
-        title="Reset Zoom"
+        className="text-[0.6875rem] font-bold text-gray-500 hover:text-academic-blue transition-colors px-1 py-0.5 rounded-sm hover:bg-gray-100 min-w-[32px] text-center tabular-nums"
+        title={L('viz.zoomReset')}
       >
         {Math.round(zoom * 100)}%
       </button>
       <button
         onClick={zoomIn}
         disabled={zoom >= MAX_ZOOM}
-        className="text-gray-400 hover:text-academic-blue disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-0.5 rounded-sm hover:bg-gray-100"
-        title="Zoom In"
+        className="text-gray-500 hover:text-academic-blue disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-0.5 rounded-sm hover:bg-gray-100"
+        title={L('viz.zoomIn')}
+        aria-label={L('viz.zoomIn')}
       >
         <ZoomInIcon />
       </button>
@@ -145,6 +149,7 @@ function embedCanvases(container: HTMLElement, svg: SVGSVGElement, clone: SVGEle
 }
 
 export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, filename }) => {
+  const L = useTx();
   const downloadSVG = () => {
     if (!containerRef.current) return;
     const svg = findChartSVG(containerRef.current);
@@ -227,15 +232,15 @@ export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, 
     <div className="flex items-center gap-0.5">
       <button
         onClick={downloadSVG}
-        className="text-[8px] uppercase font-bold text-gray-400 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
-        title="Download as SVG"
+        className="text-[0.6875rem] uppercase font-bold text-gray-500 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
+        title={L('viz.dlSvg')}
       >
         <DownloadIcon /> SVG
       </button>
       <button
         onClick={downloadPNG}
-        className="text-[8px] uppercase font-bold text-gray-400 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
-        title="Download as PNG"
+        className="text-[0.6875rem] uppercase font-bold text-gray-500 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
+        title={L('viz.dlPng')}
       >
         <DownloadIcon /> PNG
       </button>
@@ -244,6 +249,7 @@ export const DownloadButtons: React.FC<DownloadButtonsProps> = ({ containerRef, 
 };
 
 export const FullscreenButton: React.FC<FullscreenButtonProps> = ({ containerRef }) => {
+  const L = useTx();
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = async () => {
@@ -287,11 +293,11 @@ export const FullscreenButton: React.FC<FullscreenButtonProps> = ({ containerRef
     <>
       <button
         onClick={toggleFullscreen}
-        className="text-[8px] uppercase font-bold text-gray-400 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
-        title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'}
+        className="text-[0.6875rem] uppercase font-bold text-gray-500 hover:text-academic-blue transition-colors px-1.5 py-0.5 rounded-sm hover:bg-gray-100 flex items-center gap-1"
+        title={isFullscreen ? `${L('viz.exitFull')} (Esc)` : L('viz.fullscreen')}
       >
         {isFullscreen ? <CollapseIcon /> : <ExpandIcon />}
-        {isFullscreen ? 'Exit' : 'Full'}
+        {isFullscreen ? L('viz.exit') : L('viz.full')}
       </button>
       {/* Prominent floating exit bar at bottom when in fullscreen */}
       {isFullscreen && (
@@ -329,9 +335,9 @@ export const FullscreenButton: React.FC<FullscreenButtonProps> = ({ containerRef
               cursor: 'pointer',
               boxShadow: '0 -2px 20px rgba(0,0,0,0.4)',
             }}
-            title="Exit Fullscreen (Esc)"
+            title={`${L('viz.exitFull')} (Esc)`}
           >
-            <CollapseIcon /> Exit Fullscreen
+            <CollapseIcon /> {L('viz.exitFull')}
             <span style={{ fontSize: '10px', opacity: 0.7, marginLeft: '4px', fontWeight: 400 }}>(Esc)</span>
           </button>
         </div>

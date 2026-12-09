@@ -5,6 +5,7 @@ import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
 import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipText, drawSimilarityLegend, similarityColor, styleSvgRoot } from './chartTheme';
 import { ChartControlsRow, ChipToggle, SegmentedControl } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface NetworkGraphProps {
   matches: Match[];
@@ -21,6 +22,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const simulationRef = useRef<d3.Simulation<any, undefined> | null>(null);
@@ -296,7 +298,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .data(nodes)
       .join('text')
       .text((d: any) => (d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label))
-      .attr('font-size', 9)
+      .attr('font-size', 10.5)
       .attr('font-weight', 500)
       .attr('fill', INK.secondary)
       .attr('text-anchor', 'middle')
@@ -450,7 +452,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     const keyA = addSwatchLabel(keys, 4, 10, WITNESS.alpha, clipText(witnessAlphaName, width / 2 - 40), { size: 10 });
     const keyAWidth = (keyA.node() as SVGGElement | null)?.getBBox().width ?? 120;
     addSwatchLabel(keys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipText(witnessBetaName, width / 2 - 40), { size: 10 });
-    drawSimilarityLegend(keys, 4, height - 18, { caption: 'Link similarity' });
+    drawSimilarityLegend(keys, 4, height - 18, { caption: L('viz.net.linkSim') });
 
     return () => {
       simulation.stop();
@@ -458,7 +460,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     };
     // showLabels is read for the initial fit only; toggling labels must not rebuild the layout.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, witnessAlphaName, witnessBetaName, maxEdges, dims]);
+  }, [matches, witnessAlphaName, witnessBetaName, maxEdges, dims, L]);
 
   // Toggle labels without restarting simulation
   useEffect(() => {
@@ -474,46 +476,46 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   }, [selectedMatch]);
 
   const iconBtn =
-    'w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 text-[11px] font-sans';
+    'w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 text-[0.75rem] font-sans';
 
   return (
     <div className="w-full flex flex-col">
       <ChartControlsRow
         left={
           <>
-            <span className="text-[10.5px] text-slate-500 font-sans">Strongest</span>
+            <span className="text-[0.75rem] text-slate-600 font-sans">{L('viz.net.strongest')}</span>
             <SegmentedControl<string>
-              ariaLabel="Number of strongest matches shown"
+              ariaLabel={L('viz.net.count')}
               value={String(maxEdges)}
               onChange={v => setMaxEdges(Number(v))}
               options={[30, 60, 120].map(n => ({ value: String(n), label: String(n) }))}
             />
-            <ChipToggle active={showLabels} onClick={() => setShowLabels(s => !s)} title="Phrase labels: shared phrases at overview, all phrases when zoomed in">
-              Labels
+            <ChipToggle active={showLabels} onClick={() => setShowLabels(s => !s)} title={L('viz.net.labelsHint')}>
+              {L('viz.net.labels')}
             </ChipToggle>
           </>
         }
         right={
           <div className="flex items-center gap-1">
-            <button type="button" onClick={handleTogglePause} className={iconBtn} title={isPaused ? 'Re-run the layout physics' : 'Pause the layout physics'}>
+            <button type="button" onClick={handleTogglePause} className={iconBtn} title={isPaused ? L('viz.net.rerun') : L('viz.net.pause')} aria-label={isPaused ? L('viz.net.rerun') : L('viz.net.pause')}>
               {isPaused ? '▶' : '❚❚'}
             </button>
-            <button type="button" onClick={() => handleZoomBy(1.3)} className={iconBtn} title="Zoom in">+</button>
-            <button type="button" onClick={() => handleZoomBy(0.75)} className={iconBtn} title="Zoom out">−</button>
-            <button type="button" onClick={handleResetView} className={`${iconBtn} w-auto px-2`} title="Fit the whole graph">Fit</button>
+            <button type="button" onClick={() => handleZoomBy(1.3)} className={iconBtn} title={L('viz.zoomIn')} aria-label={L('viz.zoomIn')}>+</button>
+            <button type="button" onClick={() => handleZoomBy(0.75)} className={iconBtn} title={L('viz.zoomOut')} aria-label={L('viz.zoomOut')}>−</button>
+            <button type="button" onClick={handleResetView} className={`${iconBtn} w-auto px-2`} title={L('viz.net.fitHint')}>{L('viz.net.fit')}</button>
           </div>
         }
       />
       <div className="relative w-full overflow-hidden" style={{ height: dims.height }}>
         <div ref={containerRef} className="w-full h-full" />
         {isEmpty && (
-          <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs font-sans">
-            No significant reuse clusters detected.
+          <div className="absolute inset-0 flex items-center justify-center text-slate-500 text-xs font-sans">
+            {L('viz.net.empty')}
           </div>
         )}
       </div>
-      <div className="mt-1 text-[10.5px] text-slate-400 font-sans">
-        Hover a node to name it and its neighbours · scroll to zoom (labels appear from 1.3×) · drag nodes to rearrange
+      <div className="mt-1 text-[0.75rem] text-slate-500 font-sans">
+        {L('viz.net.hint')}
       </div>
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>

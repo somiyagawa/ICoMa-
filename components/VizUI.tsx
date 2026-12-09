@@ -24,20 +24,20 @@ export const VizPanel = forwardRef<HTMLDivElement, VizPanelProps>(
       ref={ref}
       className={`bg-white px-5 pt-4 pb-5 rounded-md border border-gray-200 shadow-sm flex flex-col min-w-0 ${className}`}
     >
-      <header className="flex items-start justify-between gap-3 mb-3">
-        <div className="min-w-0">
-          <h3 className="text-[11px] font-bold uppercase text-academic-blue tracking-widest flex items-center gap-1.5 leading-5">
-            <span className="truncate">{title}</span>
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3">
+        <div className="min-w-0 flex-1 basis-[15rem]">
+          <h3 className="text-[0.75rem] font-bold uppercase text-academic-blue tracking-widest flex flex-wrap items-center gap-1.5 leading-5">
+            <span className="min-w-0 break-words">{title}</span>
             {tag && (
-              <span className="text-[8.5px] font-sans font-semibold tracking-wider px-1.5 py-px rounded border border-slate-200 text-slate-500 normal-case">
+              <span className="text-[0.6875rem] font-sans font-semibold tracking-wider px-1.5 py-px rounded border border-slate-200 text-slate-500 normal-case">
                 {tag}
               </span>
             )}
             {help}
           </h3>
-          {subtitle && <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500 font-sans">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 text-[0.78125rem] leading-snug text-slate-500 font-sans">{subtitle}</p>}
         </div>
-        {toolbar && <div className="shrink-0 pt-0.5">{toolbar}</div>}
+        {toolbar && <div className="shrink-0 pt-0.5 ml-auto">{toolbar}</div>}
       </header>
       {children}
     </div>
@@ -65,8 +65,8 @@ export function SegmentedControl<T extends string>({ value, options, onChange, a
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`px-2.5 py-1 rounded text-[10.5px] font-medium transition-colors ${
-              active ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            className={`px-2.5 py-1 rounded text-[0.75rem] font-medium transition-colors ${
+              active ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-600 hover:text-slate-800'
             }`}
           >
             {o.label}
@@ -89,7 +89,7 @@ export const ChipToggle: React.FC<{ active: boolean; onClick: () => void; title?
     aria-pressed={active}
     title={title}
     onClick={onClick}
-    className={`px-2 py-1 rounded-md text-[10.5px] font-medium font-sans border transition-colors ${
+    className={`px-2 py-1 rounded-md text-[0.75rem] font-medium font-sans border transition-colors ${
       active ? 'bg-slate-800 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
     }`}
   >
@@ -101,7 +101,7 @@ export const ChipToggle: React.FC<{ active: boolean; onClick: () => void; title?
 export const ChartControlsRow: React.FC<{ left?: React.ReactNode; right?: React.ReactNode }> = ({ left, right }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-2.5 font-sans">
     <div className="flex flex-wrap items-center gap-2">{left}</div>
-    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-500">{right}</div>
+    <div className="flex flex-wrap items-center gap-2 text-[0.75rem] text-slate-500">{right}</div>
   </div>
 );
 
@@ -115,7 +115,7 @@ export const RangeControl: React.FC<{
   format?: (v: number) => string;
   onChange: (v: number) => void;
 }> = ({ label, value, min, max, step, format = v => String(v), onChange }) => (
-  <label className="flex items-center gap-2 text-[10.5px] text-slate-500 font-sans">
+  <label className="flex items-center gap-2 text-[0.75rem] text-slate-500 font-sans">
     <span>{label}</span>
     <input
       type="range"

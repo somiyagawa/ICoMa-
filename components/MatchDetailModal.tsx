@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { formatE } from '../services/sia';
 import { Match, Token } from '../types';
 import DiffView from './DiffView';
+import { useTx } from '../services/uiLang';
 
 interface MatchDetailModalProps {
   match: Match | null;
@@ -34,6 +35,7 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
   onNext,
   rankInfo,
 }) => {
+  const L = useTx();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -66,25 +68,30 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-lg shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col border-t-4 border-academic-gold overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="match-detail-title"
+        tabIndex={-1}
+        ref={el => { if (el && !el.contains(document.activeElement)) el.focus(); }}
+        className="bg-white rounded-lg shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col border-t-4 border-academic-gold overflow-hidden focus:outline-none"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div className="bg-academic-paper px-6 py-4 border-b border-gray-200 flex justify-between items-center gap-4">
           <div className="flex items-center gap-3 flex-wrap">
-            <h3 className="text-academic-blue font-bold text-lg font-serif">Parallel Passage Inspector</h3>
+            <h3 id="match-detail-title" className="text-academic-blue font-bold text-lg font-serif">{L('md.title')}</h3>
             {rankInfo && (
               <span className="px-2 py-0.5 rounded-full bg-gray-200/80 text-gray-600 font-mono text-xs font-bold">
                 #{rankInfo.index + 1} / {rankInfo.total}
               </span>
             )}
             <span className="px-2.5 py-0.5 rounded-full bg-academic-red text-white font-mono text-xs font-bold shadow-sm">
-              {match.similarity.toFixed(1)}% Similarity
+              {L('md.similarity', { p: match.similarity.toFixed(1) })}
             </span>
             {match.evalue !== undefined && (
-              <span className="px-2 py-0.5 rounded-full bg-sky-700 text-white font-mono text-xs font-bold shadow-sm" title="SIA: expected number of chance alignments this strong" data-testid="match-evalue">
+              <span className="px-2 py-0.5 rounded-full bg-sky-700 text-white font-mono text-xs font-bold shadow-sm" title={L('md.eHint')} data-testid="match-evalue">
                 E = {formatE(match.evalue)}
-                {match.score !== undefined && <span className="font-normal opacity-80"> · {match.score} bits</span>}
+                {match.score !== undefined && <span className="font-normal opacity-80"> · {match.score} {L('md.bits')}</span>}
               </span>
             )}
           </div>
@@ -93,24 +100,25 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
               <button
                 onClick={onPrev}
                 className="px-2.5 py-1 rounded border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-academic-blue hover:text-academic-blue"
-                title="Previous match (←)"
+                title={`${L('ui.prev')} (←)`}
               >
-                ← Prev
+                ← {L('ui.prev')}
               </button>
             )}
             {onNext && (
               <button
                 onClick={onNext}
                 className="px-2.5 py-1 rounded border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-academic-blue hover:text-academic-blue"
-                title="Next match (→)"
+                title={`${L('ui.next')} (→)`}
               >
-                Next →
+                {L('ui.next')} →
               </button>
             )}
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-academic-red transition-colors p-1 ml-1"
-              title="Close (Esc)"
+              className="text-gray-500 hover:text-academic-red transition-colors p-1 ml-1"
+              title={`${L('md.close')} (Esc)`}
+              aria-label={L('md.close')}
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -126,16 +134,16 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
             <div className="flex flex-col">
               <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-blue-200">
                 <span className="text-blue-700 truncate">{witnessAlphaName}</span>
-                <span className="font-mono text-[10px] text-gray-500">Token {match.sourcePosition}</span>
+                <span className="font-mono text-[0.71875rem] text-gray-500">{L('md.token', { n: match.sourcePosition })}</span>
               </div>
               <div className="bg-white p-4 rounded-md border border-blue-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
                 {ctxA ? (
                   <p>
-                    {ctxA.hasMoreBefore && <span className="text-gray-400">… </span>}
-                    <span className="text-gray-400">{ctxA.before} </span>
+                    {ctxA.hasMoreBefore && <span className="text-gray-500">… </span>}
+                    <span className="text-gray-500">{ctxA.before} </span>
                     <mark className="bg-blue-100 text-blue-950 font-semibold px-1 rounded">{ctxA.focus}</mark>
-                    <span className="text-gray-400"> {ctxA.after}</span>
-                    {ctxA.hasMoreAfter && <span className="text-gray-400"> …</span>}
+                    <span className="text-gray-500"> {ctxA.after}</span>
+                    {ctxA.hasMoreAfter && <span className="text-gray-500"> …</span>}
                   </p>
                 ) : (
                   <p className="text-academic-blue">{match.sourcePhrase}</p>
@@ -146,16 +154,16 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
             <div className="flex flex-col">
               <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-amber-200">
                 <span className="text-amber-700 truncate">{witnessBetaName}</span>
-                <span className="font-mono text-[10px] text-gray-500">Token {match.targetPosition}</span>
+                <span className="font-mono text-[0.71875rem] text-gray-500">{L('md.token', { n: match.targetPosition })}</span>
               </div>
               <div className="bg-white p-4 rounded-md border border-amber-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
                 {ctxB ? (
                   <p>
-                    {ctxB.hasMoreBefore && <span className="text-gray-400">… </span>}
-                    <span className="text-gray-400">{ctxB.before} </span>
+                    {ctxB.hasMoreBefore && <span className="text-gray-500">… </span>}
+                    <span className="text-gray-500">{ctxB.before} </span>
                     <mark className="bg-amber-100 text-amber-950 font-semibold px-1 rounded">{ctxB.focus}</mark>
-                    <span className="text-gray-400"> {ctxB.after}</span>
-                    {ctxB.hasMoreAfter && <span className="text-gray-400"> …</span>}
+                    <span className="text-gray-500"> {ctxB.after}</span>
+                    {ctxB.hasMoreAfter && <span className="text-gray-500"> …</span>}
                   </p>
                 ) : (
                   <p className="text-academic-blue">{match.targetPhrase}</p>
@@ -166,8 +174,8 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
 
           {/* Inline Word-Level Diff */}
           <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-3">
-              Word-Level Inline Collation Diff
+            <div className="text-[0.71875rem] font-bold uppercase tracking-widest text-gray-500 mb-3">
+              {L('md.diff')}
             </div>
             <DiffView
               source={match.sourcePhrase}
@@ -182,21 +190,21 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
-          <span className="text-[10px] text-gray-400 font-mono">
-            {match.length ? `Length: ${match.length} tokens` : ''}
+          <span className="text-[0.71875rem] text-gray-500 font-mono">
+            {match.length ? L('md.length', { n: match.length }) : ''}
           </span>
           <div className="flex items-center gap-2">
             <button
               onClick={handleCopy}
               className="px-3.5 py-1.5 bg-white border border-gray-300 text-gray-700 text-xs font-semibold rounded hover:bg-gray-100 transition-colors"
             >
-              {copied ? '✓ Copied Citation' : 'Copy Citation'}
+              {copied ? L('md.copiedCite') : L('md.copyCite')}
             </button>
             <button
               onClick={onClose}
               className="px-4 py-1.5 bg-academic-blue text-white text-xs font-semibold rounded hover:bg-academic-lightBlue transition-colors"
             >
-              Close
+              {L('md.close')}
             </button>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
 import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, addText, clipText, drawSimilarityLegend, isSameMatch, similarityColor, styleSvgRoot } from './chartTheme';
+import { useTx } from '../services/uiLang';
 
 interface DispersionPlotProps {
   matches: Match[];
@@ -30,6 +31,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [hoveredMatch, setHoveredMatch] = useState<Match | null>(null);
@@ -95,7 +97,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
     const keyW = gutter - 16;
     const key = (y: number, color: string, name: string, cov: number) => {
       addSwatchLabel(svg, 0, y + 6, color, clipText(name, keyW - 14), { size: 10.5 });
-      addText(svg, 13, y + 20, `${cov.toFixed(1)}% covered`, { size: 9.5, weight: 500, color: INK.muted });
+      addText(svg, 13, y + 20, L('viz.disp.covered', { p: cov.toFixed(1) }), { size: 10.5, weight: 500, color: INK.muted });
     };
     key(row1Y, WITNESS.alpha, witnessAlphaName, covA);
     key(row2Y, WITNESS.beta, witnessBetaName, covB);
@@ -104,7 +106,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
     [0, 25, 50, 75, 100].forEach(pct =>
       addText(g, (pct / 100) * width, row2Y + barHeight + 14, `${pct}%`, {
         anchor: pct === 0 ? 'start' : pct === 100 ? 'end' : 'middle',
-        size: 9,
+        size: 10.5,
         weight: 500,
         color: INK.muted,
       })
@@ -174,7 +176,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
           .on('mousemove', event => {
             const m = matchNear(event);
             setHoveredMatch(m);
-            setTooltip(m ? { visible: true, x: event.clientX, y: event.clientY, match: m, title: 'Witness Dispersion' } : null);
+            setTooltip(m ? { visible: true, x: event.clientX, y: event.clientY, match: m, title: L('viz.disp.title') } : null);
           })
           .on('mouseleave', () => {
             setHoveredMatch(null);
@@ -228,7 +230,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
           x: event.clientX,
           y: event.clientY,
           match: d.m,
-          title: 'Witness Dispersion',
+          title: L('viz.disp.title'),
         });
       })
       .on('mousemove', event => {
@@ -244,7 +246,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
       });
 
     barsRef.current = bars;
-  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, dims]);
+  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, dims, L]);
 
   // Lightweight focus pass: opacity + connector curve for hovered/selected match.
   useEffect(() => {
@@ -274,7 +276,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
         .attr('stroke-width', 1.5)
         .attr('stroke-dasharray', hoveredMatch && !isSameMatch(selectedMatch, hoveredMatch) ? '3,2' : 'none');
     }
-  }, [hoveredMatch, selectedMatch, matches, sourceLength, targetLength, dims]);
+  }, [hoveredMatch, selectedMatch, matches, sourceLength, targetLength, dims, L]);
 
   return (
     <div className="w-full overflow-hidden">

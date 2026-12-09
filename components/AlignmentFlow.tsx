@@ -20,6 +20,7 @@ import {
   transpositionColor,
 } from './chartTheme';
 import { ChartControlsRow, SegmentedControl } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface AlignmentFlowProps {
   matches: Match[];
@@ -45,6 +46,7 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>('similarity');
@@ -80,8 +82,8 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
     // ---- Witness keys (ink text + identity swatch) and legend ----------------
     const legendW = colorMode === 'similarity' ? 170 : 250;
     const labelRoom = Math.max(120, width - legendW - 24);
-    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipText(witnessAlphaName, labelRoom - 80), { suffix: `${sourceLength} tokens` });
-    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipText(witnessBetaName, width - 100), { suffix: `${targetLength} tokens` });
+    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipText(witnessAlphaName, labelRoom - 80), { suffix: L('viz.nTokens', { n: sourceLength }) });
+    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipText(witnessBetaName, width - 100), { suffix: L('viz.nTokens', { n: targetLength }) });
 
     if (colorMode === 'similarity') drawSimilarityLegend(g, width, 4, { anchor: 'end' });
     else drawTranspositionLegend(g, width, 10, { anchor: 'end' });
@@ -93,7 +95,7 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
       ticks.forEach(p =>
         addText(g, p * width, labelY, `${Math.round(p * 100)}%`, {
           anchor: p === 0 ? 'start' : p === 1 ? 'end' : 'middle',
-          size: 9,
+          size: 10.5,
           weight: 500,
           color: INK.muted,
         })
@@ -164,12 +166,12 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
           (d.targetPosition / Math.max(1, targetLength) - d.sourcePosition / Math.max(1, sourceLength)) * 100;
         const shiftLabel =
           Math.abs(shift) < 5
-            ? 'Linear correspondence'
+            ? L('viz.linear')
             : shift > 0
-            ? `Appears ${shift.toFixed(0)}% later in ${witnessBetaName}`
-            : `Appears ${Math.abs(shift).toFixed(0)}% earlier in ${witnessBetaName}`;
+            ? L('viz.later', { p: shift.toFixed(0), w: witnessBetaName })
+            : L('viz.earlier', { p: Math.abs(shift).toFixed(0), w: witnessBetaName });
 
-        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: 'Alignment', subtitle: shiftLabel });
+        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: L('viz.alignment'), subtitle: shiftLabel });
       })
       .on('mousemove', event => {
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
@@ -195,29 +197,29 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
     }
 
     ribbons.filter(d => isSameMatch(selectedMatch, d)).raise();
-  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, dims]);
+  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, dims, L]);
 
   return (
     <div className="w-full flex flex-col">
       <ChartControlsRow
         left={
           <SegmentedControl<ColorMode>
-            ariaLabel="Colour ribbons by"
+            ariaLabel={L('viz.colourRibbons')}
             value={colorMode}
             onChange={setColorMode}
             options={[
-              { value: 'similarity', label: 'Similarity' },
-              { value: 'transposition', label: 'Transposition' },
+              { value: 'similarity', label: L('viz.similarity') },
+              { value: 'transposition', label: L('viz.transposition') },
             ]}
           />
         }
         right={
           <>
             <span className="tabular-nums">
-              {Math.min(matches.length, MAX_RIBBONS)} of {matches.length} matches
+              {L('viz.nOfM', { n: Math.min(matches.length, MAX_RIBBONS), m: matches.length })}
             </span>
             <span className="text-slate-300">·</span>
-            <span>Click a ribbon to inspect</span>
+            <span>{L('viz.clickRibbon')}</span>
           </>
         }
       />

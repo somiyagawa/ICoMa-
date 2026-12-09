@@ -18,11 +18,52 @@
   --academic-red: #c9302c;
   --academic-blue: #2c3e50;
   --academic-light-blue: #34495e;
-  --academic-gold: #8b7355;
+  --academic-gold: #7d6549;
   --academic-cream: #fdfcfa;
   --academic-paper: #f8f9fa;
   --source-blue: #2563eb;
   --target-amber: #d97706;
+}
+
+/* Interface size (Display menu): every UI size is in rem, so one variable scales the
+   whole interface; 100 % keeps the reader's own browser default font size. */
+html {
+  font-size: calc(100% * var(--ui-scale, 1));
+}
+
+/* Keyboard focus is always visible; mouse clicks stay clean. */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+/* Buttons, links and other non-text controls keep a visible ring even where a
+   utility class removed the outline for mouse focus. Text fields use their own rings. */
+:is(button, a, select, summary, [role='radio'], [role='tab'], [role='option'], [role='checkbox'], [tabindex]):focus-visible {
+  outline: 2px solid #2563eb !important;
+  outline-offset: 2px;
+}
+.focus-ring-inset:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Wide letter-spacing suits Latin small caps, not CJK: tighten it for Japanese,
+   Chinese and Korean interfaces. */
+html:lang(ja) :is(.tracking-widest, .tracking-wider, .tracking-wide),
+html:lang(zh) :is(.tracking-widest, .tracking-wider, .tracking-wide),
+html:lang(ko) :is(.tracking-widest, .tracking-wider, .tracking-wide) {
+  letter-spacing: 0.03em;
+}
+
+/* Respect the system's reduced-motion setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Custom sleek scrollbars */
@@ -98,7 +139,7 @@
 
 /* Range input polish */
 input[type="range"] {
-  accent-color: #8b7355;
+  accent-color: #7d6549;
 }
 
 /* ── Parallel Text Reader tokens (classes instead of per-token Tailwind strings:

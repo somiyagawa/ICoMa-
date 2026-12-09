@@ -4,6 +4,7 @@ import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
 import { CHROME, INK, SELECTION, TYPE, addText, isSameMatch, similarityColor, styleAxis, styleSvgRoot, topRoundedBar } from './chartTheme';
+import { useTx } from '../services/uiLang';
 
 interface SimilarityHistogramProps {
   matches: Match[];
@@ -21,6 +22,7 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
   threshold,
   survivalLabel = 'Matches kept at each threshold',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const dims = useChartSize(containerRef, 414);
@@ -70,7 +72,7 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
     // Region below the current threshold (only visible if the slider moved after the run)
     if (threshold !== undefined && threshold > minScore) {
       g.append('rect').attr('x', 0).attr('y', 0).attr('width', x(Math.min(100, threshold))).attr('height', height).attr('fill', CHROME.track);
-      addText(g, x(Math.min(100, threshold)) - 4, height - 6, 'below threshold', { anchor: 'end', size: 9, color: INK.muted });
+      addText(g, x(Math.min(100, threshold)) - 4, height - 6, L('viz.hist.below'), { anchor: 'end', size: 10.5, color: INK.muted });
     }
 
     // Hairline grid + axes
@@ -88,7 +90,7 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
     const keptAt = (v: number) => n - d3.bisectLeft(sorted, v);
     const sy = d3.scaleLinear().domain([0, 1]).range([survTop + survH, survTop]);
     const sg = g.append('g').attr('class', 'hist-survival');
-    addText(sg, 0, survTop - 9, survivalLabel, { size: 9.5, weight: 600, color: INK.secondary });
+    addText(sg, 0, survTop - 9, survivalLabel, { size: 10.5, weight: 600, color: INK.secondary });
     sg.append('g').selectAll('line').data([0, 0.5, 1]).join('line')
       .attr('x1', 0).attr('x2', width).attr('y1', d => sy(d)).attr('y2', d => sy(d)).attr('stroke', CHROME.grid);
     const sAxis = sg.append('g').call(d3.axisLeft(sy).tickValues([0, 0.5, 1]).tickSize(0).tickPadding(6).tickFormat(d => `${Math.round(+d * 100)}%`));
@@ -127,9 +129,9 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
             visible: true,
             x: event.clientX,
             y: event.clientY,
-            title: `≥ ${v}% similarity`,
+            title: L('viz.hist.atLeast', { v }),
             badge: { label: `${((kept / n) * 100).toFixed(1)}%`, color: similarityColor(Math.max(60, v)) },
-            lines: [{ label: 'Matches kept', value: `${kept.toLocaleString()} of ${n.toLocaleString()}` }],
+            lines: [{ label: L('viz.hist.kept'), value: L('viz.hist.keptOf', { k: kept.toLocaleString(), n: n.toLocaleString() }) }],
           });
         })
         .on('mouseleave', () => {
@@ -141,7 +143,7 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
     }
     const bAxis = g.append('g').attr('transform', `translate(0,${survTop + survH})`).call(d3.axisBottom(x).ticks(xTicks).tickSize(4).tickFormat(d => `${d}%`));
     styleAxis(bAxis);
-    addText(g, width / 2, survTop + survH + 32, 'Similarity', { anchor: 'middle', size: TYPE.label, color: INK.secondary });
+    addText(g, width / 2, survTop + survH + 32, L('viz.similarity'), { anchor: 'middle', size: TYPE.label, color: INK.secondary });
     addText(g, 0, -16, `n = ${matches.length}`, { size: TYPE.annotation, weight: 600, color: INK.secondary });
 
     const selectedBinIndex = selectedMatch
@@ -186,11 +188,11 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
           visible: true,
           x: event.clientX,
           y: event.clientY,
-          title: `${(d.x0 ?? 0).toFixed(0)}–${(d.x1 ?? 0).toFixed(0)}% similarity`,
+          title: L('viz.hist.simRange', { a: (d.x0 ?? 0).toFixed(0), b: (d.x1 ?? 0).toFixed(0) }),
           badge: { label: `${d.length}`, color: similarityColor(binMid(d)) },
           lines: [
-            { label: 'Share of matches', value: `${pct}%` },
-            ...(best ? [{ label: 'Strongest', value: best.sourcePhrase.slice(0, 26) + (best.sourcePhrase.length > 26 ? '…' : ''), color: '#cbd5e1' }] : []),
+            { label: L('viz.hist.share'), value: `${pct}%` },
+            ...(best ? [{ label: L('viz.hist.strongest'), value: best.sourcePhrase.slice(0, 26) + (best.sourcePhrase.length > 26 ? '…' : ''), color: '#cbd5e1' }] : []),
           ],
         });
       })
@@ -212,14 +214,14 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
       const medianVal = d3.median(scores) || 0;
       const close = Math.abs(x(medianVal) - x(meanVal)) < 70;
       const refs = [
-        { v: meanVal, label: `mean ${meanVal.toFixed(1)}`, dy: -4 },
-        { v: medianVal, label: `median ${medianVal.toFixed(1)}`, dy: close ? -16 : -4 },
+        { v: meanVal, label: L('viz.hist.mean', { v: meanVal.toFixed(1) }), dy: -4 },
+        { v: medianVal, label: L('viz.hist.median', { v: medianVal.toFixed(1) }), dy: close ? -16 : -4 },
       ];
       refs.forEach(r => {
         const rx = x(r.v);
         g.append('line').attr('x1', rx).attr('x2', rx).attr('y1', r.dy + 2).attr('y2', height).attr('stroke', INK.secondary).attr('stroke-width', 1).attr('opacity', 0.7).style('pointer-events', 'none');
         const anchor = rx > width - 60 ? 'end' : rx < 60 ? 'start' : 'middle';
-        addText(g, rx + (anchor === 'end' ? -3 : anchor === 'start' ? 3 : 0), r.dy, r.label, { anchor, size: 9, weight: 600, color: INK.secondary });
+        addText(g, rx + (anchor === 'end' ? -3 : anchor === 'start' ? 3 : 0), r.dy, r.label, { anchor, size: 10.5, weight: 600, color: INK.secondary });
       });
     }
 
@@ -228,7 +230,7 @@ const SimilarityHistogram: React.FC<SimilarityHistogramProps> = ({
       g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', 0).attr('y2', height).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5).style('pointer-events', 'none');
       g.append('line').attr('x1', sx).attr('x2', sx).attr('y1', survTop).attr('y2', survTop + survH).attr('stroke', SELECTION.fill).attr('stroke-width', 1.5).style('pointer-events', 'none');
     }
-  }, [matches, selectedMatch, threshold, dims, survivalLabel]);
+  }, [matches, selectedMatch, threshold, dims, survivalLabel, L]);
 
   return (
     <div className="w-full">

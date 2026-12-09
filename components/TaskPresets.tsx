@@ -42,7 +42,7 @@ const TaskPresets: React.FC<{
   const current = activePreset(config);
   return (
     <div data-testid="task-presets">
-      <div className="text-[11px] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'preset.title')}</div>
+      <div className="text-[0.75rem] font-bold text-academic-blue uppercase mb-1.5">{tx(lang, 'preset.title')}</div>
       <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={tx(lang, 'preset.title')}>
         {PRESETS.map(p => {
           const on = current === p.id;
@@ -59,18 +59,18 @@ const TaskPresets: React.FC<{
               }`}
             >
               <div className="flex items-center gap-1.5">
-                <span className={`text-[13px] leading-none ${on ? 'text-academic-gold' : 'text-gray-400'}`} aria-hidden="true">
+                <span className={`text-[0.875rem] leading-none ${on ? 'text-academic-gold' : 'text-gray-500'}`} aria-hidden="true">
                   {ICON[p.id]}
                 </span>
-                <span className="text-[11.5px] font-semibold text-academic-blue leading-tight">{tx(lang, `preset.${p.id}`)}</span>
+                <span className="text-[0.78125rem] font-semibold text-academic-blue leading-tight">{tx(lang, `preset.${p.id}`)}</span>
               </div>
-              <div className="text-[10px] text-gray-500 leading-snug mt-0.5">{tx(lang, `preset.${p.id}.desc`)}</div>
-              <div className="text-[9px] font-mono text-gray-400 mt-1">{p.method}</div>
+              <div className="text-[0.71875rem] text-gray-500 leading-snug mt-0.5">{tx(lang, `preset.${p.id}.desc`)}</div>
+              <div className="text-[0.6875rem] font-mono text-gray-500 mt-1">{p.method}</div>
             </button>
           );
         })}
       </div>
-      {!current && <p className="text-[10px] text-gray-500 mt-1.5" data-testid="preset-custom">{tx(lang, 'preset.custom')}</p>}
+      {!current && <p className="text-[0.71875rem] text-gray-500 mt-1.5" data-testid="preset-custom">{tx(lang, 'preset.custom')}</p>}
     </div>
   );
 };

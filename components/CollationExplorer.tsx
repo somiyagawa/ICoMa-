@@ -17,6 +17,7 @@ import {
   styleSvgRoot,
 } from './chartTheme';
 import { ChartControlsRow, SegmentedControl } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface CollationExplorerProps {
   matches: Match[];
@@ -41,6 +42,7 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<ExplorerMode>('quadrant');
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
@@ -138,16 +140,16 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
 
       // Quadrant field: the "verbatim quotation" corner gets a faint wash
       g.append('rect').attr('x', x(midLen)).attr('y', 0).attr('width', Math.max(0, width - x(midLen))).attr('height', Math.max(0, y(midSim))).attr('fill', '#f3f7fb');
-      drawAxes(x, y, d => String(d), d => `${d}%`, 'Passage length (characters)', 'Similarity');
+      drawAxes(x, y, d => String(d), d => `${d}%`, L('viz.ex.xLen'), L('viz.similarity'));
       g.append('line').attr('x1', x(midLen)).attr('x2', x(midLen)).attr('y1', 0).attr('y2', height).attr('stroke', CHROME.axis);
       g.append('line').attr('x1', 0).attr('x2', width).attr('y1', y(midSim)).attr('y2', y(midSim)).attr('stroke', CHROME.axis);
 
       // Quadrant names: top pair in the margin (exact matches crowd the top edge)
       const q = { size: TYPE.annotation, weight: 600, color: INK.secondary };
-      addText(g, 0, -10, '↖ Short exact formulae', q);
-      addText(g, width, -10, 'Long verbatim quotations ↗', { ...q, anchor: 'end' });
-      addText(g, 6, height - 7, '↙ Faint echoes', { ...q, color: INK.muted });
-      addText(g, width - 6, height - 7, 'Long paraphrases ↘', { ...q, anchor: 'end', color: INK.muted });
+      addText(g, 0, -10, L('viz.ex.q1'), q);
+      addText(g, width, -10, L('viz.ex.q2'), { ...q, anchor: 'end' });
+      addText(g, 6, height - 7, L('viz.ex.q3'), { ...q, color: INK.muted });
+      addText(g, width - 6, height - 7, L('viz.ex.q4'), { ...q, anchor: 'end', color: INK.muted });
 
       bindPoints(
         g.append('g').selectAll<SVGCircleElement, Match>('circle.pt').data(ordered).join('circle')
@@ -155,7 +157,7 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
           .attr('cx', d => x(d.sourcePhrase.length))
           .attr('cy', d => y(d.similarity))
           .attr('r', d => rScale(d.length || 4) + (isSameMatch(selectedMatch, d) ? 2 : 0)),
-        () => ({ title: 'Length × similarity' })
+        () => ({ title: L('viz.ex.quadrant') })
       );
     } else {
       // Drift: X = position in α (%), Y = position in β minus position in α (percentage points)
@@ -165,13 +167,13 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
       const tPct = (d: Match) => (d.targetPosition / Math.max(1, targetLength)) * 100;
 
       g.append('rect').attr('x', 0).attr('y', y(10)).attr('width', width).attr('height', y(-10) - y(10)).attr('fill', '#f3f7fb');
-      drawAxes(x, y, d => `${d}%`, d => `${Number(d) > 0 ? '+' : ''}${d}`, `Position in ${clipText(witnessAlphaName, width - 80)} (%)`, 'Shift in β (pts)');
+      drawAxes(x, y, d => `${d}%`, d => `${Number(d) > 0 ? '+' : ''}${d}`, L('viz.ex.xPos', { w: clipText(witnessAlphaName, width - 80) }), L('viz.ex.yShift'));
       g.append('line').attr('x1', 0).attr('x2', width).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', CHROME.reference);
 
       const q = { size: TYPE.annotation, weight: 600, color: INK.secondary };
-      addText(g, 6, 12, '↑ Appears later in β', q);
-      addText(g, 6, height - 7, '↓ Appears earlier in β', q);
-      addText(g, width - 6, y(0) - 5, 'linear (±10)', { anchor: 'end', size: 9, color: INK.muted });
+      addText(g, 6, 12, L('viz.ex.later'), q);
+      addText(g, 6, height - 7, L('viz.ex.earlier'), q);
+      addText(g, width - 6, y(0) - 5, L('viz.ex.linear'), { anchor: 'end', size: 10.5, color: INK.muted });
       drawSimilarityLegend(g, width, -16, { anchor: 'end', width: 84 });
 
       g.append('g').selectAll<SVGLineElement, Match>('line.stem').data(ordered).join('line')
@@ -192,27 +194,27 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
         d => {
           const shift = tPct(d) - sPct(d);
           return {
-            title: 'Transposition drift',
-            subtitle: `Shift ${shift >= 0 ? '+' : ''}${shift.toFixed(1)} pts (α ${sPct(d).toFixed(0)}% → β ${tPct(d).toFixed(0)}%)`,
+            title: L('viz.ex.drift'),
+            subtitle: L('viz.ex.shift', { s: `${shift >= 0 ? '+' : ''}${shift.toFixed(1)}`, a: sPct(d).toFixed(0), b: tPct(d).toFixed(0) }),
           };
         }
       );
     }
 
     g.selectAll<SVGCircleElement, Match>('circle').filter(d => !!d && isSameMatch(selectedMatch, d as Match)).raise();
-  }, [matches, sourceLength, targetLength, selectedMatch, mode, witnessAlphaName, witnessBetaName, dims]);
+  }, [matches, sourceLength, targetLength, selectedMatch, mode, witnessAlphaName, witnessBetaName, dims, L]);
 
   return (
     <div className="w-full flex flex-col">
       <ChartControlsRow
         left={
           <SegmentedControl<ExplorerMode>
-            ariaLabel="Explorer view"
+            ariaLabel={L('viz.ex.view')}
             value={mode}
             onChange={setMode}
             options={[
-              { value: 'quadrant', label: 'Length × similarity' },
-              { value: 'drift', label: 'Transposition drift' },
+              { value: 'quadrant', label: L('viz.ex.quadrant') },
+              { value: 'drift', label: L('viz.ex.drift') },
             ]}
           />
         }
@@ -220,10 +222,10 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
           <>
             {matches.length > MAX_POINTS && (
               <span className="tabular-nums">
-                strongest {MAX_POINTS.toLocaleString()} of {matches.length.toLocaleString()} shown ·
+                {L('viz.ex.strongestShown', { n: MAX_POINTS.toLocaleString(), m: matches.length.toLocaleString() })}
               </span>
             )}
-            <span>Dot size = passage length in tokens</span>
+            <span>{L('viz.ex.dot')}</span>
           </>
         }
       />

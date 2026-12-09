@@ -34,11 +34,11 @@ const ExamplesMenu: React.FC<{
         aria-haspopup="listbox"
         aria-expanded={open}
         data-testid="examples-menu"
-        className="text-[11px] px-3 py-1.5 bg-white border border-gray-200 hover:border-academic-blue text-gray-700 hover:text-academic-blue rounded-md font-semibold transition-colors flex items-center gap-1.5 max-w-[320px]"
+        className="text-[0.75rem] px-3 py-1.5 bg-white border border-gray-200 hover:border-academic-blue text-gray-700 hover:text-academic-blue rounded-md font-semibold transition-colors flex items-center gap-1.5 max-w-[320px]"
       >
-        <span className="text-gray-400 font-normal">{tx(lang, 'ex.button')}:</span>
+        <span className="text-gray-500 font-normal">{tx(lang, 'ex.button')}:</span>
         <span className="truncate">{active ? examples[active]?.label : tx(lang, 'ex.choose')}</span>
-        <span className="text-gray-400 text-[9px]">▾</span>
+        <span className="text-gray-500 text-[0.6875rem]">▾</span>
       </button>
       {open && (
         <div role="listbox" className="absolute z-40 mt-1 left-0 w-[340px] max-w-[85vw] bg-white border border-gray-200 rounded-md shadow-xl py-1 max-h-[60vh] overflow-auto">
@@ -54,9 +54,9 @@ const ExamplesMenu: React.FC<{
               }}
               className={`w-full text-left px-3 py-1.5 hover:bg-amber-50 ${active === key ? 'bg-amber-50/70' : ''}`}
             >
-              <div className="text-[12px] font-semibold text-academic-blue">{ex.label}</div>
+              <div className="text-[0.8125rem] font-semibold text-academic-blue">{ex.label}</div>
               {ex.alphaName && ex.betaName && (
-                <div className="text-[10.5px] text-gray-500 truncate">
+                <div className="text-[0.75rem] text-gray-500 truncate">
                   {ex.alphaName} ↔ {ex.betaName}
                 </div>
               )}

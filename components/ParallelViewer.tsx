@@ -1,6 +1,7 @@
 import React, { memo, useState, useEffect, useRef, useMemo } from 'react';
 import { Token, Alignment, Match } from '../types';
 import { SELECTION, similarityColor } from './chartTheme';
+import { useTx } from '../services/uiLang';
 
 interface ParallelViewerProps {
   tokensA: Token[];
@@ -120,6 +121,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   fontSize = 15,
   onInspectMatch,
 }) => {
+  const L = useTx();
   const [syncScroll, setSyncScroll] = useState<boolean>(false);
   const [focusMatchesOnly, setFocusMatchesOnly] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -291,12 +293,12 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   return (
     <div className="flex flex-col h-full bg-white overflow-hidden">
       {/* Reader Control Bar */}
-      <div className="bg-slate-50 px-4 py-2 border-b border-gray-200 shrink-0 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+      <div className="bg-slate-50 px-4 py-2 border-b border-gray-200 shrink-0 flex flex-wrap items-center justify-between gap-2 text-[0.71875rem]">
         <div className="flex items-center gap-2 font-bold uppercase tracking-widest text-academic-blue">
           <svg className="w-3.5 h-3.5 text-academic-gold" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
           </svg>
-          Parallel Text Reader
+          {L('pv.title')}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -306,9 +308,10 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 ? 'bg-academic-blue text-white border-academic-blue'
                 : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
             }`}
-            title="Synchronize scrolling between Source and Target panes"
+            title={L('pv.sync.hint')}
+            aria-pressed={syncScroll}
           >
-            <span>⇅</span> Sync Scroll
+            <span aria-hidden="true">⇅</span> {L('pv.sync')}
           </button>
           <button
             onClick={() => setFocusMatchesOnly(f => !f)}
@@ -317,9 +320,10 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 ? 'bg-academic-gold text-white border-academic-gold'
                 : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
             }`}
-            title="Dim unmatched text so parallel passages stand out"
+            title={L('pv.focus.hint')}
+            aria-pressed={focusMatchesOnly}
           >
-            <span>◉</span> Focus Matches
+            <span aria-hidden="true">◉</span> {L('pv.focus')}
           </button>
         </div>
       </div>
@@ -331,18 +335,21 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
           {renderMinimap('A', tokensA)}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             <div className="bg-blue-50/50 px-4 py-2.5 border-b border-gray-200 shrink-0 flex justify-between items-center">
-              <span className="font-bold text-[11px] tracking-wide flex items-center gap-2 truncate" style={{ color: '#2563eb' }}>
+              <span className="font-bold text-[0.75rem] tracking-wide flex items-center gap-2 truncate" style={{ color: '#2563eb' }}>
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#2563eb' }} />
                 <span className="truncate">{witnessAlphaName}</span>
               </span>
-              <span className="text-gray-500 font-mono text-[9px] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
-                {tokensA.length.toLocaleString()} tokens
+              <span className="text-gray-500 font-mono text-[0.6875rem] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
+                {L('viz.nTokens', { n: tokensA.length.toLocaleString() })}
               </span>
             </div>
             <div
               ref={containerARef}
               onScroll={() => handlePaneScroll('A')}
-              className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar"
+              tabIndex={0}
+              role="region"
+              aria-label={witnessAlphaName}
+              className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar focus-ring-inset"
             >
               {renderTokens(modelA, 'A')}
             </div>
@@ -354,18 +361,21 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
           {renderMinimap('B', tokensB)}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             <div className="bg-amber-50/50 px-4 py-2.5 border-b border-gray-200 shrink-0 flex justify-between items-center">
-              <span className="font-bold text-[11px] tracking-wide flex items-center gap-2 truncate" style={{ color: '#d97706' }}>
+              <span className="font-bold text-[0.75rem] tracking-wide flex items-center gap-2 truncate" style={{ color: '#b45309' }}>
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#d97706' }} />
                 <span className="truncate">{witnessBetaName}</span>
               </span>
-              <span className="text-gray-500 font-mono text-[9px] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
-                {tokensB.length.toLocaleString()} tokens
+              <span className="text-gray-500 font-mono text-[0.6875rem] bg-white px-2 py-0.5 border border-gray-200 rounded-full shrink-0">
+                {L('viz.nTokens', { n: tokensB.length.toLocaleString() })}
               </span>
             </div>
             <div
               ref={containerBRef}
               onScroll={() => handlePaneScroll('B')}
-              className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar"
+              tabIndex={0}
+              role="region"
+              aria-label={witnessBetaName}
+              className="overflow-y-auto flex-1 p-5 sm:p-6 bg-white custom-scrollbar focus-ring-inset"
             >
               {renderTokens(modelB, 'B')}
             </div>
@@ -378,10 +388,10 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
         {selectedMatch ? (
           <>
             <div className="flex items-center gap-3 text-xs min-w-0 flex-1">
-              <span className="px-2 py-1 bg-academic-red text-white font-bold rounded text-[11px] font-mono shrink-0">
+              <span className="px-2 py-1 bg-academic-red text-white font-bold rounded text-[0.75rem] font-mono shrink-0">
                 {selectedMatch.similarity.toFixed(1)}%
               </span>
-              <span className="text-[10px] font-mono text-gray-500 shrink-0 hidden sm:inline">
+              <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0 hidden sm:inline">
                 S:{selectedMatch.sourcePosition} ↔ T:{selectedMatch.targetPosition}
               </span>
               <div className="truncate font-coptic text-academic-blue flex-1 bg-white px-3 py-1 border border-gray-200 rounded italic text-xs">
@@ -391,35 +401,36 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={handleCopyMatch}
-                className="px-2.5 py-1 text-[10px] font-semibold bg-white border border-gray-200 rounded hover:border-academic-blue text-gray-600 hover:text-academic-blue transition-colors"
-                title="Copy citation to clipboard"
+                className="px-2.5 py-1 text-[0.71875rem] font-semibold bg-white border border-gray-200 rounded hover:border-academic-blue text-gray-600 hover:text-academic-blue transition-colors"
+                title={L('pv.copy.hint')}
               >
-                {copied ? '✓ Copied' : 'Copy'}
+                {copied ? L('pv.copied') : L('pv.copy')}
               </button>
               {onInspectMatch && (
                 <button
                   onClick={() => onInspectMatch(selectedMatch)}
-                  className="px-2.5 py-1 text-[10px] font-semibold bg-academic-blue text-white rounded hover:bg-academic-lightBlue transition-colors"
+                  className="px-2.5 py-1 text-[0.71875rem] font-semibold bg-academic-blue text-white rounded hover:bg-academic-lightBlue transition-colors"
                 >
-                  Inspect Diff
+                  {L('pv.inspectDiff')}
                 </button>
               )}
               <button
                 onClick={() => onSelectMatch(null)}
-                className="px-2 py-1 text-[10px] font-semibold text-gray-400 hover:text-academic-red transition-colors"
-                title="Clear selection"
+                className="px-2 py-1 text-[0.71875rem] font-semibold text-gray-500 hover:text-academic-red transition-colors"
+                title={L('ui.clearSel')}
+                aria-label={L('ui.clearSel')}
               >
                 ✕
               </button>
             </div>
           </>
         ) : (
-          <div className="w-full flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[10px] text-gray-400 font-sans uppercase tracking-wider">
-            <span>Click highlighted text or minimap strips to jump</span>
+          <div className="w-full flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[0.71875rem] text-gray-500 font-sans uppercase tracking-wider">
+            <span>{L('pv.hint1')}</span>
             <span className="opacity-40">•</span>
-            <span>Hover words to reveal cross-links</span>
+            <span>{L('pv.hint2')}</span>
             <span className="opacity-40">•</span>
-            <span>Use ← / → keys to step matches</span>
+            <span>{L('pv.hint3')}</span>
           </div>
         )}
       </div>
@@ -439,6 +450,7 @@ const MinimapCanvas: React.FC<{
   onSelectMatch: (m: Match | null) => void;
   model: SideModel;
 }> = ({ side, total, matches, selectedMatch, onSelectMatch, model }) => {
+  const L = useTx();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [h, setH] = useState(0);
@@ -511,7 +523,7 @@ const MinimapCanvas: React.FC<{
       ref={wrapRef}
       onClick={onClick}
       className="w-4 bg-gray-100/90 relative h-full overflow-hidden border-r border-gray-200 cursor-crosshair shrink-0"
-      title="Click a strip to jump to that parallel passage"
+      title={L('pv.minimap')}
     >
       <canvas ref={canvasRef} className="block" />
     </div>

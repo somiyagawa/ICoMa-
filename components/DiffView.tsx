@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useTx } from '../services/uiLang';
 
 /**
  * DiffView — word/character-level inline diff for source vs target phrases.
@@ -95,14 +96,15 @@ const DiffView: React.FC<DiffViewProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text'
 }) => {
+  const L = useTx();
   const diff = useMemo(() => computeDiff(source, target), [source, target]);
 
   // Adaptive label size: scales with fontSize for fullscreen readability
-  const labelSize = Math.max(8, Math.round(fontSize * 0.55));
+  const labelSize = Math.max(11, Math.round(fontSize * 0.8));
   const isLarge = fontSize >= 16;
 
   // Truncate long witness names for compact display
-  const maxNameLen = isLarge ? 24 : 12;
+  const maxNameLen = isLarge ? 36 : 22;
   const shortAlpha = witnessAlphaName.length > maxNameLen ? witnessAlphaName.slice(0, maxNameLen - 1) + '…' : witnessAlphaName;
   const shortBeta = witnessBetaName.length > maxNameLen ? witnessBetaName.slice(0, maxNameLen - 1) + '…' : witnessBetaName;
 
@@ -115,10 +117,10 @@ const DiffView: React.FC<DiffViewProps> = ({
           <span className="text-academic-blue italic">"{source}"</span>
         </div>
         <div className={isLarge ? 'mb-3' : 'mb-1'}>
-          <span className="font-bold tracking-wider mr-1" style={{ fontSize: `${labelSize}px`, color: '#d97706' }} title={witnessBetaName}>{shortBeta}</span>
+          <span className="font-bold tracking-wider mr-1" style={{ fontSize: `${labelSize}px`, color: '#b45309' }} title={witnessBetaName}>{shortBeta}</span>
           <span className="font-coptic italic" style={{ color: '#92400e' }}>"{target}"</span>
         </div>
-        <div className="font-bold uppercase tracking-wider" style={{ fontSize: `${labelSize}px`, color: '#1e3a8a' }}>= Exact Match</div>
+        <div className="font-bold uppercase tracking-wider" style={{ fontSize: `${labelSize}px`, color: '#1e3a8a' }}>{L('diff.exact')}</div>
       </div>
     );
   }
@@ -132,12 +134,12 @@ const DiffView: React.FC<DiffViewProps> = ({
       </div>
       {/* Target line */}
       <div className={isLarge ? 'mb-3' : 'mb-1.5'}>
-        <span className="font-bold tracking-wider mr-1" style={{ fontSize: `${labelSize}px`, color: '#d97706' }} title={witnessBetaName}>{shortBeta}</span>
+        <span className="font-bold tracking-wider mr-1" style={{ fontSize: `${labelSize}px`, color: '#b45309' }} title={witnessBetaName}>{shortBeta}</span>
         <span className="font-coptic italic" style={{ color: '#92400e' }}>"{target}"</span>
       </div>
       {/* Inline diff */}
       <div className={`${isLarge ? 'mt-3 pt-3' : 'mt-1 pt-1'} border-t border-gray-100`}>
-        <span className="font-bold uppercase tracking-wider text-gray-400 mr-1" style={{ fontSize: `${labelSize}px` }}>Diff</span>
+        <span className="font-bold uppercase tracking-wider text-gray-500 mr-1" style={{ fontSize: `${labelSize}px` }}>{L('diff.label')}</span>
         <span className="font-coptic">
           {diff.map((seg, i) => {
             if (seg.type === 'equal') {
@@ -154,7 +156,7 @@ const DiffView: React.FC<DiffViewProps> = ({
                     borderRadius: '2px',
                     padding: '0 1px',
                   }}
-                  title={`Only in ${witnessAlphaName}`}
+                  title={L('diff.onlyIn', { w: witnessAlphaName })}
                 >{seg.text}</span>
               );
             }
@@ -169,7 +171,7 @@ const DiffView: React.FC<DiffViewProps> = ({
                   borderRadius: '2px',
                   padding: '0 1px',
                 }}
-                title={`Only in ${witnessBetaName}`}
+                title={L('diff.onlyIn', { w: witnessBetaName })}
               >{seg.text}</span>
             );
           })}

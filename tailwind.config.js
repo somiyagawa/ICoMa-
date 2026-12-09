@@ -17,7 +17,7 @@ export default {
           red: '#c9302c',
           blue: '#2c3e50',
           lightBlue: '#34495e',
-          gold: '#8b7355',
+          gold: '#7d6549',
           cream: '#fdfcfa',
           paper: '#f8f9fa',
         },

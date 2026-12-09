@@ -18,6 +18,7 @@ import {
   styleSvgRoot,
 } from './chartTheme';
 import { ChartControlsRow, ChipToggle } from './VizUI';
+import { useTx } from '../services/uiLang';
 
 interface HeatmapProps {
   matches: Match[];
@@ -31,17 +32,21 @@ interface HeatmapProps {
   witnessBetaName?: string;
 }
 
-const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => (
+const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => {
+  const L = useTx();
+  return (
   <button
     onClick={() => onClick(topic)}
-    className="text-gray-400 hover:text-academic-blue transition-colors focus:outline-none"
-    title="Help"
+    className="text-gray-500 hover:text-academic-blue transition-colors"
+    title={L('viz.help')}
+    aria-label={L('viz.help')}
   >
     <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   </button>
-);
+  );
+};
 
 /**
  * Position-correspondence matrix: one cell per match at (α position, β position),
@@ -61,6 +66,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
   witnessAlphaName = 'Source Text',
   witnessBetaName = 'Target Text',
 }) => {
+  const L = useTx();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [showDiagonal, setShowDiagonal] = useState(true);
@@ -194,7 +200,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
         crossV.attr('x1', curX(hit.sourcePosition)).attr('x2', curX(hit.sourcePosition));
         crossH.attr('y1', curY(hit.targetPosition)).attr('y2', curY(hit.targetPosition));
         crosshairG.style('display', null);
-        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: hit, title: 'Position correspondence' });
+        setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: hit, title: L('viz.posCorr') });
       })
       .on('mouseleave', () => {
         if (!useCanvas) return;
@@ -295,7 +301,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
           crossV.attr('x1', cx).attr('x2', cx);
           crossH.attr('y1', cy).attr('y2', cy);
           crosshairG.style('display', null);
-          setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: 'Position correspondence' });
+          setTooltip({ visible: true, x: event.clientX, y: event.clientY, match: d, title: L('viz.posCorr') });
         })
         .on('mousemove', event => {
           setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
@@ -345,37 +351,37 @@ const Heatmap: React.FC<HeatmapProps> = ({
     };
 
     // ---- Axis titles + legend (inside the SVG so exports keep them) ---------------
-    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipText(witnessAlphaName, width - 200), { suffix: 'token position →', size: 10 });
+    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipText(witnessAlphaName, width - 200), { suffix: L('viz.tokenPos'), size: 10 });
     const yTitle = rootG.append('g').attr('transform', `translate(${-34}, ${height}) rotate(-90)`);
-    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipText(witnessBetaName, height - 110), { suffix: 'token position →', size: 10 });
+    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipText(witnessBetaName, height - 110), { suffix: L('viz.tokenPos'), size: 10 });
     drawSimilarityLegend(rootG, width + margin.right - 4, height + 30, { anchor: 'end', width: 84 });
-  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName]);
+  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName, L]);
 
   return (
     <div className="w-full flex flex-col min-w-0">
       <ChartControlsRow
         left={
           <>
-            <ChipToggle active={showDiagonal} onClick={() => setShowDiagonal(d => !d)} title="Show the 1:1 line where linear re-use would fall">
-              1:1 diagonal
+            <ChipToggle active={showDiagonal} onClick={() => setShowDiagonal(d => !d)} title={L('viz.diagHint')}>
+              {L('viz.diag')}
             </ChipToggle>
             {zoomLevel > 1.05 && (
               <button
                 type="button"
                 onClick={() => zoomResetRef.current?.()}
-                className="px-2 py-1 rounded-md text-[10.5px] font-medium font-sans border border-slate-200 text-slate-600 hover:border-slate-300 tabular-nums"
+                className="px-2 py-1 rounded-md text-[0.75rem] font-medium font-sans border border-slate-200 text-slate-600 hover:border-slate-300 tabular-nums"
               >
-                Reset zoom · {zoomLevel.toFixed(1)}×
+                {L('viz.resetZoomN', { z: zoomLevel.toFixed(1) })}
               </button>
             )}
           </>
         }
         right={
           <>
-            <span className="hidden sm:inline">Scroll to zoom · drag to pan</span>
+            <span className="hidden sm:inline">{L('viz.zoomPan')}</span>
             {onHelpClick && (
               <span className="flex items-center gap-1.5">
-                <span className="text-slate-300">·</span> Axes
+                <span className="text-slate-300">·</span> {L('viz.axes')}
                 <HelpButton topic="heatmapAxisAlpha" onClick={onHelpClick} />
                 <HelpButton topic="heatmapAxisBeta" onClick={onHelpClick} />
               </span>
