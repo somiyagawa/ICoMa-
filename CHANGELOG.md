@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.9.1] - 2026-12-11
+### Fixed
+- **Menus stay inside the window** (reported by the author).
+  - The Display panel was anchored to the right edge of its button and so opened about 9 px past the left edge of the window on laptops; on tablets it was 52 px out and on phones 144 px.
+  - It now opens beside its button.
+  - A new hook, `components/useKeepInViewport.ts`, keeps it inside the window: when the panel would cross an edge it is shifted sideways, and when the window is too short its height is capped and it scrolls.
+  - The Examples menu uses the same hook.
+- **Phones**
+  - The bar for the selected match pushed the page about 20–35 px sideways. Its buttons now wrap onto a row of their own, and Previous and Next show only their arrows; their names stay in the accessible labels.
+  - The four result views are shown as a 2 × 2 grid, instead of a strip that had to be scrolled sideways to reach “Findings & Export”.
+  - The History panel is never wider than the screen.
+### Tests
+- New: `e2e/ui_r12_menus_in_window.py`.
+  - It opens every menu and panel at five window sizes: 1280 × 720, the same at 125 % interface size, 768 × 1024, 390 × 844 and 375 × 667.
+  - It checks that no positioned element crosses the window edge and that the page never scrolls sideways.
+  - It also checks that the four result views are visible on phones, and runs axe-core on the phone layout.
+
 ## [3.9.0] - 2026-12-11
 ### Added
 - **Review of matches** (`services/review.ts`, `components/Review.tsx`).

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Language } from '../services/i18n';
 import { tx } from '../services/i18nExtra';
+import { useKeepInViewport } from './useKeepInViewport';
 
 /** The sample texts, in a compact menu instead of a wall of buttons. */
 type Example = { label: string; alphaName?: string; betaName?: string };
@@ -13,6 +14,8 @@ const ExamplesMenu: React.FC<{
 }> = ({ lang, examples, active, onPick }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useKeepInViewport(list, open);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
@@ -41,7 +44,7 @@ const ExamplesMenu: React.FC<{
         <span className="text-gray-500 text-[0.6875rem]">▾</span>
       </button>
       {open && (
-        <div role="listbox" className="absolute z-40 mt-1 left-0 w-[340px] max-w-[85vw] bg-white border border-gray-200 rounded-md shadow-xl py-1 max-h-[60vh] overflow-auto">
+        <div ref={list} role="listbox" className="absolute z-40 mt-1 left-0 w-[340px] max-w-[calc(100vw-1rem)] bg-white border border-gray-200 rounded-md shadow-xl py-1 max-h-[60vh] overflow-auto">
           {(Object.entries(examples) as [string, Example][]).map(([key, ex]) => (
             <button
               key={key}

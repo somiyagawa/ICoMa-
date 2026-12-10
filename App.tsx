@@ -1949,7 +1949,7 @@ const App: React.FC = () => {
             <div data-testid="result-toolbar" className="md:sticky md:top-2 z-30 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5 scroll-mt-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Workspace Mode Tabs */}
-                <div role="tablist" aria-label={tx(lang, 'cmd.g.view')} className="flex items-center gap-1 bg-gray-100 p-1 rounded-md max-w-full overflow-x-auto custom-scrollbar">
+                <div role="tablist" aria-label={tx(lang, 'cmd.g.view')} data-testid="workspace-tabs" className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:items-center gap-1 bg-gray-100 p-1 rounded-md max-w-full sm:overflow-x-auto custom-scrollbar">
                   {([
                     { id: 'overview', label: tx(lang, 'tab.overview'), icon: '◫' },
                     { id: 'reader', label: tx(lang, 'tab.reader'), icon: '📖' },
@@ -1963,7 +1963,7 @@ const App: React.FC = () => {
                       onClick={() => switchTab(tab.id)}
                       title={`${tab.label} (${i + 1})`}
                       data-tab={tab.id}
-                      className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      className={`px-3 py-1.5 rounded text-xs font-semibold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:whitespace-nowrap shrink-0 ${
                         activeWorkspaceTab === tab.id
                           ? 'bg-academic-blue text-white shadow-sm'
                           : 'text-gray-600 hover:text-academic-blue hover:bg-white/70'
@@ -2086,7 +2086,7 @@ const App: React.FC = () => {
                       "{selectedMatch.sourcePhrase}" ↔ "{selectedMatch.targetPhrase}"
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0" data-testid="stepper-actions">
                     <div className="flex items-center rounded border border-gray-200 overflow-hidden mr-1" role="radiogroup" aria-label={tx(lang, 'rv.title')} data-testid="stepper-review">
                       {(['yes', 'maybe', 'no'] as const).map(v => {
                         const on = reviews[matchKey(selectedMatch)]?.v === v;
@@ -2108,10 +2108,10 @@ const App: React.FC = () => {
                         );
                       })}
                     </div>
-                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`}>← {tx(lang, 'ui.prev')}</button>
-                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`}>{tx(lang, 'ui.next')} →</button>
+                    <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`} aria-label={tx(lang, 'ui.prev')}>←<span className="hidden sm:inline"> {tx(lang, 'ui.prev')}</span></button>
+                    <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`} aria-label={tx(lang, 'ui.next')}><span className="hidden sm:inline">{tx(lang, 'ui.next')} </span>→</button>
                     <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[0.75rem] font-semibold">{tx(lang, 'ui.inspect')}</button>
-                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-500 hover:text-academic-red text-xs font-bold" title={`${tx(lang, 'ui.clearSel')} (Esc)`}>✕</button>
+                    <button onClick={() => setSelectedMatch(null)} className="px-2 py-1 rounded text-gray-500 hover:text-academic-red text-xs font-bold" title={`${tx(lang, 'ui.clearSel')} (Esc)`} aria-label={tx(lang, 'ui.clearSel')}>✕</button>
                   </div>
                 </div>
               )}
@@ -2403,6 +2403,13 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.9.1 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Menus stay in the window</strong>: the <strong>Display</strong> panel opened partly past the left edge of the window on most screens; it now opens beside its button and, like the Examples menu, moves sideways when it would cross an edge and scrolls when the window is short.</li>
+                  <li>On phones, the bar for the selected match no longer pushes the page sideways (its buttons move to a row of their own), all four result views are shown at once instead of in a strip that had to be scrolled, and the History panel fits narrow screens.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.9.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

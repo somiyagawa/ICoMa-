@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Language } from '../services/i18n';
 import { tx } from '../services/i18nExtra';
+import { useKeepInViewport } from './useKeepInViewport';
 
 /** Interface sizes offered (CSS --ui-scale: every rem-based size scales with it). */
 export const UI_SCALES = [0.9, 1, 1.12, 1.25] as const;
@@ -21,6 +22,8 @@ const DisplayMenu: React.FC<{
 }> = ({ lang, fonts, fontFamily, setFontFamily, fontSize, setFontSize, uiScale, setUiScale, onReset, autoCollapse, setAutoCollapse }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useKeepInViewport(panel, open);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
@@ -46,7 +49,7 @@ const DisplayMenu: React.FC<{
         <span className="hidden lg:inline">{tx(lang, 'disp.button')}</span>
       </button>
       {open && (
-        <div className="absolute right-0 mt-1.5 z-50 w-[18rem] bg-white text-academic-blue border border-gray-200 rounded-md shadow-xl p-3 flex flex-col gap-3 font-sans" data-testid="display-panel">
+        <div ref={panel} className="absolute left-0 mt-1.5 z-50 w-[18rem] max-w-[calc(100vw-1rem)] overflow-y-auto bg-white text-academic-blue border border-gray-200 rounded-md shadow-xl p-3 flex flex-col gap-3 font-sans" data-testid="display-panel">
           <div className="flex flex-col gap-1.5 text-[0.75rem] font-semibold">
             <span id="ui-scale-label">{tx(lang, 'disp.uiScale')}</span>
             <div role="radiogroup" aria-labelledby="ui-scale-label" className="grid grid-cols-4 rounded-md bg-slate-100 p-0.5" data-testid="ui-scale">

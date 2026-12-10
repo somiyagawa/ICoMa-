@@ -105,7 +105,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ onLoadSession, isOpen, onCl
       {/* Panel */}
       <div
         className="fixed right-0 top-0 bottom-0 z-[220] flex flex-col"
-        style={{ width: '384px', background: '#f8f7f4', boxShadow: '-4px 0 24px rgba(0,0,0,0.15)', borderLeft: '1px solid #e5e7eb' }}
+        style={{ width: 'min(384px, 100vw)', background: '#f8f7f4', boxShadow: '-4px 0 24px rgba(0,0,0,0.15)', borderLeft: '1px solid #e5e7eb' }}
       >
         {/* Header */}
         <div className="px-5 py-4 border-b border-gray-200 flex justify-between items-center" style={{ background: '#fff' }}>
