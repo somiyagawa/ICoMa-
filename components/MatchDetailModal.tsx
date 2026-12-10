@@ -3,6 +3,9 @@ import { formatE } from '../services/sia';
 import { Match, Token } from '../types';
 import DiffView from './DiffView';
 import { useTx } from '../services/uiLang';
+import { useWorkspace } from '../services/workspace';
+import { citeMatch, matchRefs } from '../services/refs';
+import { ReviewControls } from './Review';
 
 interface MatchDetailModalProps {
   match: Match | null;
@@ -37,25 +40,37 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
 }) => {
   const L = useTx();
   const [copied, setCopied] = useState(false);
+  const { refA, refB, setReview } = useWorkspace();
 
   useEffect(() => {
     if (!match) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') return onClose();
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowLeft' && onPrev) onPrev();
       if (e.key === 'ArrowRight' && onNext) onNext();
+      // Review from the keyboard: Y accept, U uncertain, N reject — then on to the next match
+      const v = ({ y: 'yes', u: 'maybe', n: 'no' } as const)[e.key.toLowerCase() as 'y' | 'u' | 'n'];
+      if (v) {
+        e.preventDefault();
+        setReview(match, { v });
+        onNext?.();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [match, onClose, onPrev, onNext]);
+  }, [match, onClose, onPrev, onNext, setReview]);
 
   if (!match) return null;
 
+  const refs = matchRefs(match, refA, refB);
   const ctxA = getContextSnippet(tokensA, match.sourcePosition, match.length || 4);
   const ctxB = getContextSnippet(tokensB, match.targetPosition, match.length || 4);
 
   const handleCopy = () => {
-    const text = `[${match.similarity.toFixed(1)}% Similarity${match.evalue !== undefined ? `, E = ${formatE(match.evalue)}` : ''}]\n${witnessAlphaName} (pos ${match.sourcePosition}): "${match.sourcePhrase}"\n${witnessBetaName} (pos ${match.targetPosition}): "${match.targetPhrase}"`;
+    const text = citeMatch(match, witnessAlphaName, witnessBetaName, refA, refB, match.evalue !== undefined ? formatE(match.evalue) : undefined);
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -129,12 +144,13 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 bg-academic-cream">
+          <ReviewControls m={match} />
           {/* Side-by-side Context */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="flex flex-col">
               <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-blue-200">
                 <span className="text-blue-700 truncate">{witnessAlphaName}</span>
-                <span className="font-mono text-[0.71875rem] text-gray-500">{L('md.token', { n: match.sourcePosition })}</span>
+                <span className="font-sans tabular-nums text-[0.75rem] text-gray-600" data-testid="ref-a">{refs.a ? `${refs.a} · ` : ''}{L('md.token', { n: match.sourcePosition + 1 })}</span>
               </div>
               <div className="bg-white p-4 rounded-md border border-blue-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
                 {ctxA ? (
@@ -154,7 +170,7 @@ const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
             <div className="flex flex-col">
               <div className="flex items-center justify-between text-xs font-bold mb-2 pb-1 border-b border-amber-200">
                 <span className="text-amber-700 truncate">{witnessBetaName}</span>
-                <span className="font-mono text-[0.71875rem] text-gray-500">{L('md.token', { n: match.targetPosition })}</span>
+                <span className="font-sans tabular-nums text-[0.75rem] text-gray-600" data-testid="ref-b">{refs.b ? `${refs.b} · ` : ''}{L('md.token', { n: match.targetPosition + 1 })}</span>
               </div>
               <div className="bg-white p-4 rounded-md border border-amber-100 shadow-sm flex-1 font-coptic text-base leading-relaxed">
                 {ctxB ? (

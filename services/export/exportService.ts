@@ -225,6 +225,10 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
         )
       );
       put('CITATION.cff', strToU8(m.citation.cff));
+      if (m.reviews && Object.keys(m.reviews).length) {
+        // the review of every match (not only those in scope), so that re-opening the package restores it
+        put('review.json', strToU8(JSON.stringify({ format: 'icoma-review', version: 1, key: 'alphaStart+alphaLength:betaStart+betaLength (0-based tokens)', reviews: m.reviews }, null, 1)));
+      }
       status('report');
       put('report/report.html', strToU8(buildHtmlReport(m)));
       put('report/report.md', strToU8(buildMarkdownReport(m, { figurePath: '../figures/' })));

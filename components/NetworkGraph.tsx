@@ -3,7 +3,7 @@ import * as d3 from 'd3';
 import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
-import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipText, drawSimilarityLegend, similarityColor, styleSvgRoot } from './chartTheme';
+import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipText, drawSimilarityLegend, estTextW, similarityColor, styleSvgRoot } from './chartTheme';
 import { ChartControlsRow, ChipToggle, SegmentedControl } from './VizUI';
 import { useTx } from '../services/uiLang';
 
@@ -175,7 +175,10 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     simulation.stop();
     const settleTicks = Math.ceil(Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay()));
     for (let i = 0; i < settleTicks; i++) simulation.tick();
-    simulation.on('end', () => setIsPaused(true));
+    simulation.on('end', () => {
+      setIsPaused(true);
+      updateLabelsRef.current?.();
+    });
     setIsPaused(true);
 
     // Adjacency lookup for hover highlighting
@@ -249,8 +252,8 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
             color: d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta,
           },
           lines: [
-            { label: 'Connections (degree)', value: String(d.degree) },
-            { label: 'Click node', value: 'Inspect best match', color: '#93c5fd' },
+            { label: L('viz.net.degree'), value: String(d.degree) },
+            { label: L('viz.net.clickNode'), value: L('viz.net.inspectBest'), color: '#93c5fd' },
           ],
         });
       })
@@ -315,23 +318,44 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     // matches (degree ≥ 2), the selection and the hovered neighbourhood are named;
     // zooming in past 1.3× reveals every label.
     let hoverIds = new Set<string>();
+    // Label boxes in graph coordinates (labels scale with the zoom, so overlaps do not depend on it)
+    const labelBox = new Map<string, { w: number; h: number }>();
+    nodes.forEach((d: any) => {
+      const s = d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label;
+      labelBox.set(d.id, { w: estTextW(s, 10.5) + 6, h: 14 });
+    });
+    // Greedy placement: the selection and the hovered neighbourhood first, then the most connected
+    // and most similar phrases; a label that would overlap one already placed stays hidden.
     const updateLabels = () => {
       const sel = selectedRef.current;
       const selIds = sel ? new Set([`A::${sel.sourcePhrase}`, `B::${sel.targetPhrase}`]) : new Set<string>();
-      label.style('display', (d: any) =>
-        showLabelsRef.current && (zoomK >= 1.3 || d.degree >= 2 || selIds.has(d.id) || hoverIds.has(d.id)) ? null : 'none'
-      );
+      if (!showLabelsRef.current) {
+        label.style('display', 'none');
+        return;
+      }
+      const force = (d: any) => selIds.has(d.id) || hoverIds.has(d.id);
+      const cand = (nodes as any[]).filter(d => zoomK >= 1.3 || d.degree >= 2 || force(d));
+      cand.sort((a, b) => (force(b) ? 1 : 0) - (force(a) ? 1 : 0) || b.degree - a.degree || b.maxSim - a.maxSim);
+      const placed: number[][] = [];
+      const show = new Set<string>();
+      for (const d of cand) {
+        const s = labelBox.get(d.id)!;
+        const x0 = (d.x ?? 0) - s.w / 2;
+        const y0 = (d.y ?? 0) + radiusFor(d) + 10 - s.h + 3;
+        const x1 = x0 + s.w;
+        const y1 = y0 + s.h;
+        if (!force(d) && placed.some(p => x0 < p[2] && x1 > p[0] && y0 < p[3] && y1 > p[1])) continue;
+        placed.push([x0, y0, x1, y1]);
+        show.add(d.id);
+      }
+      label.style('display', (d: any) => (show.has(d.id) ? null : 'none'));
     };
     updateLabelsRef.current = updateLabels;
 
-    const labelWidths = new Map<string, { w: number; h: number }>();
-    label.each(function (this: SVGTextElement, d: any) {
-      const bbox = this.getBBox();
-      labelWidths.set(d.id, { w: bbox.width + 6, h: bbox.height + 2 });
-    });
 
-
+    let tickN = 0;
     const ticked = () => {
+      if (++tickN % 6 === 0) updateLabels();
       link
         .attr('x1', (d: any) => d.source.x)
         .attr('y1', (d: any) => d.source.y)
@@ -356,7 +380,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       nodes.forEach((n: any) => {
         const r = radiusFor(n);
-        const half = Math.max(r, (showLabels ? labelWidths.get(n.id)?.w || 0 : 0) / 2);
+        const half = Math.max(r, (showLabels ? labelBox.get(n.id)?.w || 0 : 0) / 2);
         x0 = Math.min(x0, n.x - half);
         x1 = Math.max(x1, n.x + half);
         y0 = Math.min(y0, n.y - r);

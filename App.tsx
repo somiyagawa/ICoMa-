@@ -47,6 +47,9 @@ import CommandPalette, { type Command } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useTx } from './services/uiLang';
 import { setChartLang } from './components/chartTheme';
+import { buildRefIndex } from './services/refs';
+import { countReviews, loadReviews, matchKey, passesReview, saveReviews, VERDICT_STYLE, witnessesHash, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
+import { WorkspaceProvider, type Workspace } from './services/workspace';
 import { useToasts, ToastStack } from './components/Toasts';
 
 const EXAMPLES = {
@@ -509,6 +512,11 @@ const App: React.FC = () => {
   const matchTableRef = useRef<HTMLDivElement>(null);
   const [matchSearch, setMatchSearch] = useState('');
   const [simFilter, setSimFilter] = useState<'all' | 'exact' | 'high' | 'low'>('all');
+  // The scholar's review of the matches (accept / uncertain / reject + note), stored per pair of witnesses
+  const [reviews, setReviews] = useState<Reviews>({});
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
+  const [excludeRejected, setExcludeRejected] = useState(true);
+  const reviewHashRef = useRef<string | null>(null);
   const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length' | 'evalue'>('similarity');
   const [detailModalMatch, setDetailModalMatch] = useState<Match | null>(null);
   const [activeExampleKey, setActiveExampleKey] = useState<string | null>(null);
@@ -666,14 +674,17 @@ const App: React.FC = () => {
         ...(result.tokensA.length + result.tokensB.length > HISTORY_FULL_LIMIT
           ? { summary: { matches: result.matches.length, meanSimilarity: result.stats.meanSimilarity, tokensA: result.tokensA.length, tokensB: result.tokensB.length } }
           : { result: compactForHistory(result) }),
+        ...(Object.keys(reviews).length ? { reviews } : {}),
       });
       notify(t(lang, 'Session saved to history'), { label: t(lang, 'History'), run: () => setIsHistoryOpen(true) });
     } catch (err) {
       console.error('Failed to save session:', err);
     }
-  }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, lang]);
+  }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, lang, reviews]);
 
   const handleLoadSession = useCallback((session: HistorySession) => {
+    if (session.reviews && Object.keys(session.reviews).length) saveReviews(witnessesHash(session.sourceText, session.targetText), session.reviews);
+    reviewHashRef.current = null; // load the reviews of the restored pair
     setSourceText(session.sourceText);
     setTargetText(session.targetText);
     setConfig(session.config);
@@ -727,6 +738,8 @@ const App: React.FC = () => {
     return figures;
   }, []);
 
+  // Only a review filter makes the list depend on the reviews (a verdict must not recompute the findings)
+  const reviewsForFilter = reviewFilter === 'all' ? null : reviews;
   const sortedMatches = useMemo(() => {
     if (!result) return [];
     let list = [...result.matches];
@@ -740,6 +753,7 @@ const App: React.FC = () => {
         m => m.sourcePhrase.toLowerCase().includes(q) || m.targetPhrase.toLowerCase().includes(q)
       );
     }
+    if (reviewFilter !== 'all' && reviewsForFilter) list = list.filter(m => passesReview(m, reviewsForFilter, reviewFilter));
 
     if (sortBy === 'similarity') list.sort((a, b) => b.similarity - a.similarity);
     else if (sortBy === 'source') list.sort((a, b) => a.sourcePosition - b.sourcePosition);
@@ -748,7 +762,48 @@ const App: React.FC = () => {
     else if (sortBy === 'evalue') list.sort((a, b) => (a.evalue ?? Infinity) - (b.evalue ?? Infinity) || b.similarity - a.similarity);
 
     return list;
-  }, [result, simFilter, matchSearch, sortBy]);
+  }, [result, simFilter, matchSearch, sortBy, reviewFilter, reviewsForFilter]);
+
+  // ── Review and references ─────────────────────────────────────────────────
+  // A new result: remember the texts it was computed from (for line references) and
+  // load the reviews stored for this pair of witnesses.
+  // The texts a result was computed from, captured in the render that first shows it
+  // (no extra render: long witnesses make every render of the reader count).
+  const resultTextsRef = useRef<{ r: AnalysisResult | null; a: string; b: string }>({ r: null, a: '', b: '' });
+  if (resultTextsRef.current.r !== result) resultTextsRef.current = { r: result, a: sourceText, b: targetText };
+  useEffect(() => {
+    if (!result) return;
+    const { a, b } = resultTextsRef.current;
+    const h = witnessesHash(a, b);
+    if (h !== reviewHashRef.current) {
+      reviewHashRef.current = h;
+      const loaded = loadReviews(h);
+      // nothing stored and nothing shown: keep the same object, so nothing re-renders
+      setReviews(prev => (Object.keys(prev).length === 0 && Object.keys(loaded).length === 0 ? prev : loaded));
+    }
+  }, [result]);
+  useEffect(() => {
+    const h = reviewHashRef.current;
+    if (!h) return;
+    const id = window.setTimeout(() => saveReviews(h, reviews), 300);
+    return () => window.clearTimeout(id);
+  }, [reviews]);
+  const refA = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.a, result.tokensA) : null), [result]);
+  const refB = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.b, result.tokensB) : null), [result]);
+  const setReview = useCallback((m: Match, patch: Partial<Omit<Review, 't'>>) => {
+    setReviews(prev => {
+      const k = matchKey(m);
+      const next: Review = { ...(prev[k] ?? { t: 0 }), ...patch, t: Date.now() };
+      if (!next.v) delete next.v;
+      if (!next.note) delete next.note;
+      const out = { ...prev };
+      if (!next.v && !next.note) delete out[k];
+      else out[k] = next;
+      return out;
+    });
+  }, []);
+  const reviewCounts = useMemo(() => (result ? countReviews(result.matches, reviews) : null), [result, reviews]);
+  const workspace = useMemo<Workspace>(() => ({ refA, refB, reviews, setReview }), [refA, refB, reviews, setReview]);
 
   // Passage-level findings follow the current filter; deferred so typing in the
   // search box never waits for them.
@@ -767,14 +822,32 @@ const App: React.FC = () => {
     const parts: string[] = [];
     if (simFilter !== 'all') parts.push(`similarity ${simFilter === 'exact' ? '≥95%' : simFilter === 'high' ? '80–94%' : '<80%'}`);
     if (matchSearch.trim()) parts.push(`search "${matchSearch.trim()}"`);
+    if (reviewFilter !== 'all') parts.push(`review: ${reviewFilter === 'open' ? 'not yet reviewed' : reviewFilter === 'yes' ? 'accepted' : reviewFilter === 'maybe' ? 'uncertain' : 'rejected'}`);
     return parts.length ? `filtered: ${parts.join(', ')}` : undefined;
-  }, [simFilter, matchSearch]);
+  }, [simFilter, matchSearch, reviewFilter]);
+  /** Matches that go into exports: the current list, without rejected matches unless asked to keep them. */
+  const dropRejected = useCallback(
+    (list: readonly Match[]) => (excludeRejected && reviewCounts?.no ? list.filter(m => reviews[matchKey(m)]?.v !== 'no') : list),
+    [excludeRejected, reviewCounts, reviews]
+  );
+  const reviewNote = useCallback(
+    (list: readonly Match[], kept: readonly Match[]) => {
+      if (!reviewCounts?.reviewed) return undefined;
+      const c = countReviews(list, reviews);
+      const dropped = list.length - kept.length;
+      return `review: ${c.reviewed} of ${c.total} matches reviewed (${c.yes} accepted, ${c.maybe} uncertain, ${c.no} rejected)${dropped ? `; ${dropped} rejected left out` : ''}`;
+    },
+    [reviewCounts, reviews]
+  );
 
   // Quick exports from the match table: current filter, no figures
   const quickExport = useCallback(
     async (format: ExportFormat) => {
       if (!result || !insights) return;
       try {
+        const kept = dropRejected(sortedMatches);
+        const ins = kept === sortedMatches ? insights : computeInsights(kept, result.tokensA, result.tokensB);
+        const notes = [exportScope, reviewNote(sortedMatches, kept)].filter(Boolean);
         const model = buildReportModel({
           lang,
           witnessA: witnessAlphaName,
@@ -783,19 +856,22 @@ const App: React.FC = () => {
           textB: targetText,
           config,
           result,
-          matches: sortedMatches,
-          scopeNote: exportScope,
-          insights,
+          matches: kept,
+          scopeNote: notes.length ? notes.join('; ') : undefined,
+          insights: ins,
           figures: [],
           ai: aiAnalysisResults,
+          refA,
+          refB,
+          reviews,
         });
-        const diffs = format === 'csv-matches' ? new Map() : passageDiffs(insights.passages, result.tokensA, result.tokensB);
+        const diffs = format === 'csv-matches' ? new Map() : passageDiffs(ins.passages, result.tokensA, result.tokensB);
         saveBlob(await produce(format, { model, diffs, stem: safeStem(witnessAlphaName, witnessBetaName) }));
       } catch (e) {
         alert(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }));
       }
     },
-    [result, insights, lang, witnessAlphaName, witnessBetaName, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults]
+    [result, insights, lang, witnessAlphaName, witnessBetaName, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults, dropRejected, reviewNote, refA, refB, reviews]
   );
   const exportActions = useMemo(
     () => [
@@ -824,6 +900,18 @@ const App: React.FC = () => {
     }
   }, [sortedMatches, selectedMatchIdx]);
 
+  /** Review the selected match (Y / U / N) and move on to the next one in the list. */
+  const reviewSelected = useCallback(
+    (v: Verdict) => {
+      if (selectedMatchIdx < 0) return;
+      const m = sortedMatches[selectedMatchIdx];
+      const next = sortedMatches[selectedMatchIdx + 1] ?? (reviewFilter !== 'all' ? sortedMatches[selectedMatchIdx - 1] : undefined);
+      setReview(m, { v });
+      if (next) setSelectedMatch(next);
+    },
+    [selectedMatchIdx, sortedMatches, reviewFilter, setReview]
+  );
+
   const handleSwapTexts = () => {
     setSourceText(targetText);
     setTargetText(sourceText);
@@ -848,6 +936,10 @@ const App: React.FC = () => {
       setWitnessBetaName(s.witnessB.name);
       setEditFull({ A: false, B: false });
       if (s.config) setConfig(prev => sanitizeConfig(prev, s.config));
+      if (s.reviews && Object.keys(s.reviews).length) {
+        saveReviews(witnessesHash(s.witnessA.text, s.witnessB.text), s.reviews);
+        reviewHashRef.current = null; // reload them when the collation has run
+      }
       setActiveExampleKey(null);
       lastImportRef.current = {};
       setImportNotice({ session: { tone: 'ok', text: tx(lang, 'imp.session', { v: s.version ?? '' }), details: [] } });
@@ -1041,6 +1133,12 @@ const App: React.FC = () => {
           setShowExport(true);
           return;
         }
+        const v = ({ y: 'yes', u: 'maybe', n: 'no' } as const)[e.key.toLowerCase() as 'y' | 'u' | 'n'];
+        if (v && selectedMatch) {
+          e.preventDefault();
+          reviewSelected(v);
+          return;
+        }
       }
 
       if (e.key === 'ArrowRight' && sortedMatches.length > 0) {
@@ -1055,7 +1153,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch, showPalette, showExport, result]);
+  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch, showPalette, showExport, result, reviewSelected]);
 
   // Track fullscreen state for Match Gallery
   useEffect(() => {
@@ -1110,12 +1208,26 @@ const App: React.FC = () => {
   };
 
   const clearTexts = () => {
+    const before = { a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName, ex: activeExampleKey };
     setSourceText('');
     setTargetText('');
     setActiveExampleKey(null);
     setImportNotice({});
     lastImportRef.current = {};
     setDraftRestored(null);
+    if (before.a || before.b) {
+      // one click back: clearing two long witnesses by mistake is costly
+      notify(tx(lang, 'ui.cleared'), {
+        label: tx(lang, 'ui.undo'),
+        run: () => {
+          setSourceText(before.a);
+          setTargetText(before.b);
+          setWitnessAlphaName(before.an);
+          setWitnessBetaName(before.bn);
+          setActiveExampleKey(before.ex);
+        },
+      }, 9000, 'clear');
+    }
   };
 
   const applyPreset = (id: PresetId, patch: Partial<AnalysisConfig>) => {
@@ -1149,7 +1261,32 @@ const App: React.FC = () => {
         { id: 'next', group: g('view'), label: tx(lang, 'ui.next'), keys: '→', run: () => handleStepMatch(1) },
         { id: 'prev', group: g('view'), label: tx(lang, 'ui.prev'), keys: '←', run: () => handleStepMatch(-1) },
         { id: 'export', group: g('results'), label: tx(lang, 'xc.title'), keys: 'E', run: () => setShowExport(true) },
-        { id: 'save', group: g('results'), label: t(lang, 'Save Session'), run: handleSaveSession }
+        { id: 'save', group: g('results'), label: t(lang, 'Save Session'), run: handleSaveSession },
+        {
+          id: 'rv-start',
+          group: g('review'),
+          label: tx(lang, 'rv.start'),
+          hint: tx(lang, 'rv.start.hint'),
+          run: () => {
+            const first = sortedMatches.find(m => !reviews[matchKey(m)]?.v);
+            if (first) locateInReader(first);
+          },
+          disabled: !reviewCounts || reviewCounts.reviewed >= reviewCounts.total,
+        },
+        ...(['yes', 'maybe', 'no'] as const).map(v => ({
+          id: `rv-${v}`,
+          group: g('review'),
+          label: tx(lang, `rv.cmd.${v}`),
+          keys: v === 'yes' ? 'Y' : v === 'maybe' ? 'U' : 'N',
+          run: () => reviewSelected(v),
+          disabled: !selectedMatch,
+        })),
+        ...(['all', 'open', 'yes', 'maybe', 'no'] as const).map(f => ({
+          id: `rv-f-${f}`,
+          group: g('review'),
+          label: `${tx(lang, 'rv.filter')}: ${tx(lang, `rv.f.${f}`, { n: f === 'all' ? 0 : f === 'open' ? (reviewCounts ? reviewCounts.total - reviewCounts.reviewed : 0) : reviewCounts?.[f] ?? 0 })}`,
+          run: () => setReviewFilter(f),
+        }))
       );
     }
     list.push(
@@ -1177,6 +1314,7 @@ const App: React.FC = () => {
 
   return (
     <LangContext.Provider value={lang}>
+    <WorkspaceProvider value={workspace}>
     <div className="min-h-screen bg-academic-cream text-academic-blue pb-20 flex flex-col" style={{ fontFamily: fontFamily }}>
       {apiSetup && <ApiSetupScreen lang={lang} mode={apiSetup} onClose={() => setApiSetup(false)} />}
       {showExport && result && (
@@ -1193,6 +1331,14 @@ const App: React.FC = () => {
           ai={aiAnalysisResults}
           captureFigures={captureFigures}
           onClose={() => setShowExport(false)}
+          refA={refA}
+          refB={refB}
+          reviews={reviews}
+          dropRejected={dropRejected}
+          reviewNote={reviewNote}
+          rejectedCount={reviewCounts?.no ?? 0}
+          excludeRejected={excludeRejected}
+          setExcludeRejected={setExcludeRejected}
         />
       )}
       {showOnboarding && !apiSetup && (
@@ -1572,7 +1718,7 @@ const App: React.FC = () => {
                       <div className="grid grid-cols-1 gap-4 mt-3" data-testid="advanced-body">
                   <div>
                     <label className="block text-[0.75rem] font-bold text-academic-blue mb-1.5 uppercase">{t(lang, 'Analysis Algorithm')}</label>
-                    <select value={config.algorithm} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
+                    <select value={config.algorithm} aria-label={t(lang, 'Analysis Algorithm')} onChange={(e) => setConfig({ ...config, algorithm: e.target.value as any })} className="w-full p-2.5 border border-gray-200 rounded-md text-xs bg-white focus:ring-2 focus:ring-academic-gold/30 focus:border-academic-gold outline-none shadow-sm">
                       <option value="sia">{tx(lang, 'algo.sia')}</option>
                       <option value="smith-waterman">{t(lang, 'Smith-Waterman (Local Alignment)')}</option>
                       <option value="coptic-aware">{t(lang, 'Coptic-Aware (Vowel & Mark Norm)')}</option>
@@ -1621,7 +1767,7 @@ const App: React.FC = () => {
                         <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: <span className="font-mono text-academic-gold">{config.threshold}%</span></label>
                         <HelpButton topic="threshold" onClick={setActiveHelpModal} />
                       </div>
-                      <input type="range" min="20" max="100" value={config.threshold} onChange={(e) => setConfig({ ...config, threshold: Number(e.target.value) })} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-academic-gold" />
+                      <input type="range" min="20" max="100" value={config.threshold} aria-label={t(lang, 'Similarity Threshold')} aria-valuetext={`${config.threshold}%`} onChange={(e) => setConfig({ ...config, threshold: Number(e.target.value) })} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-academic-gold" />
                       <div className="flex justify-between text-[0.6875rem] font-mono text-gray-500 mt-1">
                         <span>20% Loose</span>
                         <span>60%</span>
@@ -1633,7 +1779,7 @@ const App: React.FC = () => {
                         <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
                         <HelpButton topic="nsize" onClick={setActiveHelpModal} />
                       </div>
-                      <input type="number" min="1" max="20" value={config.windowSize} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
+                      <input type="number" min="1" max="20" value={config.windowSize} aria-label={t(lang, 'N-Size / Window Size')} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
                     </div>
                   </div>
                   )}
@@ -1888,7 +2034,37 @@ const App: React.FC = () => {
                     <option value="length">{tx(lang, 'sort.length')}</option>
                   </select>
 
-                  <span className="text-[0.71875rem] font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded">
+                  {/* Review filter and progress */}
+                  <select
+                    value={reviewFilter}
+                    onChange={e => setReviewFilter(e.target.value as ReviewFilter)}
+                    className="text-[0.75rem] bg-white border border-gray-200 rounded-md px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-academic-blue cursor-pointer"
+                    title={tx(lang, 'rv.filter')}
+                    aria-label={tx(lang, 'rv.filter')}
+                    data-testid="review-filter"
+                  >
+                    <option value="all">{tx(lang, 'rv.f.all')}</option>
+                    <option value="open">{tx(lang, 'rv.f.open', { n: reviewCounts ? reviewCounts.total - reviewCounts.reviewed : 0 })}</option>
+                    <option value="yes">{tx(lang, 'rv.f.yes', { n: reviewCounts?.yes ?? 0 })}</option>
+                    <option value="maybe">{tx(lang, 'rv.f.maybe', { n: reviewCounts?.maybe ?? 0 })}</option>
+                    <option value="no">{tx(lang, 'rv.f.no', { n: reviewCounts?.no ?? 0 })}</option>
+                  </select>
+                  {!!reviewCounts?.reviewed && (
+                    <span
+                      className="flex items-center gap-1.5 text-[0.71875rem] text-gray-600"
+                      title={tx(lang, 'rv.progress.title', { y: reviewCounts.yes, m: reviewCounts.maybe, n: reviewCounts.no })}
+                      data-testid="review-progress"
+                    >
+                      <span className="w-16 h-1.5 rounded-full bg-gray-100 overflow-hidden flex" aria-hidden="true">
+                        <span style={{ width: `${(reviewCounts.yes / Math.max(1, reviewCounts.total)) * 100}%`, background: '#16a34a' }} />
+                        <span style={{ width: `${(reviewCounts.maybe / Math.max(1, reviewCounts.total)) * 100}%`, background: '#d97706' }} />
+                        <span style={{ width: `${(reviewCounts.no / Math.max(1, reviewCounts.total)) * 100}%`, background: '#dc2626' }} />
+                      </span>
+                      <span className="font-mono tabular-nums">{tx(lang, 'rv.progress', { r: reviewCounts.reviewed, n: reviewCounts.total })}</span>
+                    </span>
+                  )}
+
+                  <span className="text-[0.71875rem] font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded" data-testid="match-count">
                     {sortedMatches.length} / {result.matches.length}
                   </span>
                 </div>
@@ -1911,6 +2087,27 @@ const App: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center rounded border border-gray-200 overflow-hidden mr-1" role="radiogroup" aria-label={tx(lang, 'rv.title')} data-testid="stepper-review">
+                      {(['yes', 'maybe', 'no'] as const).map(v => {
+                        const on = reviews[matchKey(selectedMatch)]?.v === v;
+                        const st = VERDICT_STYLE[v];
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            data-verdict={v}
+                            onClick={() => (on ? setReview(selectedMatch, { v: undefined }) : reviewSelected(v))}
+                            title={`${tx(lang, `rv.${v}`)} (${v === 'yes' ? 'Y' : v === 'maybe' ? 'U' : 'N'})`}
+                            className="w-7 h-7 text-[0.8125rem] font-bold border-r last:border-r-0 border-gray-200"
+                            style={on ? { color: st.fg, background: st.bg } : { color: '#64748b', background: '#fff' }}
+                          >
+                            {st.icon}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <button onClick={() => handleStepMatch(-1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.prev')} (←)`}>← {tx(lang, 'ui.prev')}</button>
                     <button onClick={() => handleStepMatch(1)} className="px-2.5 py-1 rounded border border-gray-200 bg-white hover:border-academic-blue text-[0.75rem] font-semibold text-gray-700" title={`${tx(lang, 'ui.next')} (→)`}>{tx(lang, 'ui.next')} →</button>
                     <button onClick={() => setDetailModalMatch(selectedMatch)} className="px-2.5 py-1 rounded bg-academic-blue text-white hover:bg-academic-lightBlue text-[0.75rem] font-semibold">{tx(lang, 'ui.inspect')}</button>
@@ -2207,6 +2404,16 @@ const App: React.FC = () => {
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.9.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Review the matches</strong>: mark each candidate as accepted, uncertain or rejected and add a note — in the match inspector, from the stepper, or with the keys Y / U / N, each of which moves on to the next match. The gallery and the match table show the verdicts; a filter shows only unreviewed, accepted, uncertain or rejected matches, and a bar shows the progress. The palette (⌘K) can start a review at the first unreviewed match.</li>
+                  <li>Reviews are kept in the browser for each pair of witnesses and come back after a reload or a new run with other parameters (wherever the same alignment is found again); saved sessions and research packages carry them too (<code>review.json</code>).</li>
+                  <li>Exports (CSV, Excel, JSON) add the verdict and the note of each match, and leave out rejected matches unless you keep them (Export → “Leave out rejected matches”); the scope line of the reports states how many were reviewed and left out.</li>
+                  <li><strong>Citable references</strong>: when a witness has line breaks, matches are located by line (“l. 12”, “ll. 3–5”), or by verse or section when most lines begin with a label such as “1:3”, “12”, “[4]” or “§ 5”. References appear in the gallery, the match table, the inspector, copied citations and the data exports.</li>
+                  <li>Clearing both texts can be undone from the notice; the cluster view no longer draws labels on top of each other (the most connected phrases are named first); the gallery cards can be reached and opened from the keyboard.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.8.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>Easier to read</strong>: no interface text is smaller than 11 px any more (about half of it was), chart labels are larger (at least 10 px), and grey labels, badges and chart annotations now meet the WCAG AA contrast ratio; an automated accessibility scan (axe-core, WCAG 2.1 A/AA) of the main views finds no violations.</li>
@@ -2437,6 +2644,7 @@ const App: React.FC = () => {
         rankInfo={detailModalMatch ? { index: Math.max(0, sortedMatches.indexOf(detailModalMatch)), total: sortedMatches.length } : undefined}
       />
     </div>
+    </WorkspaceProvider>
     </LangContext.Provider>
   );
 };

@@ -8,6 +8,8 @@ import type { DiffUnit } from './textDiff';
 import { agreement, joinWords } from './textDiff';
 import { aiCategory, tokenText, type ReportModel } from './reportModel';
 import { buildXlsx, type SheetSpec } from './xlsx';
+import { matchRefs } from '../refs';
+import { matchKey } from '../review';
 
 const csvCell = (v: string | number | boolean) => {
   const s = String(v);
@@ -37,14 +39,33 @@ function passageOf(model: ReportModel): Map<Match, number> {
 
 /** β length of a match (SIA aligns spans of unequal length). */
 const LB = (m: Match) => Math.max(1, m.targetLength || L(m));
+/** Line / verse references and the scholar's review, when present: extra columns. */
+function extras(model: ReportModel) {
+  const refs = !!(model.refA || model.refB);
+  const reviews = model.reviews ?? {};
+  const reviewed = model.matches.some(m => {
+    const r = reviews[matchKey(m)];
+    return !!(r && (r.v || r.note));
+  });
+  const ref = (m: Match) => matchRefs(m, model.refA, model.refB);
+  const verdict = (m: Match) => reviews[matchKey(m)]?.v ?? '';
+  const note = (m: Match) => reviews[matchKey(m)]?.note ?? '';
+  return { refs, reviewed, ref, verdict, note };
+}
 /** SIA results carry E-values and scores: extra columns. */
 const hasSig = (model: ReportModel) => model.matches.some(m => m.evalue !== undefined);
 
 export function matchesCSV(model: ReportModel): string {
   const pid = passageOf(model);
   const sig = hasSig(model);
+  const x = extras(model);
   return toCSV(
-    ['rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text', ...(sig ? ['e_value', 'score_bits'] : [])],
+    [
+      'rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text',
+      ...(sig ? ['e_value', 'score_bits'] : []),
+      ...(x.refs ? ['alpha_ref', 'beta_ref'] : []),
+      ...(x.reviewed ? ['verdict', 'note'] : []),
+    ],
     model.matches.map((m, i) => [
       i + 1,
       m.similarity.toFixed(2),
@@ -57,6 +78,8 @@ export function matchesCSV(model: ReportModel): string {
       m.sourcePhrase,
       m.targetPhrase,
       ...(sig ? [m.evalue !== undefined ? m.evalue.toExponential(2) : '', m.score ?? ''] : []),
+      ...(x.refs ? [x.ref(m).a ?? '', x.ref(m).b ?? ''] : []),
+      ...(x.reviewed ? [x.verdict(m), x.note(m)] : []),
     ])
   );
 }
@@ -143,6 +166,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const pid = passageOf(model);
   const sig = hasSig(model);
+  const x = extras(model);
   const sheets: SheetSpec[] = [];
 
   // 1 · Summary (key–value, not a table)
@@ -176,6 +200,8 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: `α · ${model.witnessA}`, width: 48 },
       { header: `β · ${model.witnessB}`, width: 48 },
       ...(sig ? [{ header: t('lbl.evalue'), width: 11 }, { header: t('lbl.score'), width: 11, kind: 'dec' as const }] : []),
+      ...(x.refs ? [{ header: 'α ref.', width: 12 }, { header: 'β ref.', width: 12 }] : []),
+      ...(x.reviewed ? [{ header: t('lbl.verdict'), width: 11 }, { header: t('lbl.note'), width: 40, kind: 'wrap' as const }] : []),
     ],
     rows: model.matches.map((m, i) => [
       i + 1,
@@ -189,6 +215,8 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       m.sourcePhrase,
       m.targetPhrase,
       ...(sig ? [m.evalue, m.score] : []),
+      ...(x.refs ? [x.ref(m).a ?? '', x.ref(m).b ?? ''] : []),
+      ...(x.reviewed ? [x.verdict(m) ? t(`lbl.v.${x.verdict(m)}`) : '', x.note(m)] : []),
     ]),
   });
 
@@ -351,6 +379,7 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
   const { passages, order, unique, formulae } = model.insights;
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const pid = passageOf(model);
+  const x = extras(model);
   const doc = {
     generator: { name: 'ICoMa — Intertextuality Collation Machine', version: model.version, url: 'https://i-co-ma.vercel.app' },
     generated: model.generated.toISOString(),
@@ -377,6 +406,8 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
       alpha: { start: m.sourcePosition + 1, end: m.sourcePosition + L(m), text: m.sourcePhrase },
       beta: { start: m.targetPosition + 1, end: m.targetPosition + LB(m), text: m.targetPhrase },
       ...(m.evalue !== undefined ? { eValue: m.evalue, scoreBits: m.score } : {}),
+      ...(x.refs ? { refs: { alpha: x.ref(m).a ?? null, beta: x.ref(m).b ?? null } } : {}),
+      ...(x.reviewed && (x.verdict(m) || x.note(m)) ? { review: { verdict: x.verdict(m) || null, note: x.note(m) || null } } : {}),
     })),
     passages: passages.map(p => {
       const u = diffs.get(p.id);

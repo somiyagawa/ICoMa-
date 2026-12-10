@@ -12,6 +12,7 @@
  */
 import { strFromU8, unzipSync } from 'fflate';
 import type { AnalysisConfig } from '../../types';
+import type { Reviews } from '../review';
 
 export type TeiReading = 'normalised' | 'diplomatic';
 
@@ -36,6 +37,8 @@ export interface ImportedSession {
   witnessB: { name: string; text: string };
   config?: Partial<AnalysisConfig>;
   version?: string;
+  /** The scholar's review of the matches, when the package carries one (review.json). */
+  reviews?: Reviews;
 }
 
 export type ImportResult = ImportedText | ImportedSession;
@@ -343,7 +346,17 @@ function packageFromZip(zip: Record<string, Uint8Array>): ImportedSession | null
   const settings = JSON.parse(strFromU8(zip[settingsPath]));
   const files: Record<string, string> = {};
   for (const k of Object.keys(zip)) if (k.startsWith(base + 'texts/')) files[k] = decodeBytes(zip[k]).text;
-  return sessionFromSettings(settings, files, base);
+  const session = sessionFromSettings(settings, files, base);
+  const rv = zip[base + 'review.json'];
+  if (rv) {
+    try {
+      const j = JSON.parse(strFromU8(rv));
+      if (j && typeof j.reviews === 'object') session.reviews = j.reviews as Reviews;
+    } catch {
+      /* a damaged review file does not stop the package from opening */
+    }
+  }
+  return session;
 }
 
 // ──────────────────────────────────────────────────────────── entry ──

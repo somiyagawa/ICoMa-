@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.9.0] - 2026-12-11
+### Added
+- **Review of matches** (`services/review.ts`, `components/Review.tsx`).
+  - Each candidate can be marked accepted, uncertain or rejected, with a free-text note.
+  - Where to review:
+    - the match inspector (buttons and a note field);
+    - the stepper bar;
+    - the keyboard: `Y`, `U` and `N`, each of which moves on to the next match;
+    - the command palette, which can start at the first unreviewed match.
+  - Where verdicts show:
+    - the gallery and the match table show them; rejected cards are dashed;
+    - a filter selects unreviewed, accepted, uncertain or rejected matches;
+    - a progress bar shows how much has been reviewed.
+  - Storage:
+    - reviews are kept per pair of witnesses (`icoma-reviews`, the last 30 pairs), keyed by the spans of each alignment, so they return after a reload or a re-run wherever the same alignment is found;
+    - saved sessions keep them;
+    - research packages carry them as `review.json` and restore them when re-opened.
+  - Exports:
+    - CSV, Excel and JSON add the verdict and the note;
+    - rejected matches are left out by default (Export → "Leave out rejected matches"; quick exports likewise);
+    - the scope line states how many matches were reviewed and left out.
+- **Citable references** (`services/refs.ts`).
+  - Matches are located by line ("l. 12", "ll. 3–5") when a witness has line breaks.
+  - When at least 60 % of its lines open with a reference label ("1:3", "12", "[4]", "§ 5", "Ps 26.4"), the label is used instead, carried forward to continuation lines and shortened in ranges ("1:3–5").
+  - References appear in:
+    - the gallery;
+    - the match table;
+    - the inspector;
+    - copied citations, which now also give token spans;
+    - the CSV, Excel and JSON exports.
+- **Undo** for clearing both texts (from the notice).
+- **Browser tests** in `e2e/` (Playwright; see `e2e/README.md`) for the interface work of v3.7–v3.9.
+### Changed
+- **Cluster view.** Labels no longer overlap. They are placed greedily: the selection and the hovered neighbourhood first, then the most connected and most similar phrases.
+- **Match gallery.** Cards can be focused and opened from the keyboard (Enter selects, Enter again inspects).
+- **Accessibility.** The threshold, window and algorithm controls have accessible names, and the selected word in the reader has a darker red (6.5:1 contrast).
+
 ## [3.8.0] - 2026-12-09
 ### Changed — readability
 - **Type sizes.** The interface had text as small as 7–10 px; on the main result view 236 of 498 text runs were below 11 px. Now none is.

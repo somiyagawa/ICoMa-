@@ -5,6 +5,8 @@ import { fmtInt, tx } from '../services/i18nExtra';
 import { SELECTION, isSameMatch, similarityColor } from './chartTheme';
 import { formatE } from '../services/sia';
 import { KeepGreek, VizPanel } from './VizUI';
+import { useRefs } from '../services/workspace';
+import { VerdictBadge } from './Review';
 
 /**
  * Virtualised match table: only the rows in view (plus a small overscan) are in
@@ -24,9 +26,10 @@ type SortKey = 'rank' | 'sim' | 'alpha' | 'beta' | 'len' | 'alphaText' | 'betaTe
 const ROW_H = 30;
 const VIEW_H = 440;
 const OVERSCAN = 8;
-const COLS = '56px 64px 96px 96px 52px minmax(0,1fr) minmax(0,1fr)';
+const COLS = '64px 64px 96px 96px 52px minmax(0,1fr) minmax(0,1fr)';
 
 const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, onSelectMatch, lang, exports, help }, ref) => {
+  const { refA, refB } = useRefs();
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'rank', dir: 1 });
   const [scrollTop, setScrollTop] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -178,16 +181,19 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
                     }`}
                     style={{ top: i * ROW_H, height: ROW_H, gridTemplateColumns: COLS, boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
                   >
-                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-500 text-right tabular-nums">{mi + 1}</span>
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-500 text-right tabular-nums flex items-center justify-end gap-1">
+                      <VerdictBadge m={m} compact />
+                      {mi + 1}
+                    </span>
                     <span role="gridcell" className="font-mono text-[0.75rem] text-right tabular-nums flex items-center justify-end gap-1 text-slate-700">
                       <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: similarityColor(m.similarity) }} />
                       <span title={m.evalue !== undefined ? `E = ${formatE(m.evalue)} · ${m.score ?? ''} ${tx(lang, 'md.bits')}` : undefined}>{m.similarity.toFixed(1)}</span>
                     </span>
-                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">
-                      {m.sourcePosition + 1}–{m.sourcePosition + L}
+                    <span role="gridcell" className={`${refA ? "font-sans" : "font-mono"} text-[0.75rem] text-slate-600 text-right tabular-nums truncate`} title={`${m.sourcePosition + 1}–${m.sourcePosition + L}`}>
+                      {refA ? refA.span(m.sourcePosition, L) : `${m.sourcePosition + 1}–${m.sourcePosition + L}`}
                     </span>
-                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">
-                      {m.targetPosition + 1}–{m.targetPosition + (m.targetLength ?? L)}
+                    <span role="gridcell" className={`${refB ? "font-sans" : "font-mono"} text-[0.75rem] text-slate-600 text-right tabular-nums truncate`} title={`${m.targetPosition + 1}–${m.targetPosition + (m.targetLength ?? L)}`}>
+                      {refB ? refB.span(m.targetPosition, m.targetLength ?? L) : `${m.targetPosition + 1}–${m.targetPosition + (m.targetLength ?? L)}`}
                     </span>
                     <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums">{L}</span>
                     <span role="gridcell" className="font-coptic text-[0.84375rem] text-academic-blue truncate" title={m.sourcePhrase}>

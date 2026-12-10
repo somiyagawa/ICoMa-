@@ -13,8 +13,10 @@ import { DEFAULT_MAX_MATCHES } from '../collationEngine';
 import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff';
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
+import type { RefIndex } from '../refs';
+import type { Reviews } from '../review';
 
-export const ICOMA_VERSION = '3.8.0';
+export const ICOMA_VERSION = '3.9.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -48,6 +50,11 @@ export interface ReportInput {
   generated?: Date;
   /** Upper bounds for the printed lists (data files always carry everything). */
   limits?: Partial<Limits>;
+  /** Line / verse references of each witness (data files add them when present). */
+  refA?: RefIndex | null;
+  refB?: RefIndex | null;
+  /** The scholar's review of the matches (data files add verdict and note when present). */
+  reviews?: Reviews;
 }
 
 export interface Limits {

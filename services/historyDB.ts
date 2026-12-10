@@ -4,6 +4,7 @@
  */
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { AnalysisConfig, AnalysisResult } from '../types';
+import type { Reviews } from './review';
 
 // ── Schema ──────────────────────────────────────────────────────────
 export interface HistorySession {
@@ -21,6 +22,8 @@ export interface HistorySession {
   /** Summary kept when the result itself is not stored. */
   summary?: { matches: number; meanSimilarity: number; tokensA: number; tokensB: number };
   aiAnalysis?: any;                // AI Intertextuality results (JSON)
+  /** The scholar's review of the matches (accept / uncertain / reject, notes). */
+  reviews?: Reviews;
 }
 
 interface ICoMaDB extends DBSchema {

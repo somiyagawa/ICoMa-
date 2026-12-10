@@ -167,6 +167,11 @@ const en: Dict = {
   "lbl.aligned": "Times aligned",
   "lbl.learnedSim": "Similarity",
   "sheet.learned": "Correspondences",
+  "lbl.verdict": "Review",
+  "lbl.note": "Note",
+  "lbl.v.yes": "accepted",
+  "lbl.v.maybe": "uncertain",
+  "lbl.v.no": "rejected",
 };
 
 const ja: Dict = {
@@ -327,6 +332,11 @@ const ja: Dict = {
   "lbl.aligned": "整列回数",
   "lbl.learnedSim": "類似度",
   "sheet.learned": "対応語",
+  "lbl.verdict": "判定",
+  "lbl.note": "メモ",
+  "lbl.v.yes": "採用",
+  "lbl.v.maybe": "保留",
+  "lbl.v.no": "却下",
 };
 
 const zh: Dict = {
@@ -482,6 +492,11 @@ const zh: Dict = {
   "lbl.aligned": "对齐次数",
   "lbl.learnedSim": "相似度",
   "sheet.learned": "对应词",
+  "lbl.verdict": "判定",
+  "lbl.note": "备注",
+  "lbl.v.yes": "采纳",
+  "lbl.v.maybe": "存疑",
+  "lbl.v.no": "否决",
 };
 
 const ko: Dict = {
@@ -637,6 +652,11 @@ const ko: Dict = {
   "lbl.aligned": "정렬 횟수",
   "lbl.learnedSim": "유사도",
   "sheet.learned": "대응어",
+  "lbl.verdict": "판정",
+  "lbl.note": "메모",
+  "lbl.v.yes": "채택",
+  "lbl.v.maybe": "보류",
+  "lbl.v.no": "기각",
 };
 
 const de: Dict = {
@@ -792,6 +812,11 @@ const de: Dict = {
   "lbl.aligned": "Aligniert (×)",
   "lbl.learnedSim": "Ähnlichkeit",
   "sheet.learned": "Entsprechungen",
+  "lbl.verdict": "Prüfung",
+  "lbl.note": "Notiz",
+  "lbl.v.yes": "angenommen",
+  "lbl.v.maybe": "unsicher",
+  "lbl.v.no": "verworfen",
 };
 
 const la: Dict = {
@@ -947,6 +972,11 @@ const la: Dict = {
   "lbl.aligned": "Quotiens collatum",
   "lbl.learnedSim": "Similitudo",
   "sheet.learned": "Correspondentiae",
+  "lbl.verdict": "Iudicium",
+  "lbl.note": "Nota",
+  "lbl.v.yes": "probata",
+  "lbl.v.maybe": "dubia",
+  "lbl.v.no": "reiecta",
 };
 
 const it: Dict = {
@@ -1102,6 +1132,11 @@ const it: Dict = {
   "lbl.aligned": "Volte allineata",
   "lbl.learnedSim": "Somiglianza",
   "sheet.learned": "Corrispondenze",
+  "lbl.verdict": "Valutazione",
+  "lbl.note": "Nota",
+  "lbl.v.yes": "accettata",
+  "lbl.v.maybe": "incerta",
+  "lbl.v.no": "respinta",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

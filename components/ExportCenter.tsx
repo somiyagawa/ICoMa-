@@ -9,6 +9,8 @@ import { buildReportModel, detectComplexScripts, safeStem } from '../services/ex
 import { REPORT_LANGUAGES } from '../services/export/reportStrings';
 import { passageDiffs } from '../services/export/tei';
 import { produce, saveBlob, type ExportFormat } from '../services/export/exportService';
+import type { RefIndex } from '../services/refs';
+import type { Reviews } from '../services/review';
 
 /**
  * Export centre: every output of a collation in one place — reports, data,
@@ -30,6 +32,15 @@ interface Props {
   ai: AIAnalysisResult[];
   captureFigures: (onStatus: (s: string) => void) => Promise<Figure[]>;
   onClose: () => void;
+  refA?: RefIndex | null;
+  refB?: RefIndex | null;
+  reviews?: Reviews;
+  /** Removes rejected matches when the scholar chose to leave them out. */
+  dropRejected?: (list: readonly Match[]) => readonly Match[];
+  reviewNote?: (list: readonly Match[], kept: readonly Match[]) => string | undefined;
+  rejectedCount?: number;
+  excludeRejected?: boolean;
+  setExcludeRejected?: (v: boolean) => void;
 }
 
 interface Item {
@@ -114,8 +125,10 @@ const ExportCenter: React.FC<Props> = props => {
       }
       setStatus(tx(lang, 'xc.status.build', { f: label }));
       await new Promise(r => setTimeout(r, 30)); // let the status paint
-      const matches = scope === 'all' ? result.matches : shownMatches;
+      const listed = scope === 'all' ? result.matches : shownMatches;
+      const matches = props.dropRejected ? props.dropRejected(listed) : listed;
       const insights = computeInsights(matches, result.tokensA, result.tokensB);
+      const notes = [scope === 'filtered' ? filterNote : undefined, props.reviewNote?.(listed, matches)].filter(Boolean);
       const model = buildReportModel({
         lang: reportLang,
         witnessA: props.witnessA,
@@ -125,10 +138,13 @@ const ExportCenter: React.FC<Props> = props => {
         config: props.config,
         result,
         matches,
-        scopeNote: scope === 'filtered' ? filterNote : undefined,
+        scopeNote: notes.length ? notes.join('; ') : undefined,
         insights,
         figures,
         ai: props.ai,
+        refA: props.refA,
+        refB: props.refB,
+        reviews: props.reviews,
       });
       const diffs = NEEDS_DIFFS.includes(format) ? passageDiffs(insights.passages, result.tokensA, result.tokensB) : new Map();
       const file = await produce(format, { model, diffs, stem: safeStem(props.witnessA, props.witnessB), onStatus: s => setStatus(`${tx(lang, 'xc.status.build', { f: label })} ${s}`) });
@@ -219,6 +235,12 @@ const ExportCenter: React.FC<Props> = props => {
               <input type="checkbox" checked={withFigures} onChange={e => setWithFigures(e.target.checked)} className="accent-academic-blue" />
               {tx(lang, 'xc.figures')}
             </label>
+            {!!props.rejectedCount && props.setExcludeRejected && (
+              <label className="flex items-center gap-1.5" data-testid="xc-exclude-rejected">
+                <input type="checkbox" checked={!!props.excludeRejected} onChange={e => props.setExcludeRejected?.(e.target.checked)} className="accent-academic-blue" />
+                {tx(lang, 'rv.excludeRejected', { n: fmtInt(lang, props.rejectedCount) })}
+              </label>
+            )}
           </div>
 
           <div className="px-6 py-5 grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-5">

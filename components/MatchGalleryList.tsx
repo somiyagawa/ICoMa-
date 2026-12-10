@@ -4,6 +4,10 @@ import { Language, t } from '../services/i18n';
 import DiffView from './DiffView';
 import { INK, similarityBandColor } from './chartTheme';
 import { useTx } from '../services/uiLang';
+import { useWorkspace } from '../services/workspace';
+import { matchRefs } from '../services/refs';
+import { matchKey } from '../services/review';
+import { VerdictBadge } from './Review';
 
 /**
  * Match Gallery list — scale-safe.
@@ -52,20 +56,34 @@ const CompactCard = memo(function CompactCard({
   onInspect: (m: Match) => void;
 }) {
   const L = useTx();
+  const { refA, refB, reviews } = useWorkspace();
+  const refs = matchRefs(m, refA, refB);
+  const rejected = reviews[matchKey(m)]?.v === 'no';
   return (
     <div
       data-match-index={idx}
+      tabIndex={0}
+      aria-current={selected ? 'true' : undefined}
+      aria-label={`#${idx + 1} · ${m.similarity.toFixed(1)}%`}
       onClick={() => onSelect(m)}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (e.key === 'Enter' && selected) onInspect(m);
+          else onSelect(m);
+        }
+      }}
       className={`group p-3 rounded-md border cursor-pointer transition-colors duration-150 hover:shadow-md ${
         selected ? 'border-academic-red bg-red-50/40 ring-1 ring-academic-red' : 'border-gray-200 bg-white hover:border-academic-gold'
-      }`}
+      } ${rejected && !selected ? '!border-dashed !bg-slate-50' : ''}`}
     >
-      <div className="flex justify-between items-center mb-1.5">
-        <div className="flex items-center gap-2">
+      <div className="flex justify-between items-center mb-1.5 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="text-[0.71875rem] font-mono font-bold text-gray-500">#{idx + 1}</span>
-          <span className="text-[0.6875rem] font-mono text-gray-500">
-            S:{m.sourcePosition} ↔ T:{m.targetPosition}
+          <span className={`text-[0.6875rem] text-gray-500 truncate ${refs.a || refs.b ? "font-sans tabular-nums" : "font-mono"}`} title={`α ${m.sourcePosition + 1} ↔ β ${m.targetPosition + 1}`} data-testid="card-refs">
+            {refs.a || refs.b ? `${refs.a ?? m.sourcePosition + 1} ↔ ${refs.b ?? m.targetPosition + 1}` : `S:${m.sourcePosition} ↔ T:${m.targetPosition}`}
           </span>
+          <VerdictBadge m={m} compact />
         </div>
         <div className="flex items-center gap-2">
           <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">

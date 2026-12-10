@@ -2,6 +2,10 @@ import React, { memo, useState, useEffect, useRef, useMemo } from 'react';
 import { Token, Alignment, Match } from '../types';
 import { SELECTION, similarityColor } from './chartTheme';
 import { useTx } from '../services/uiLang';
+import { useRefs } from '../services/workspace';
+import { citeMatch, matchRefs } from '../services/refs';
+import { VerdictBadge } from './Review';
+import { formatE } from '../services/sia';
 
 interface ParallelViewerProps {
   tokensA: Token[];
@@ -122,6 +126,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   onInspectMatch,
 }) => {
   const L = useTx();
+  const ws = useRefs();
   const [syncScroll, setSyncScroll] = useState<boolean>(false);
   const [focusMatchesOnly, setFocusMatchesOnly] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -243,7 +248,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
 
   const handleCopyMatch = () => {
     if (!selectedMatch) return;
-    const text = `[${selectedMatch.similarity.toFixed(1)}% Similarity]\n${witnessAlphaName} (pos ${selectedMatch.sourcePosition}): "${selectedMatch.sourcePhrase}"\n${witnessBetaName} (pos ${selectedMatch.targetPosition}): "${selectedMatch.targetPhrase}"`;
+    const text = citeMatch(selectedMatch, witnessAlphaName, witnessBetaName, ws.refA, ws.refB, selectedMatch.evalue !== undefined ? formatE(selectedMatch.evalue) : undefined);
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -392,8 +397,12 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 {selectedMatch.similarity.toFixed(1)}%
               </span>
               <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0 hidden sm:inline">
-                S:{selectedMatch.sourcePosition} ↔ T:{selectedMatch.targetPosition}
+                {(() => {
+                  const r = matchRefs(selectedMatch, ws.refA, ws.refB);
+                  return r.a || r.b ? `${r.a ?? selectedMatch.sourcePosition + 1} ↔ ${r.b ?? selectedMatch.targetPosition + 1}` : `S:${selectedMatch.sourcePosition} ↔ T:${selectedMatch.targetPosition}`;
+                })()}
               </span>
+              <VerdictBadge m={selectedMatch} />
               <div className="truncate font-coptic text-academic-blue flex-1 bg-white px-3 py-1 border border-gray-200 rounded italic text-xs">
                 "{selectedMatch.sourcePhrase}"
               </div>
