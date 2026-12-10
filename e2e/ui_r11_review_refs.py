@@ -190,10 +190,12 @@ with sync_playwright() as p:
 
     # 11. a11y with review UI
     pg.locator('[data-match-index="0"]').first.click()
+    pg.wait_for_timeout(700)  # let the reader's colour transition finish before measuring contrast
     pg.evaluate(AXE)
     v = pg.evaluate("async () => (await axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v => v.id + ':' + v.nodes.length + ':' + v.nodes[0].target.join(' ') + ' | ' + ((v.nodes[0].any[0]||{}).message||'').slice(0,160))")
     pg.locator('[data-match-index="0"] button').first.click()
     pg.wait_for_selector('[role=dialog]')
+    pg.wait_for_timeout(700)  # after the fade-in, so contrast is measured on the final colours
     v2 = pg.evaluate("async () => (await axe.run(document.querySelector('[role=dialog]'), {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v => v.id + ':' + v.nodes.length + ':' + v.nodes[0].target.join(' '))")
     check('axe_clean', not v and not v2, {'page': v, 'dialog': v2})
     pg.screenshot(path=f'{OUT}/inspector.png')
