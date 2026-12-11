@@ -39,6 +39,8 @@ export interface ImportedSession {
   version?: string;
   /** The scholar's review of the matches, when the package carries one (review.json). */
   reviews?: Reviews;
+  /** The review counts tokens without the reference labels of the witnesses (packages since 3.10). */
+  reviewsLabelFree?: boolean;
 }
 
 export type ImportResult = ImportedText | ImportedSession;
@@ -351,7 +353,10 @@ function packageFromZip(zip: Record<string, Uint8Array>): ImportedSession | null
   if (rv) {
     try {
       const j = JSON.parse(strFromU8(rv));
-      if (j && typeof j.reviews === 'object') session.reviews = j.reviews as Reviews;
+      if (j && typeof j.reviews === 'object') {
+        session.reviews = j.reviews as Reviews;
+        if (j.labels === 'excluded') session.reviewsLabelFree = true;
+      }
     } catch {
       /* a damaged review file does not stop the package from opening */
     }

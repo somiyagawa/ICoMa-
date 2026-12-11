@@ -15,8 +15,9 @@ import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 import type { RefIndex } from '../refs';
 import type { Reviews } from '../review';
+import { buildIndexLocorum, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.9.1';
+export const ICOMA_VERSION = '3.10.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -63,9 +64,10 @@ export interface Limits {
   transpositions: number;
   unique: number;
   formulae: number;
+  index: number;
 }
 
-const DEFAULT_LIMITS: Limits = { synopsis: 40, matches: 100, transpositions: 40, unique: 15, formulae: 30 };
+const DEFAULT_LIMITS: Limits = { synopsis: 40, matches: 100, transpositions: 40, unique: 15, formulae: 30, index: 150 };
 
 export interface SynopsisItem {
   n: number;
@@ -93,6 +95,8 @@ export interface ReportModel extends ReportInput {
   summary: string[];
   method: string[];
   synopsis: SynopsisItem[];
+  /** Index locorum: the passages by their place in α, with the places in β (data files add the index by β). */
+  indexLocorum: LocusEntry[];
   topMatches: Match[];
   limits: Limits;
   citation: { text: string; bibtex: string; cff: string };
@@ -161,6 +165,12 @@ export function buildReportModel(input: ReportInput): ReportModel {
       label: t('lbl.norm'),
       value: hasNormalization(config.normalize) ? NORMALIZE_KEYS.filter(k => config.normalize?.[k]).map(k => t(`norm.${k}`)).join('; ') : t('norm.none'),
     },
+    // line-initial reference labels: citations (left out) or collated as words — only where a witness has them
+    ...(engine?.labels
+      ? [{ label: t('lbl.labels'), value: t('labels.cited', { a: fmtInt(engine.labels.a), b: fmtInt(engine.labels.b) }) }]
+      : config.labelsAsText && (input.refA?.kind === 'label' || input.refB?.kind === 'label')
+        ? [{ label: t('lbl.labels'), value: t('labels.text') }]
+        : []),
   ];
   if (engine) {
     settings.push({ label: t('lbl.engine'), value: engine.mode === 'indexed' ? t('eng.indexed') : t('eng.exhaustive') });
@@ -307,6 +317,7 @@ date-released: "${accessed}"
     summary,
     method,
     synopsis,
+    indexLocorum: buildIndexLocorum(passages, result.tokensA, result.tokensB, input.refA, input.refB, 'alpha', undefined, matches),
     topMatches,
     limits,
     citation,

@@ -24,6 +24,8 @@ export interface HistorySession {
   aiAnalysis?: any;                // AI Intertextuality results (JSON)
   /** The scholar's review of the matches (accept / uncertain / reject, notes). */
   reviews?: Reviews;
+  /** The review counts tokens without the reference labels of the witnesses (since 3.10). */
+  reviewsLabelFree?: boolean;
 }
 
 interface ICoMaDB extends DBSchema {

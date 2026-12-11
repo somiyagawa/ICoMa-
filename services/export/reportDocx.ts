@@ -26,6 +26,7 @@ import {
 import { needsSpace, type DiffUnit } from './textDiff';
 import { dataUrlToBytes } from './figureCapture';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+import { indexRows } from '../locorum';
 
 const COPTIC = /[\u2c80-\u2cff\u03e2-\u03ef]/;
 const INK = '1F2933';
@@ -212,6 +213,12 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
     children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
   }
   if (!m.synopsis.length) children.push(p(t('note.none')));
+
+  children.push(heading(++n, t('sec.index')));
+  children.push(note(t('note.index')));
+  const idx = m.indexLocorum.slice(0, m.limits.index);
+  if (m.indexLocorum.length > idx.length) children.push(note(t('note.indexFirst', { n: idx.length, m: m.fmtInt(m.indexLocorum.length) })));
+  children.push(idx.length ? table([t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), t('lbl.text')], indexRows(idx), [16, 30, 9, 45], [2]) : p(t('note.none')));
 
   children.push(heading(++n, t('sec.transpositions')));
   const trans = order.displaced.slice(0, m.limits.transpositions);

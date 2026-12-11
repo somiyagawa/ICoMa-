@@ -1,0 +1,57 @@
+# Daily improvement backlog
+
+Working list for the daily improvement runs. Each run takes one or two items, verifies them
+(type check, build, the browser tests in `e2e/`, the unit checks), bumps the patch version and
+records what it did at the bottom. Items are ordered by expected benefit to a philologist at
+work, not by ease.
+
+## Open
+
+### Reading and finding
+- **Jump to a reference** from the command palette ("Go to 1:6"), and a small table of contents
+  of the labels of each witness beside the reader. (The search box already goes to a label.)
+- **Search**: prepare the folded word forms of long texts in idle time, so the first query on
+  a 100,000-word witness does not wait; an option for exact case and diacritics; search limited
+  to one witness.
+- **Help and tour**: the find box, the concordance, the index locorum, the link and the
+  treatment of reference labels are described in the changelog only. Add help topics, one
+  step of the tour, and a line in the empty state of the reader.
+- **Right-to-left**: the reader runs right to left since 3.10.0; check the match cards, the
+  diff view, the synopsis and the printed reports with Hebrew, Arabic and Syriac witnesses
+  (base direction of each quotation, alignment of the columns).
+
+### References and labels
+- **Labels on lines of their own** ("12" alone on a line, the verse below it): such a witness is
+  cited by labels only when 60 % of its non-empty lines carry one, which this layout does not
+  reach. Recognise it (a label line followed by text lines) and treat the labels as citations.
+- **Index locorum by plain lines**: witnesses without labels keep one entry per passage. Offer
+  "line by line" as an option of the index (useful for verse, one line per verse).
+- **References and verdicts in the printed synopsis** and in the tables of the reports
+  (strongest matches, transpositions): the reports still cite these by token numbers.
+- **TEI**: write the label system into `<refsDecl>`; read `<milestone n>`, `<lb n>` and
+  `<l n>` back in as labels when a TEI file is imported.
+
+### Review
+- **Kinds of reuse**: a tag beside the verdict (quotation, allusion, paraphrase, formula,
+  shared source), in filters, statistics and exports.
+- **Parallels added by hand**: mark a stretch in α and one in β that the engine did not find;
+  kept with the review, shown in the index and the exports as added by the reader.
+- **Review store**: one entry per way of counting tokens since 3.10.0; show in the History
+  which sessions carry a review, and offer to export or import all reviews of the browser.
+
+### Layout
+- The table of transpositions still scrolls sideways on phones; stack its rows as the index does.
+- The in-app changelog is in English only; at least its headings and the newest entry should
+  follow the interface language.
+- Run the overflow scan (every view × seven languages × five sizes) as an `e2e/` test instead of
+  a scratch script.
+
+### Engine
+- The network graph lays out afresh for every filter change; keep positions of nodes that stay.
+- `buildAlignments` for small inputs links every equal word pair of the two witnesses; restrict
+  the hover cross-links to the words inside matched passages (less noise in long texts).
+
+## Done
+- 3.10.0 (2026-12-11): find in the texts and concordance; index locorum (verse by verse);
+  link to a comparison; reference labels as citations, not text; right-to-left reader; notice
+  after an update; overflow fixes found by the scan.

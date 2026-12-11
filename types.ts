@@ -47,6 +47,9 @@ export interface AnalysisConfig {
   significance?: number;
   /** SIA: learn word correspondences from the alignments and search again (default on). */
   learn?: boolean;
+  /** Collate line-initial reference labels ("1:3", "§ 5") as text. Default (absent): they are
+   *  citations — shown as verse numbers, left out of the collation and of the token count. */
+  labelsAsText?: boolean;
 }
 
 export interface AnalysisStats {
@@ -66,6 +69,8 @@ export interface AnalysisStats {
     tokensB: number;
     /** Workers that scanned α in parallel. */
     workers?: number;
+    /** Tokens of line-initial reference labels ("1:3", "§ 5") left out of the collation. */
+    labels?: { a: number; b: number };
     /** SIA: significance model and search statistics. */
     sia?: {
       eValue: number;

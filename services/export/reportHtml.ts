@@ -5,6 +5,7 @@
  */
 import { joinWords, needsSpace, type DiffUnit } from './textDiff';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+import { parallelsText } from '../locorum';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -160,6 +161,21 @@ export function buildHtmlReport(m: ReportModel): string {
               )}</span>${unitsHtml(s.units, 'alpha')}</div><div class="col b" dir="auto"><span class="who">β · ${esc(m.witnessB)}</span>${unitsHtml(s.units, 'beta')}</div></div></section>`
             )
             .join('')
+        : `<p>${t('note.none')}</p>`),
+  });
+
+  const idx = m.indexLocorum.slice(0, m.limits.index);
+  sections.push({
+    id: 'index',
+    title: t('sec.index'),
+    html:
+      `<p class="note">${esc(t('note.index'))}</p>` +
+      (m.indexLocorum.length > idx.length ? `<p class="note">${t('note.indexFirst', { n: idx.length, m: m.fmtInt(m.indexLocorum.length) })}</p>` : '') +
+      (idx.length
+        ? table(
+            [t('lbl.alphaPos'), t('lbl.betaPos'), '#' + t('lbl.sim'), t('lbl.text')],
+            idx.map(e => [esc(e.ref), esc(parallelsText(e)), sim(e.maxSim), `<span class="txt">${esc(e.text)}</span>`])
+          )
         : `<p>${t('note.none')}</p>`),
   });
 

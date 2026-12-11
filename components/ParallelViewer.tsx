@@ -6,6 +6,8 @@ import { useRefs } from '../services/workspace';
 import { citeMatch, matchRefs } from '../services/refs';
 import { VerdictBadge } from './Review';
 import { formatE } from '../services/sia';
+import { isRtl } from '../services/concordance';
+import { ConcordanceList, FindInput, FindStatus, useReaderFind } from './ReaderFind';
 
 interface ParallelViewerProps {
   tokensA: Token[];
@@ -35,6 +37,22 @@ interface SideModel {
   best: Float32Array; // best alignment similarity per token (−1 = none)
   matchAt: Int32Array; // index into `matches` of the strongest match covering the token (−1 = none)
   links: Int32Array[]; // aligned token indices on the other side (for hover cross-links)
+  /** Reference labels ("1:3", "§ 5") by the token that opens their line: shown as verse numbers. */
+  marks: ReadonlyMap<number, string> | null;
+  /** The witness is written from right to left (Hebrew, Arabic, Syriac …): its words run that way. */
+  rtl: boolean;
+}
+
+/** Most of a sample of the words are in a right-to-left script. */
+function isRtlWitness(tokens: readonly Token[]): boolean {
+  const step = Math.max(1, Math.floor(tokens.length / 300));
+  let rtl = 0;
+  let n = 0;
+  for (let i = 0; i < tokens.length; i += step) {
+    n++;
+    if (isRtl(tokens[i].text)) rtl++;
+  }
+  return n > 0 && rtl * 2 > n;
 }
 
 const tokenClass = (best: number, focusOnly: boolean) => {
@@ -69,6 +87,13 @@ const TokenBlock = memo(function TokenBlock({
     if (tok.start > lastEnd) out.push(' ');
     lastEnd = tok.end;
     const sel = i >= selFrom && i < selTo;
+    const mark = model.marks?.get(i);
+    if (mark !== undefined)
+      out.push(
+        <span key={`r${i}`} className="pv-ref" data-ref={mark}>
+          {mark}
+        </span>
+      );
     out.push(
       <span key={i} data-token-index={i} className={sel ? 'pv-tok pv-sel' : tokenClass(model.best[i], focusOnly)}>
         {tok.text}
@@ -82,7 +107,7 @@ const TokenBlock = memo(function TokenBlock({
   );
 });
 
-function buildSideModel(tokens: Token[], other: number, alignments: Alignment[], matches: Match[], side: Side): SideModel {
+function buildSideModel(tokens: Token[], other: number, alignments: Alignment[], matches: Match[], side: Side, marks: ReadonlyMap<number, string> | null): SideModel {
   const n = tokens.length;
   const best = new Float32Array(n).fill(-1);
   const linkLists: number[][] = [];
@@ -110,7 +135,7 @@ function buildSideModel(tokens: Token[], other: number, alignments: Alignment[],
   const empty = new Int32Array(0);
   const links: Int32Array[] = new Array(n);
   for (let i = 0; i < n; i++) links[i] = linkLists[i] ? Int32Array.from(linkLists[i]) : empty;
-  return { tokens, best, matchAt, links };
+  return { tokens, best, matchAt, links, marks: marks && marks.size ? marks : null, rtl: isRtlWitness(tokens) };
 }
 
 const ParallelViewer: React.FC<ParallelViewerProps> = ({
@@ -134,8 +159,10 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   const containerBRef = useRef<HTMLDivElement>(null);
   const isSyncingRef = useRef<boolean>(false);
 
-  const modelA = useMemo(() => buildSideModel(tokensA, tokensB.length, alignments, matches, 'A'), [tokensA, tokensB.length, alignments, matches]);
-  const modelB = useMemo(() => buildSideModel(tokensB, tokensA.length, alignments, matches, 'B'), [tokensB, tokensA.length, alignments, matches]);
+  const marksA = ws.refA?.openings ?? null;
+  const marksB = ws.refB?.openings ?? null;
+  const modelA = useMemo(() => buildSideModel(tokensA, tokensB.length, alignments, matches, 'A', marksA), [tokensA, tokensB.length, alignments, matches, marksA]);
+  const modelB = useMemo(() => buildSideModel(tokensB, tokensA.length, alignments, matches, 'B', marksB), [tokensB, tokensA.length, alignments, matches, marksB]);
 
   // Which blocks have mounted their words (grows as the user scrolls; never shrinks)
   const [mountedA, setMountedA] = useState<Set<number>>(() => new Set([0, 1, 2]));
@@ -246,6 +273,18 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
     if (k >= 0) onSelectMatch(matches[k]);
   };
 
+  // Find in the witnesses: marks on the words, a concordance of the occurrences
+  const find = useReaderFind({
+    tokensA,
+    tokensB,
+    rootA: containerARef,
+    rootB: containerBRef,
+    chunk: CHUNK,
+    mountBlocks,
+    repaint: [mountedA, mountedB, selectedMatch, focusMatchesOnly, modelA, modelB],
+  });
+  const [findListOpen, setFindListOpen] = useState(false);
+
   const handleCopyMatch = () => {
     if (!selectedMatch) return;
     const text = citeMatch(selectedMatch, witnessAlphaName, witnessBetaName, ws.refA, ws.refB, selectedMatch.evalue !== undefined ? formatE(selectedMatch.evalue) : undefined);
@@ -280,6 +319,8 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
     return (
       <div
         className="font-coptic leading-relaxed text-justify p-1"
+        dir={model.rtl ? 'rtl' : undefined}
+        data-testid={`pv-text-${side}`}
         style={{ fontSize: `${Math.max(12, fontSize + 1)}px` }}
         onMouseOver={handleOver(side)}
         onMouseLeave={clearHover}
@@ -292,7 +333,17 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
 
   const renderMinimap = (side: Side, tokens: Token[]) => {
     if (tokens.length === 0) return null;
-    return <MinimapCanvas side={side} total={tokens.length} matches={matches} selectedMatch={selectedMatch} onSelectMatch={onSelectMatch} model={side === 'A' ? modelA : modelB} />;
+    return (
+      <MinimapCanvas
+        side={side}
+        total={tokens.length}
+        matches={matches}
+        selectedMatch={selectedMatch}
+        onSelectMatch={onSelectMatch}
+        model={side === 'A' ? modelA : modelB}
+        marks={find.hits ? (side === 'A' ? find.hits.a.starts : find.hits.b.starts) : undefined}
+      />
+    );
   };
 
   return (
@@ -305,6 +356,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
           </svg>
           {L('pv.title')}
         </div>
+        <FindInput find={find} />
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSyncScroll(s => !s)}
@@ -332,6 +384,22 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
           </button>
         </div>
       </div>
+
+      <FindStatus find={find} listOpen={findListOpen} setListOpen={setFindListOpen} />
+      {findListOpen && find.hits && find.hits.total > 0 && (
+        <ConcordanceList
+          find={find}
+          tokensA={tokensA}
+          tokensB={tokensB}
+          matchAtA={modelA.matchAt}
+          matchAtB={modelB.matchAt}
+          matches={matches}
+          nameA={witnessAlphaName}
+          nameB={witnessBetaName}
+          fontSize={fontSize}
+          onSelectMatch={onSelectMatch}
+        />
+      )}
 
       {/* Dual Text Columns */}
       <div className="flex-1 grid grid-cols-1 md:grid-cols-2 overflow-hidden min-h-0">
@@ -458,7 +526,9 @@ const MinimapCanvas: React.FC<{
   selectedMatch: Match | null;
   onSelectMatch: (m: Match | null) => void;
   model: SideModel;
-}> = ({ side, total, matches, selectedMatch, onSelectMatch, model }) => {
+  /** Token positions to tick on the strip (occurrences of the search). */
+  marks?: Int32Array;
+}> = ({ side, total, matches, selectedMatch, onSelectMatch, model, marks }) => {
   const L = useTx();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -509,7 +579,18 @@ const MinimapCanvas: React.FC<{
       ctx.fillStyle = SELECTION.fill;
       ctx.fillRect(0, y0, W, Math.max(3, y1 - y0));
     }
-  }, [h, total, matches, model, selectedMatch, side]);
+    if (marks && marks.length) {
+      // occurrences of the search: violet ticks on the inner half of the strip
+      ctx.fillStyle = '#6d28d9';
+      let lastY = -9;
+      for (let k = 0; k < marks.length; k++) {
+        const y = Math.min(h - 2, Math.floor((marks[k] / total) * h));
+        if (y === lastY) continue;
+        lastY = y;
+        ctx.fillRect(W - 7, y, 7, 2);
+      }
+    }
+  }, [h, total, matches, model, selectedMatch, side, marks]);
 
   const onClick = (e: React.MouseEvent) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();

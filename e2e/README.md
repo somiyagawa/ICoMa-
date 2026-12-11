@@ -10,6 +10,7 @@ python3 e2e/ui_r9_presets_palette.py  /tmp/e2e-r9  http://127.0.0.1:3000/
 python3 e2e/ui_r10_readability.py     /tmp/e2e-r10 http://127.0.0.1:3000/
 python3 e2e/ui_r11_review_refs.py     /tmp/e2e-r11 http://127.0.0.1:3000/
 python3 e2e/ui_r12_menus_in_window.py  /tmp/e2e-r12 http://127.0.0.1:3000/
+python3 e2e/ui_r13_find_index_share.py /tmp/e2e-r13 http://127.0.0.1:3000/
 ```
 
 Each script prints a JSON object; `FAILS` lists the checks that did not pass (empty when
@@ -22,3 +23,17 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 | `ui_r10_readability.py` | browser-language detection and persistence, interface size, keyboard focus, tab switching, back-to-top, axe-core scan, dialog semantics, mobile layout |
 | `ui_r11_review_refs.py` | review workflow (verdicts, notes, filter, keys, persistence, exports, package round-trip), line/verse references, undo for Clear, network label collisions |
 | `ui_r12_menus_in_window.py` | menus and panels (Display, Examples, palette, History, Export, inspector, selection bar) stay inside the window at laptop, tablet and phone sizes and at 125 % interface size; result views visible on phones; axe-core on the phone layout |
+| `ui_r13_find_index_share.py` | find in the texts (words, phrases, wildcards, marks, keys, blocks not yet drawn), concordance (rows, references, jump, CSV), index locorum (view, by α / by β, copy, CSV, reports, workbook, package), link to a comparison (copy, open on a first visit, settings and review, way back to one's own texts, damaged, too long, pasted into the open app), notice after an update, axe-core, phone layout; reference labels as citations (verse numbers in the reader, the option and the switch, search by reference, report, TEI milestones, verdicts carried over, package and link); index verse by verse; right-to-left witnesses |
+
+## Unit checks (no browser)
+
+`e2e/unit_services.ts` checks the services behind the search, the references and their labels
+(left out of the collation by every engine), the index locorum (also verse by verse), the review
+(positions with and without labels) and the link to a comparison. It is bundled with esbuild
+(installed with Vite) and run with Node:
+
+```bash
+npx esbuild e2e/unit_services.ts --bundle --format=esm --platform=node --outfile=/tmp/icoma-unit.mjs && node /tmp/icoma-unit.mjs
+```
+
+It prints `{"checks": …, "FAILS": []}` and exits with 1 when a check fails.

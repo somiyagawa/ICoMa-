@@ -171,6 +171,49 @@ input[type="range"] {
   box-shadow: 0 0 0 2px rgba(252, 165, 165, 0.6);
   z-index: 10;
 }
+/* Reference labels of a witness ("1:3", "§ 5"), shown as verse numbers before the word that
+   opens their line: citations, not words (they are neither collated nor selectable as matches) */
+.pv-ref {
+  display: inline-block;
+  margin-inline: 0.15em 0.3em;
+  padding: 0 0.3em;
+  font: 600 max(0.6875rem, 0.7em) / 1.5 Inter, 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 3px;
+  vertical-align: 0.15em;
+  user-select: none;
+  cursor: default;
+  /* labels are written left to right ("§ 5", "1:3"), also beside right-to-left text */
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+/* Index locorum rows: reference | parallel places on one line, the wording beneath;
+   three columns from the lg breakpoint (the header row uses the same template) */
+.idx-row { grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr); }
+.idx-row > .idx-text { grid-column: 1 / -1; }
+@media (min-width: 1024px) {
+  .idx-row { grid-template-columns: minmax(5.5rem, 10rem) minmax(0, 1fr) minmax(0, 1.15fr); }
+  .idx-row > .idx-text { grid-column: auto; }
+}
+/* Concordance: the context before a keyword is cut at its far end, with a short fade */
+.conc-before { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.5rem); mask-image: linear-gradient(to right, transparent, #000 1.5rem); }
+[dir='rtl'] > .conc-before { -webkit-mask-image: linear-gradient(to left, transparent, #000 1.5rem); mask-image: linear-gradient(to left, transparent, #000 1.5rem); }
+/* Occurrences of the reader's search (set as classes, like the hover cross-links) */
+.pv-find {
+  background: #ede9fe !important;
+  color: #1e1b4b !important;
+  box-shadow: inset 0 0 0 1.5px #7c3aed;
+  z-index: 15;
+}
+.pv-find-cur {
+  background: #6d28d9 !important;
+  color: #fff !important;
+  box-shadow: 0 0 0 2px rgba(196, 181, 253, 0.9);
+  z-index: 16;
+}
 .pv-hover, .pv-link {
   background: rgba(252, 211, 77, 0.6) !important;
   color: #0f172a !important;

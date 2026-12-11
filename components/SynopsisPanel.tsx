@@ -25,6 +25,7 @@ import {
 import { ICOMA_VERSION, safeStem } from '../services/export/reportModel';
 import { ChipToggle, KeepGreek, SegmentedControl, VizPanel } from './VizUI';
 import AICommentary from './AICommentary';
+import { useRefs } from '../services/workspace';
 
 /**
  * Synopsis & critical apparatus.
@@ -296,14 +297,19 @@ const PassageHeader: React.FC<{
   onLocate: (m: Match) => void;
   aiOpen?: boolean;
   onToggleAI?: (id: number) => void;
-}> = ({ p, c, n, lang, onLocate, aiOpen, onToggleAI }) => (
+}> = ({ p, c, n, lang, onLocate, aiOpen, onToggleAI }) => {
+  // cited by line or label where the witness has them, by token numbers otherwise
+  const { refA, refB } = useRefs();
+  const rangeA = `${fmtInt(lang, p.sStart + 1)}–${fmtInt(lang, p.sEnd)}`;
+  const rangeB = `${fmtInt(lang, p.tStart + 1)}–${fmtInt(lang, p.tEnd)}`;
+  return (
   <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.75rem] font-sans text-slate-500">
     <b className="text-academic-blue text-[0.75rem]">§{fmtInt(lang, n)}</b>
-    <span className="tabular-nums">
-      <span style={{ color: '#2563eb' }}>α</span> {fmtInt(lang, p.sStart + 1)}–{fmtInt(lang, p.sEnd)}
+    <span className="tabular-nums" title={`α ${rangeA}`} data-testid="syn-ref-a">
+      <span style={{ color: '#2563eb' }}>α</span> {refA ? refA.span(p.sStart, p.sEnd - p.sStart) : rangeA}
     </span>
-    <span className="tabular-nums">
-      <span style={{ color: '#b45309' }}>β</span> {fmtInt(lang, p.tStart + 1)}–{fmtInt(lang, p.tEnd)}
+    <span className="tabular-nums" title={`β ${rangeB}`} data-testid="syn-ref-b">
+      <span style={{ color: '#b45309' }}>β</span> {refB ? refB.span(p.tStart, p.tEnd - p.tStart) : rangeB}
     </span>
     {c && <span className="tabular-nums">{tx(lang, 'syn.agreement', { p: pctText(c.agree) })}</span>}
     {p.bits !== undefined && (
@@ -352,7 +358,8 @@ const PassageHeader: React.FC<{
       </button>
     </span>
   </header>
-);
+  );
+};
 
 interface CardProps {
   p: Passage;

@@ -37,7 +37,7 @@ export const VizPanel = forwardRef<HTMLDivElement, VizPanelProps>(
           </h3>
           {subtitle && <p className="mt-0.5 text-[0.78125rem] leading-snug text-slate-500 font-sans">{subtitle}</p>}
         </div>
-        {toolbar && <div className="shrink-0 pt-0.5 ml-auto">{toolbar}</div>}
+        {toolbar && <div className="pt-0.5 ml-auto min-w-0 max-w-full">{toolbar}</div>}
       </header>
       {children}
     </div>
@@ -55,7 +55,7 @@ interface SegmentedControlProps<T extends string> {
 /** Two-to-four mutually exclusive view modes ("Similarity | Transposition"). */
 export function SegmentedControl<T extends string>({ value, options, onChange, ariaLabel }: SegmentedControlProps<T>) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex items-center rounded-md bg-slate-100 p-0.5 font-sans">
+    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex flex-wrap items-center max-w-full rounded-md bg-slate-100 p-0.5 font-sans">
       {options.map(o => {
         const active = o.value === value;
         return (
@@ -65,7 +65,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, a
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`px-2.5 py-1 rounded text-[0.75rem] font-medium transition-colors ${
+            className={`px-2.5 py-1 rounded text-[0.75rem] font-medium whitespace-nowrap transition-colors ${
               active ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-600 hover:text-slate-800'
             }`}
           >

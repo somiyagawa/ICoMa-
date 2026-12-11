@@ -120,7 +120,7 @@ with sync_playwright() as p:
     pg.locator('[data-tab=findings]').click()
     pg.wait_for_timeout(800)
     with pg.expect_download() as dl:
-        pg.get_by_role('button', name='CSV').first.click()
+        pg.get_by_role('button', name='CSV · matches').first.click()  # the match table's export (the index locorum has a CSV button too)
     path = dl.value.path()
     rows = list(csv.DictReader(io.StringIO(open(path, encoding='utf-8-sig').read())))
     check('csv_columns', rows and {'alpha_ref', 'beta_ref', 'verdict', 'note'} <= set(rows[0].keys()), list(rows[0].keys()) if rows else None)
@@ -173,7 +173,8 @@ with sync_playwright() as p:
       const svg = [...(el?.querySelectorAll('svg') || [])].find(s => s.querySelector('circle'));
       if (!svg) return {n: -1};
       const vr = svg.getBoundingClientRect();
-      const vis = [...svg.querySelectorAll('text')].filter(t => getComputedStyle(t).display !== 'none' && t.getAttribute('text-anchor') === 'middle' && t.textContent.trim());
+      // the labels of the nodes (the legend and the witness keys stand on plates of their own)
+      const vis = [...svg.querySelectorAll('text.net-label')].filter(t => getComputedStyle(t).display !== 'none' && t.textContent.trim());
       const bs = vis.map(t => t.getBoundingClientRect()).filter(r => r.right > vr.left && r.left < vr.right && r.bottom > vr.top && r.top < vr.bottom);
       let o = 0;
       for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {

@@ -4,6 +4,9 @@ import type { Match, Token } from '../types';
  * Citable references for token positions: the line of the witness a token stands on, or —
  * when most lines open with a reference label ("1:1", "12", "[3]", "Ps 26.4", "§ 5") — that
  * label, carried forward to unlabelled continuation lines. Built once per witness.
+ *
+ * Such labels are citations, not text: the collation leaves their tokens out
+ * (`labelTokenMask`), and the reader shows them as verse numbers (`openings`).
  */
 export interface RefIndex {
   /** 'label' when line-initial reference labels were found, else 'line'. */
@@ -12,18 +15,40 @@ export interface RefIndex {
   of(tokenIndex: number): string;
   /** Reference span of `len` tokens from `start` ("l. 3–5", "1:1–3"). */
   span(start: number, len: number): string;
+  /** Line (0-based) on which the reference of a token begins: its own line, or — for a label
+   *  carried forward to continuation lines — the line that bears the label. Two places that
+   *  happen to carry the same label (verse numbers restarting in each chapter) differ here. */
+  anchor(tokenIndex: number): number;
+  /** Labels by the token that opens their line (empty for 'line' references, and for results
+   *  of earlier versions, in which the labels are themselves tokens). */
+  openings: ReadonlyMap<number, string>;
+  /** First tokens of the lines that bear this label ("1:3", "§ 5"; several when labels repeat). */
+  locate(label: string): number[];
 }
 
 const LABEL = /^\s*(?:§\s*)?[[(]?(?:[A-Za-z]{1,6}\.?\s?)?\d+[a-z]?(?:[.:,]\d+[a-z]?){0,3}[\])]?(?=[\s.)\]]|$)/;
 
-/** Null when the witness has fewer than two non-empty lines (nothing to cite by). */
-export function buildRefIndex(text: string, tokens: readonly Token[]): RefIndex | null {
-  if (!text || tokens.length === 0) return null;
+/** The lines of a witness and the reference labels that open them. */
+export interface LineScan {
+  /** Offset of each line's first character. */
+  starts: number[];
+  /** Label that opens each line (null: none). */
+  labels: (string | null)[];
+  /** Offset just past each line's label (−1: none). */
+  labelEnds: Int32Array;
+  nonEmpty: number;
+  /** At least two lines are labelled, and at least 60 % of the non-empty ones. */
+  useLabels: boolean;
+}
+
+/** `text` must be in the form the tokens were made from (NFC). */
+export function scanLines(text: string): LineScan {
   const starts: number[] = [0];
   for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
   let nonEmpty = 0;
   let labelled = 0;
   const labels: (string | null)[] = new Array(starts.length).fill(null);
+  const labelEnds = new Int32Array(starts.length).fill(-1);
   for (let l = 0; l < starts.length; l++) {
     const end = l + 1 < starts.length ? starts[l + 1] - 1 : text.length;
     if (end - starts[l] <= 0) continue;
@@ -34,17 +59,63 @@ export function buildRefIndex(text: string, tokens: readonly Token[]): RefIndex 
     const m = LABEL.exec(head);
     if (m) {
       labels[l] = m[0].trim().replace(/^[[(]|[\])]$/g, '');
+      labelEnds[l] = starts[l] + m[0].length;
       labelled++;
     }
   }
-  if (nonEmpty < 2) return null;
-  const useLabels = labelled >= 2 && labelled / nonEmpty >= 0.6;
-  // carry labels forward to continuation lines
-  if (useLabels) for (let l = 1; l < labels.length; l++) if (labels[l] === null) labels[l] = labels[l - 1];
+  return { starts, labels, labelEnds, nonEmpty, useLabels: labelled >= 2 && nonEmpty > 0 && labelled / nonEmpty >= 0.6 };
+}
 
-  const lineOf = (tokenIndex: number): number => {
-    const tok = tokens[Math.max(0, Math.min(tokens.length - 1, tokenIndex))];
-    const off = tok ? tok.start : 0;
+/**
+ * Which tokens belong to a line-initial reference label (1 = label). Null when the witness
+ * does not cite by labels. `text` must be the NFC text the tokens were made from.
+ */
+export function labelTokenMask(text: string, tokens: readonly Token[]): Uint8Array | null {
+  if (!text || tokens.length === 0) return null;
+  const scan = scanLines(text);
+  if (!scan.useLabels) return null;
+  const mask = new Uint8Array(tokens.length);
+  let any = false;
+  let l = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    while (l + 1 < scan.starts.length && scan.starts[l + 1] <= t.start) l++;
+    // a token that begins inside the label belongs to it ("1:3", "§ 5", "Ps 26.4")
+    if (t.start < scan.labelEnds[l]) {
+      mask[i] = 1;
+      any = true;
+    }
+  }
+  return any ? mask : null;
+}
+
+/**
+ * Line-initial reference labels are citations, not text: where a witness cites by them, their
+ * tokens are left out (and the rest re-numbered). Otherwise verse numbers would align with
+ * verse numbers, and labels would turn up inside the wording of the parallels. A witness that
+ * is nothing but labels keeps them. `nfcText` must be the text the tokens were made from.
+ */
+export function dropLabelTokens<T extends Token>(nfcText: string, tokens: T[]): { tokens: T[]; dropped: number } {
+  const mask = labelTokenMask(nfcText, tokens);
+  if (!mask) return { tokens, dropped: 0 };
+  const kept: T[] = [];
+  for (let i = 0; i < tokens.length; i++) if (!mask[i]) kept.push(tokens[i]);
+  if (kept.length === 0) return { tokens, dropped: 0 };
+  kept.forEach((t, i) => (t.index = i));
+  return { tokens: kept, dropped: tokens.length - kept.length };
+}
+
+const labelKey = (s: string) => s.toLowerCase().replace(/[\s§[\]()]+/g, '').replace(/[.,]/g, ':');
+
+/** Null when the witness has fewer than two non-empty lines (nothing to cite by). */
+export function buildRefIndex(rawText: string, tokens: readonly Token[]): RefIndex | null {
+  if (!rawText || tokens.length === 0) return null;
+  // token offsets refer to the NFC form of the witness
+  const text = rawText.normalize('NFC');
+  const { starts, labels, labelEnds, nonEmpty, useLabels } = scanLines(text);
+  if (nonEmpty < 2) return null;
+
+  const lineOfOffset = (off: number): number => {
     let lo = 0;
     let hi = starts.length - 1;
     while (lo < hi) {
@@ -54,7 +125,46 @@ export function buildRefIndex(text: string, tokens: readonly Token[]): RefIndex 
     }
     return lo;
   };
-  const name = (line: number) => (useLabels ? labels[line] ?? labels.find(x => x !== null) ?? String(line + 1) : String(line + 1));
+  const lineOf = (tokenIndex: number): number => {
+    const tok = tokens[Math.max(0, Math.min(tokens.length - 1, tokenIndex))];
+    return lineOfOffset(tok ? tok.start : 0);
+  };
+
+  // Labels by the first token that follows them — only where the label is not itself a token.
+  // A label that stands alone on its line opens the next line of text.
+  const openings = new Map<number, string>();
+  const byLabel = new Map<string, number[]>();
+  if (useLabels) {
+    let i = 0;
+    for (let l = 0; l < starts.length; l++) {
+      if (labels[l] === null) continue;
+      while (i < tokens.length && tokens[i].start < starts[l]) i++;
+      if (i >= tokens.length) break;
+      if (tokens[i].start < labelEnds[l]) continue; // the label is a token (results of earlier versions; labels collated as text)
+      // the next labelled line begins before any text: this label has no text of its own
+      let next = l + 1;
+      while (next < starts.length && labels[next] === null) next++;
+      if (next < starts.length && tokens[i].start >= starts[next]) continue;
+      openings.set(i, labels[l] as string);
+      const k = labelKey(labels[l] as string);
+      const at = byLabel.get(k);
+      if (at) at.push(i);
+      else byLabel.set(k, [i]);
+    }
+  }
+
+  // carry labels forward to continuation lines, remembering the line each label stands on
+  const carried = labels.slice();
+  const origin = new Int32Array(starts.length);
+  for (let l = 0; l < carried.length; l++) origin[l] = l;
+  if (useLabels)
+    for (let l = 1; l < carried.length; l++)
+      if (carried[l] === null) {
+        carried[l] = carried[l - 1];
+        origin[l] = origin[l - 1];
+      }
+
+  const name = (line: number) => (useLabels ? carried[line] ?? carried.find(x => x !== null) ?? String(line + 1) : String(line + 1));
   const of = (i: number) => (useLabels ? name(lineOf(i)) : `l. ${lineOf(i) + 1}`);
   const span = (start: number, len: number) => {
     const a = lineOf(start);
@@ -70,7 +180,14 @@ export function buildRefIndex(text: string, tokens: readonly Token[]): RefIndex 
     if (px.length === py.length && px.length > 1 && px.slice(0, -1).join('') === py.slice(0, -1).join('')) return `${x}–${py[py.length - 1]}`;
     return `${x}–${y}`;
   };
-  return { kind: useLabels ? 'label' : 'line', of, span };
+  return {
+    kind: useLabels ? 'label' : 'line',
+    of,
+    span,
+    anchor: (i: number) => origin[lineOf(i)],
+    openings,
+    locate: (label: string) => byLabel.get(labelKey(label)) ?? [],
+  };
 }
 
 /** α and β reference spans of a match (undefined where the witness has no lines). */

@@ -23,6 +23,10 @@ export interface TeiInput {
   generated?: Date;
   /** Precomputed diffs keyed by passage id (computed here if absent). */
   diffs?: Map<number, DiffUnit[]>;
+  /** Reference labels of the witnesses ("1:3", "§ 5") by the token that follows them: they are
+   *  citations, not tokens, and are written as <milestone/> before that token. */
+  openingsA?: ReadonlyMap<number, string> | null;
+  openingsB?: ReadonlyMap<number, string> | null;
 }
 
 const xml = (s: string) =>
@@ -94,9 +98,14 @@ export function buildTEI(input: TeiInput): string {
   o.push('        </application>');
   o.push('      </appInfo>');
   o.push('      <variantEncoding method="parallel-segmentation" location="internal"/>');
+  const milestones = (input.openingsA?.size ?? 0) + (input.openingsB?.size ?? 0) > 0;
   o.push(
     '      <p>The two witnesses are given in full, one &lt;w&gt; per token. The apparatus gives each parallel passage once, with the readings that differ in &lt;app&gt;: @type is substitution, orthographic (same word after normalisation of diacritics and case), omission-in-A or omission-in-B. The stand-off &lt;linkGrp&gt; joins each passage in α and β; @type is the similarity band (verbatim ≥ 95 %, close ≥ 80 %, loose &lt; 80 %) and @n the highest window similarity.</p>'
   );
+  if (milestones)
+    o.push(
+      '      <p>The reference labels that open the lines of a witness (verse, section or line numbers) are citations, not tokens: they were left out of the collation and are given as &lt;milestone unit="section"/&gt; with the label in @n, before the first word that follows them.</p>'
+    );
   o.push('    </encodingDesc>');
   o.push('  </teiHeader>');
   // stand-off links (TEI P5 ≥ 3.6 allows <standOff> between header and text)
@@ -108,13 +117,14 @@ export function buildTEI(input: TeiInput): string {
   o.push('  </standOff>');
   o.push('  <text>');
   o.push('    <body>');
-  const witness = (tokens: readonly Token[], wit: string, prefix: string, name: string) => {
+  const witness = (tokens: readonly Token[], wit: string, prefix: string, name: string, openings?: ReadonlyMap<number, string> | null) => {
     o.push(`      <div type="witness" corresp="#${wit}">`);
     o.push(`        <head>${xml(name)}</head>`);
     o.push('        <ab>');
     const line: string[] = [];
     for (let i = 0; i < tokens.length; i++) {
-      line.push(`<w xml:id="${prefix}${i + 1}">${xml(tokens[i].text)}</w>`);
+      const label = openings?.get(i);
+      line.push(`${label !== undefined ? `<milestone unit="section" n="${xml(label)}"/>` : ''}<w xml:id="${prefix}${i + 1}">${xml(tokens[i].text)}</w>`);
       if (line.length === 12) {
         o.push('          ' + line.join(' '));
         line.length = 0;
@@ -124,8 +134,8 @@ export function buildTEI(input: TeiInput): string {
     o.push('        </ab>');
     o.push('      </div>');
   };
-  witness(tokensA, 'wA', 'a', input.witnessA);
-  witness(tokensB, 'wB', 'b', input.witnessB);
+  witness(tokensA, 'wA', 'a', input.witnessA, input.openingsA);
+  witness(tokensB, 'wB', 'b', input.witnessB, input.openingsB);
   o.push('      <div type="apparatus">');
   o.push('        <head>Parallel passages</head>');
   passages.forEach((p, i) => {

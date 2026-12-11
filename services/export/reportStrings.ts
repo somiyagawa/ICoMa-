@@ -172,6 +172,12 @@ const en: Dict = {
   "lbl.v.yes": "accepted",
   "lbl.v.maybe": "uncertain",
   "lbl.v.no": "rejected",
+  "sec.index": "Index locorum",
+  "note.index": "Every parallel passage by its place in α, with the corresponding places in β and the similarity of each. Places are cited by line (l.), or by the labels that open the lines of a witness (1:3, § 5); a witness without line breaks is cited by token numbers. Where a witness cites by such labels, a passage that runs through several of them is entered under each.",
+  "note.indexFirst": "The first {n} of {m} places are listed; the data files have all of them, and the index arranged by β.",
+  "lbl.labels": "References at line start",
+  "labels.cited": "citations, left out of the collation (α: {a} tokens, β: {b} tokens)",
+  "labels.text": "collated as text",
 };
 
 const ja: Dict = {
@@ -337,6 +343,12 @@ const ja: Dict = {
   "lbl.v.yes": "採用",
   "lbl.v.maybe": "保留",
   "lbl.v.no": "却下",
+  "sec.index": "箇所索引（Index locorum）",
+  "note.index": "並行する一節を α における位置の順に並べ、対応する β の箇所とそれぞれの類似度を示します。箇所は行番号（l.）、または証拠文本の各行の冒頭にある番号（1:3、§ 5 など）で示します。改行のない証拠文本ではトークン番号で示します。番号で箇所を示す証拠文本では、複数の節にまたがる並行箇所を節ごとに掲げます。",
+  "note.indexFirst": "全 {m} 箇所のうち最初の {n} 箇所を示します。全件と、β の順に並べた索引は、データファイルにあります。",
+  "lbl.labels": "行頭の章節番号など",
+  "labels.cited": "箇所の表示として扱い、照合から除外（α: {a} トークン、β: {b} トークン）",
+  "labels.text": "語として照合",
 };
 
 const zh: Dict = {
@@ -497,6 +509,12 @@ const zh: Dict = {
   "lbl.v.yes": "采纳",
   "lbl.v.maybe": "存疑",
   "lbl.v.no": "否决",
+  "sec.index": "出处索引（Index locorum）",
+  "note.index": "按 α 中的位置排列全部平行段落，并列出 β 中对应的位置及各自的相似度。位置以行号（l.）或证据文本各行开头的标号（1:3、§ 5 等）标示；没有换行的证据文本以词元编号标示。以标号标示位置的证据文本中，跨越数节的平行段落按节分别列出。",
+  "note.indexFirst": "在全部 {m} 处中列出前 {n} 处；数据文件包含全部内容，以及按 β 排列的索引。",
+  "lbl.labels": "行首的章节标号",
+  "labels.cited": "作为定位标记，不参与校勘（α：{a} 个词元，β：{b} 个词元）",
+  "labels.text": "作为正文校勘",
 };
 
 const ko: Dict = {
@@ -657,6 +675,12 @@ const ko: Dict = {
   "lbl.v.yes": "채택",
   "lbl.v.maybe": "보류",
   "lbl.v.no": "기각",
+  "sec.index": "구절 색인(Index locorum)",
+  "note.index": "모든 병행 구절을 α에서의 위치 순으로 배열하고, 대응하는 β의 위치와 각각의 유사도를 보입니다. 위치는 행 번호(l.) 또는 증거 텍스트 각 행의 첫머리에 있는 표지(1:3, § 5 등)로 표시하며, 줄바꿈이 없는 증거 텍스트는 토큰 번호로 표시합니다. 번호로 위치를 나타내는 증거 텍스트에서는 여러 절에 걸친 병행 구절을 절마다 따로 싣습니다.",
+  "note.indexFirst": "전체 {m}곳 중 처음 {n}곳을 보입니다. 전체 목록과 β 순으로 배열한 색인은 데이터 파일에 있습니다.",
+  "lbl.labels": "행 첫머리의 장절 번호 등",
+  "labels.cited": "위치 표시로 다루어 대조에서 제외(α: 토큰 {a}개, β: 토큰 {b}개)",
+  "labels.text": "낱말로 대조",
 };
 
 const de: Dict = {
@@ -817,6 +841,12 @@ const de: Dict = {
   "lbl.v.yes": "angenommen",
   "lbl.v.maybe": "unsicher",
   "lbl.v.no": "verworfen",
+  "sec.index": "Stellenregister",
+  "note.index": "Alle Parallelpassagen nach ihrer Stelle in α, mit den entsprechenden Stellen in β und deren Ähnlichkeit. Stellen werden nach Zeilen (l.) zitiert oder nach den Zählungen, die am Zeilenanfang des Textzeugen stehen (1:3, § 5); ein Textzeuge ohne Zeilenumbrüche wird nach Tokennummern zitiert. Zählt ein Textzeuge so, wird eine Passage, die über mehrere Verse reicht, unter jedem von ihnen verzeichnet.",
+  "note.indexFirst": "Die ersten {n} von {m} Stellen sind aufgeführt; die Datendateien enthalten alle sowie das Register nach β.",
+  "lbl.labels": "Stellenangaben am Zeilenanfang",
+  "labels.cited": "dienen dem Zitieren, nicht kollationiert (α: {a} Token, β: {b} Token)",
+  "labels.text": "als Text kollationiert",
 };
 
 const la: Dict = {
@@ -977,6 +1007,12 @@ const la: Dict = {
   "lbl.v.yes": "probata",
   "lbl.v.maybe": "dubia",
   "lbl.v.no": "reiecta",
+  "sec.index": "Index locorum",
+  "note.index": "Omnes loci paralleli secundum sedem in α dispositi, cum locis respondentibus in β et cuiusque similitudine. Loci per versus (l.) citantur, vel per numeros qui versibus testis praefiguntur (1:3, § 5); testis sine versuum divisione per numeros vocabulorum citatur. Ubi testis talibus numeris utitur, locus qui per plures versiculos patet sub unoquoque ponitur.",
+  "note.indexFirst": "Primi {n} ex {m} locis enumerantur; omnes, et index secundum β dispositus, in fasciculis datorum inveniuntur.",
+  "lbl.labels": "Numeri versibus praefixi",
+  "labels.cited": "locos indicant, non collati (α: {a} vocabula, β: {b} vocabula)",
+  "labels.text": "ut textus collati",
 };
 
 const it: Dict = {
@@ -1137,6 +1173,12 @@ const it: Dict = {
   "lbl.v.yes": "accettata",
   "lbl.v.maybe": "incerta",
   "lbl.v.no": "respinta",
+  "sec.index": "Indice dei passi",
+  "note.index": "Tutti i passi paralleli secondo la loro posizione in α, con i luoghi corrispondenti in β e la rispettiva similarità. I luoghi sono citati per riga (l.) o secondo le numerazioni poste all’inizio delle righe del testimone (1:3, § 5); un testimone senza interruzioni di riga è citato per numero di token. Se un testimone è numerato così, un passo che attraversa più versetti è registrato sotto ciascuno.",
+  "note.indexFirst": "Sono elencati i primi {n} di {m} luoghi; i file di dati li contengono tutti, insieme all’indice secondo β.",
+  "lbl.labels": "Numerazioni a inizio riga",
+  "labels.cited": "servono a citare, escluse dalla collazione (α: {a} token, β: {b} token)",
+  "labels.text": "collazionate come testo",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

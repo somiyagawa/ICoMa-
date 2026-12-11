@@ -2,6 +2,69 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.10.0] - 2026-12-11
+### Added
+- **Find in the texts** (`services/concordance.ts`, `components/ReaderFind.tsx`). A search box above the parallel reader looks for a word or a phrase in both witnesses.
+  - Whole words are matched, without regard to case and diacritics (accents, breathings, supralinear strokes, vowel points).
+  - Several words are looked for as a phrase. `*` stands for any letters (`princip*`, `*ϣⲁϫⲉ`) and, alone, for any one word (`in * erat`).
+  - Texts written without spaces (Chinese, Japanese) are searched character by character, as they are tokenised.
+  - The occurrences are marked in the text and ticked on the minimap. Enter and Shift+Enter (or the buttons) move through them; `F` puts the cursor in the box; Esc clears it.
+  - The reader draws a long text block by block, so the browser's own search misses words that have not been scrolled to. This search works on the tokens and brings the block into view.
+  - The marks are classes set on the word elements, as the hover cross-links are, so typing a query does not re-render the text.
+- **Concordance.** The occurrences as a keyword-in-context list, with the witness and the reference of each.
+  - A row jumps to its place in the reader.
+  - A dot marks the occurrences that lie inside a parallel passage, with its similarity; clicking it selects that passage.
+  - The list can be saved as CSV (witness, name, reference, token, left context, keyword, right context, similarity of the parallel).
+  - For right-to-left scripts the context before the keyword stands to its right.
+- **Index locorum** (`services/locorum.ts`; Findings, now the first view there). Every parallel passage by its place in one witness, with the corresponding places in the other and their similarity.
+  - Places are the witness's own references: the line, or the label that opens it ("1:3", "§ 5"). Witnesses without line breaks fall back to token numbers, and a note says how to get references.
+  - The index can be arranged by α or by β. Passages at one reference are gathered into one entry; the same label on another line (verse numbers that restart) is kept apart (`RefIndex.anchor`).
+  - **Verse by verse.** Where the key witness cites by labels, a passage that runs through several verses is entered under each of them, with the place in the other witness that corresponds to that verse — an index locorum goes place by place, and window algorithms chain a whole chapter into one passage.
+    - Every match of the passage proposes a place for each of its words; within a verse each word takes the proposal closest to the offset most proposals agree on, so a phrase that recurs in the next verse ("in principio") does not pull the parallel over there.
+    - A verse is entered when a match lies mostly within it or covers at least half of it; the last words of a window that reaches into the next verse make no entry.
+    - Witnesses cited by plain lines keep one entry per passage.
+  - A click selects the parallel; verdicts are shown beside it. The table can be copied (tab-separated: it pastes into Word or a spreadsheet as a table) or saved as CSV.
+  - Exports: a section "Index locorum" in every report (PDF, Word, HTML, LaTeX, Markdown; the first 150 places), two sheets in the Excel workbook (by α and by β), `data/index-locorum.csv` and `data/index-locorum-by-beta.csv` in the research package, and "CSV · index locorum" in the export centre.
+- **A link to a comparison** (`services/shareLink.ts`; Export → Link, or the command palette).
+  - The link carries both witnesses, their names, the settings and the review, deflated into the fragment of the address (`#c=…`). Browsers do not send the fragment to a server, so nothing is uploaded.
+  - Opening it restores everything and repeats the collation; the fragment is then removed from the address, and the texts are kept as the draft.
+  - A first-time visitor who opens a link sees the comparison at once: the tour and the AI set-up screen wait for the next visit.
+  - What the link replaces (the texts in the editor, or the draft kept in the browser) can be brought back from the notice ("Back to my texts").
+  - The AI analysis does not start by itself for a comparison opened from a link; the next collation the reader runs lifts this.
+  - Limits: the notice gives the length of the link and warns from 8,000 characters that mail and chat programs may cut it; beyond 100,000 characters no link is made and the research package is suggested. Damaged links load nothing and say so. Inflation stops at 8 MB.
+- **Notice after an update**: once per version, with a button that opens the changelog (`icoma-seen-version`).
+- **References** in the synopsis headers and in the list of transpositions; `alpha_ref` and `beta_ref` in the passages CSV and sheet.
+- **A reference in the search box** ("1:6", "§ 3") goes to the verse that bears it, when no word of the texts matches.
+- **Example** "Latin (Gospel & Commentary, cited by verse)": John 1:1–14 against a commentary in numbered sections.
+- **Right-to-left witnesses** (Hebrew, Arabic, Syriac) run from right to left in the parallel reader. Their words were laid out left to right before, because every word is a box of its own.
+- **Tests.**
+  - `e2e/ui_r13_find_index_share.py` (97 checks) covers the features above, the exports, accessibility (axe-core) and the phone layout.
+  - `e2e/unit_services.ts` (75 checks, no browser) covers the search, references, labels, index, review and link services.
+  - `@types/react` and `@types/react-dom` are now development dependencies, so `tsc` checks component props as well.
+### Changed
+- **Reference labels are citations, not text** (`services/refs.ts`: `scanLines`, `labelTokenMask`, `dropLabelTokens`).
+  - Where at least two lines of a witness, and at least 60 % of its non-empty lines, open with a reference ("1:3", "§ 5", "[12]", "Ps 26.4"), the tokens of these references are left out of the collation. Until now they were ordinary words: verse numbers aligned with verse numbers, and labels turned up inside the wording of parallels ("apud Deum 1 3 Omnia").
+  - This holds for every algorithm, the ONNX one included. A witness that consists of labels only keeps them. Token counts no longer include the labels.
+  - The reader shows the labels as small verse numbers before the word that follows them. They are not selectable as matches and are skipped when text is copied.
+  - `stats.engine.labels` gives the number of tokens left out in α and β. A note under the statistics says how the labels were treated and switches to the other way with one click; the option is also in Advanced settings ("References at the start of lines … are citations, not text", `labelsAsText` in the settings). The reports give it among the settings.
+  - TEI: the labels are written as `<milestone unit="section" n="…"/>` before the word that follows them.
+  - Results of earlier versions (History, packages that are opened without a new collation) are shown as they were computed; the note offers to collate again.
+- **Reviews** are keyed by token positions, so they belong to one way of counting.
+  - Verdicts on results without the labels are stored apart from those that count them (`reviewStoreKey`), so a verdict cannot land on another stretch of text.
+  - When a pair is collated the other way for the first time, the verdicts are carried over to the new positions (`remapReviews`); spans that consist of labels only are left behind.
+  - `review.json` in the research package says `"labels": "excluded"`, a link carries `x: 1`, and a session in the History `reviewsLabelFree`. Packages and sessions of 3.9 open as before, and their verdicts are carried over when the pair is collated again.
+### Fixed
+- **Parts of the page outside the window** (found with a scan of every view in the seven interface languages at five sizes).
+  - Phones: the export buttons of the match table widened the page by 4–19 px in the Findings view; they wrap now.
+  - Phones, German and Latin: the footer links were wider than the screen; they wrap now.
+  - Interface size 125 %, German: the window-size field and its help button left the settings card; the field moves to a line of its own when the card is narrow.
+  - The four tabs of the Findings panel wrap onto two lines on narrow screens instead of breaking each label into three.
+- **PDF report**: the "Similarity" column was too narrow for its heading, which broke in the middle of the word.
+- **Network graph**
+  - The labels of the two phrases of the selected match could be printed over each other; the second one now goes above its node when it would cover the first.
+  - Nodes and labels that are moved beneath the legend or the witness keys no longer run into their text (both stand on a plate).
+- **References**: line references were computed from the text as typed, while token positions refer to its NFC form; for decomposed input (letter + combining mark) the two could drift apart. Both use the NFC form now.
+
 ## [3.9.1] - 2026-12-11
 ### Fixed
 - **Menus stay inside the window** (reported by the author).

@@ -11,7 +11,7 @@ import { ICOMA_REPO, ICOMA_URL, type ReportModel } from './reportModel';
 import { buildHtmlReport } from './reportHtml';
 import { buildMarkdownReport } from './reportMarkdown';
 import { buildLatexReport, figureFile } from './reportLatex';
-import { buildJSON, buildWorkbook, matchesCSV, passagesCSV, variantsCSV } from './dataExports';
+import { buildJSON, buildWorkbook, indexCSV, matchesCSV, passagesCSV, variantsCSV } from './dataExports';
 import { buildTEI } from './tei';
 
 export type ExportFormat =
@@ -24,6 +24,7 @@ export type ExportFormat =
   | 'csv-matches'
   | 'csv-passages'
   | 'csv-variants'
+  | 'csv-index'
   | 'json'
   | 'tei'
   | 'figures'
@@ -103,10 +104,12 @@ function packageReadme(m: ReportModel, files: string[]): string {
     'report/report.docx': 'full report for Microsoft Word / LibreOffice',
     'report/report.md': 'report in Markdown',
     'latex/report.tex': 'report as LaTeX source (XeLaTeX or LuaLaTeX); figures in latex/figures/',
-    'data/collation.xlsx': 'Excel workbook: summary, matches, passages, variants, transpositions, unique material, formulae',
+    'data/collation.xlsx': 'Excel workbook: summary, matches, passages, index locorum (by α and by β), variants, transpositions, unique material, formulae',
     'data/matches.csv': 'every match (UTF-8 with BOM; 1-based token positions)',
     'data/passages.csv': 'parallel passages with agreement, order and drift',
     'data/variants.csv': 'variant list: every reading that differs inside a passage',
+    'data/index-locorum.csv': 'index locorum: the passages by their place in α (line or label), with the corresponding places in β',
+    'data/index-locorum-by-beta.csv': 'the same index arranged by the places in β',
     'data/apparatus.txt': 'negative critical apparatus (base text α) as plain text, keyed to α word numbers',
     'data/result.json': 'complete machine-readable result',
     'tei/collation.tei.xml': 'TEI P5: both witnesses (<w xml:id>), critical apparatus (parallel segmentation) and stand-off alignment links',
@@ -159,6 +162,8 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       scopeNote: m.scopeNote,
       generated: m.generated,
       diffs,
+      openingsA: m.refA?.openings,
+      openingsB: m.refB?.openings,
     });
 
   switch (format) {
@@ -190,6 +195,8 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       return { name: `${stem}-passages.csv`, blob: textBlob(passagesCSV(m, diffs), MIME.csv) };
     case 'csv-variants':
       return { name: `${stem}-variants.csv`, blob: textBlob(variantsCSV(m, diffs), MIME.csv) };
+    case 'csv-index':
+      return { name: `${stem}-index-locorum.csv`, blob: textBlob(indexCSV(m, 'alpha'), MIME.csv) };
     case 'json':
       return { name: `${stem}.json`, blob: textBlob(buildJSON(m, diffs), MIME.json) };
     case 'tei':
@@ -227,7 +234,24 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       put('CITATION.cff', strToU8(m.citation.cff));
       if (m.reviews && Object.keys(m.reviews).length) {
         // the review of every match (not only those in scope), so that re-opening the package restores it
-        put('review.json', strToU8(JSON.stringify({ format: 'icoma-review', version: 1, key: 'alphaStart+alphaLength:betaStart+betaLength (0-based tokens)', reviews: m.reviews }, null, 1)));
+        // `labels: excluded` — the positions count tokens without the line-initial reference labels
+        const labelFree = !!m.result.stats.engine?.labels;
+        put(
+          'review.json',
+          strToU8(
+            JSON.stringify(
+              {
+                format: 'icoma-review',
+                version: 1,
+                key: `alphaStart+alphaLength:betaStart+betaLength (0-based tokens${labelFree ? '; the reference labels at the start of lines are not tokens' : ''})`,
+                ...(labelFree ? { labels: 'excluded' } : {}),
+                reviews: m.reviews,
+              },
+              null,
+              1
+            )
+          )
+        );
       }
       status('report');
       put('report/report.html', strToU8(buildHtmlReport(m)));
@@ -253,6 +277,8 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       put('data/matches.csv', strToU8(matchesCSV(m)));
       put('data/passages.csv', strToU8(passagesCSV(m, diffs)));
       put('data/variants.csv', strToU8(variantsCSV(m, diffs)));
+      put('data/index-locorum.csv', strToU8(indexCSV(m, 'alpha')));
+      put('data/index-locorum-by-beta.csv', strToU8(indexCSV(m, 'beta')));
       put(
         'data/apparatus.txt',
         strToU8(

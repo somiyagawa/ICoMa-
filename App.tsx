@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { AnalysisConfig, AnalysisResult, Match } from './types';
 import { runCollation, CollationProgress } from './services/collationClient';
+import { tokenize } from './services/collationEngine';
 import { Language, LANGUAGES, t } from './services/i18n';
 import Heatmap from './components/Heatmap';
 import NetworkGraph from './components/NetworkGraph';
@@ -20,7 +21,7 @@ import DiffView from './components/DiffView';
 import MatchGalleryList from './components/MatchGalleryList';
 import HistoryPanel from './components/HistoryPanel';
 import { HistorySession, saveSession } from './services/historyDB';
-import { runOnnxAnalysis, OnnxAnalysisProgress } from './services/onnxAnalysis';
+import { runOnnxAnalysis, simpleTokenize, OnnxAnalysisProgress } from './services/onnxAnalysis';
 import OnboardingGuide from './components/OnboardingGuide';
 import MatchDetailModal from './components/MatchDetailModal';
 import CircularArcDiagram from './components/CircularArcDiagram';
@@ -47,10 +48,23 @@ import CommandPalette, { type Command } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useTx } from './services/uiLang';
 import { setChartLang } from './components/chartTheme';
-import { buildRefIndex } from './services/refs';
-import { countReviews, loadReviews, matchKey, passesReview, saveReviews, VERDICT_STYLE, witnessesHash, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
+import { buildRefIndex, labelTokenMask } from './services/refs';
+import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
 import { WorkspaceProvider, type Workspace } from './services/workspace';
 import { useToasts, ToastStack } from './components/Toasts';
+import { decodeShare, readShareParam, shareUrl, SHARE_LONG, SHARE_MAX, SHARE_TEXT_MAX, type SharedState } from './services/shareLink';
+
+/** A comparison carried in the page's address (#c=…) when the app opens. */
+const INITIAL_SHARE: { state: SharedState | null; bad: boolean } = (() => {
+  try {
+    const param = readShareParam(window.location.hash);
+    if (!param) return { state: null, bad: false };
+    const state = decodeShare(param);
+    return { state, bad: !state };
+  } catch {
+    return { state: null, bad: false };
+  }
+})();
 
 const EXAMPLES = {
   english_long: {
@@ -66,6 +80,14 @@ const EXAMPLES = {
     betaName: 'Historia Conjurationis',
     a: "Quo usque tandem abutere, Catilina, patientia nostra? quam diu etiam furor iste tuus nos eludet? quem ad finem sese effrenata jactabit audacia? Nihilne te nocturnum praesidium Palati, nihil urbis vigiliae, nihil timor populi, nihil concursus bonorum omnium, nihil hic munitissimus habendi senatus locus, nihil horum ora voltusque moverunt? Patere tua consilia non sentis, constrictam jam horum omnium scientia teneri conjurationem tuam non vides? Quid proxima, quid superiore nocte egeris, ubi fueris, quos convocaveris, quid consilii ceperis, quem nostrum ignorare arbitraris? O tempora, o mores! Senatus haec intellegit. Consul videt; hic tamen vivit. Vivit? immo vero etiam in senatum venit, fit publici consilii particeps, notat et designat oculis ad caedem unum quemque nostrum.",
     b: "Historia de conjuratione Catilinae. Anno urbis conditae DCXCI, Cicero consul in senatum venit. Ille, cum iram suam vix continere posset, orationem habuit ardentem contra inimicum suum. Dixit enim voce magna: \"Quo usque tandem abutere, Catilina, patientia nostra?\" Et senatores audiebant et mirabantur. Sed Catilina non timebat. Cicero continuavit impetum suum dicens: \"Quam diu etiam furor iste tuus nos eludet?\" Haec verba in aeternum manent exemplum eloquentiae. Deinde Cicero interrogavit num Catilina non sentiret consilia sua patere, et num ignoraret quid proxima nocte egisset. \"O tempora, o mores!\" exclamavit orator, dolens quod senatus haec intellegeret et consul videret, sed proditor tamen viveret et in senatum veniret, notans unum quemque ad caedem."
+  },
+  latin_verses: {
+    label: 'Latin (Gospel & Commentary, cited by verse)',
+    alphaName: 'Evangelium secundum Ioannem 1',
+    betaName: 'Commentarius',
+    // each verse and section on a line of its own, opening with its number: matches are cited by them
+    a: "1:1 In principio erat Verbum, et Verbum erat apud Deum, et Deus erat Verbum.\n1:2 Hoc erat in principio apud Deum.\n1:3 Omnia per ipsum facta sunt: et sine ipso factum est nihil, quod factum est.\n1:4 In ipso vita erat, et vita erat lux hominum:\n1:5 et lux in tenebris lucet, et tenebrae eam non comprehenderunt.\n1:6 Fuit homo missus a Deo, cui nomen erat Joannes.\n1:7 Hic venit in testimonium ut testimonium perhiberet de lumine, ut omnes crederent per illum.\n1:8 Non erat ille lux, sed ut testimonium perhiberet de lumine.\n1:9 Erat lux vera, quae illuminat omnem hominem venientem in hunc mundum.\n1:10 In mundo erat, et mundus per ipsum factus est, et mundus eum non cognovit.\n1:11 In propria venit, et sui eum non receperunt.\n1:12 Quotquot autem receperunt eum, dedit eis potestatem filios Dei fieri, his qui credunt in nomine ejus:\n1:13 qui non ex sanguinibus, neque ex voluntate carnis, neque ex voluntate viri, sed ex Deo nati sunt.\n1:14 Et Verbum caro factum est, et habitavit in nobis: et vidimus gloriam ejus, gloriam quasi unigeniti a Patre plenum gratiae et veritatis.",
+    b: "§ 1 Evangelista de aeternitate Filii locuturus ita incipit: In principio erat Verbum, et Verbum erat apud Deum, et Deus erat Verbum. Non enim dixit Verbum factum esse, sed erat.\n§ 2 Deinde de creatione subiungit: Omnia per ipsum facta sunt, et sine ipso factum est nihil. Unde patet nullam creaturam sine Verbo exstitisse.\n§ 3 De vita autem et luce dicit quod in ipso vita erat, et vita erat lux hominum; et lux in tenebris lucet, et tenebrae eam non comprehenderunt.\n§ 4 Postea Iohannem Baptistam introducit: Fuit homo missus a Deo, cui nomen erat Iohannes. Hic venit in testimonium, ut testimonium perhiberet de lumine.\n§ 5 De adventu Domini scriptum est: In propria venit, et sui eum non receperunt. Quotquot autem receperunt eum, dedit eis potestatem filios Dei fieri.\n§ 6 Denique mysterium incarnationis his verbis concludit: Et Verbum caro factum est, et habitavit in nobis, et vidimus gloriam eius.",
   },
   coptic: {
     label: 'Coptic (Psalm & Sermon)',
@@ -283,6 +305,8 @@ function sanitizeConfig(prev: AnalysisConfig, c: Partial<AnalysisConfig>): Analy
     scriptMode: SCRIPT_MODES.includes(c.scriptMode as AnalysisConfig['scriptMode']) ? (c.scriptMode as AnalysisConfig['scriptMode']) : prev.scriptMode,
     significance: (SIA_LEVELS as readonly number[]).includes(c.significance as number) ? (c.significance as number) : prev.significance,
     learn: typeof c.learn === 'boolean' ? c.learn : prev.learn,
+    // absent: line-initial reference labels are citations (the default)
+    labelsAsText: c.labelsAsText === true ? true : undefined,
     // a package without a profile was collated without one
     normalize:
       c.normalize && typeof c.normalize === 'object'
@@ -364,18 +388,19 @@ const ImportNoticeBar: React.FC<{ notice: ImportNotice; lang: Language; onDismis
 );
 
 const App: React.FC = () => {
-  const [sourceText, setSourceText] = useState('');
-  const [targetText, setTargetText] = useState('');
+  const [sourceText, setSourceText] = useState(() => INITIAL_SHARE.state?.a ?? '');
+  const [targetText, setTargetText] = useState(() => INITIAL_SHARE.state?.b ?? '');
   const [config, setConfig] = useState<AnalysisConfig>(() => {
-    const base: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01, learn: true };
+    let base: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01, learn: true };
     // the last settings used in this browser
     try {
       const saved = localStorage.getItem('icoma-config');
-      if (saved) return sanitizeConfig(base, JSON.parse(saved));
+      if (saved) base = sanitizeConfig(base, JSON.parse(saved));
     } catch {
       /* private mode or malformed: defaults */
     }
-    return base;
+    // a shared link brings its own settings
+    return INITIAL_SHARE.state?.c ? sanitizeConfig(base, INITIAL_SHARE.state.c) : base;
   });
   useEffect(() => {
     try {
@@ -421,19 +446,21 @@ const App: React.FC = () => {
   }, [lang]);
   const [galleryZoom, setGalleryZoom] = useState<number>(1.0);
   const [activeHelpModal, setActiveHelpModal] = useState<string | null>(null);
-  const [witnessAlphaName, setWitnessAlphaName] = useState<string>('Source Text');
-  const [witnessBetaName, setWitnessBetaName] = useState<string>('Target Text');
+  const [witnessAlphaName, setWitnessAlphaName] = useState<string>(() => INITIAL_SHARE.state?.an ?? 'Source Text');
+  const [witnessBetaName, setWitnessBetaName] = useState<string>(() => INITIAL_SHARE.state?.bn ?? 'Target Text');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [onnxProgress, setOnnxProgress] = useState<OnnxAnalysisProgress | null>(null);
   const [collationProgress, setCollationProgress] = useState<CollationProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [aiAnalysisResults, setAiAnalysisResults] = useState<any[]>([]);
+  // A shared link opens straight into its comparison: the tour and the AI set-up wait for the next visit
   const [showOnboarding, setShowOnboarding] = useState(() => {
+    if (INITIAL_SHARE.state) return false;
     try { return localStorage.getItem('icoma-onboarding-dismissed') !== 'true'; } catch { return true; }
   });
   // First-run AI provider screen: shown once, before the onboarding tour, unless a key is already in this tab
   const [apiSetup, setApiSetup] = useState<false | 'first-run' | 'settings'>(() =>
-    setupFlag() === null && !keyStore.activeProvider() ? 'first-run' : false
+    !INITIAL_SHARE.state && setupFlag() === null && !keyStore.activeProvider() ? 'first-run' : false
   );
   const keyState = useKeyStore();
   const connectedProviders = (['claude', 'gemini', 'chatgpt', 'openrouter'] as const).filter(p => keyState.enabled[p] && keyState.keys[p].trim());
@@ -527,6 +554,9 @@ const App: React.FC = () => {
   const [importNotice, setImportNotice] = useState<Partial<Record<'A' | 'B' | 'session', ImportNotice>>>({});
   const [dragSide, setDragSide] = useState<'A' | 'B' | null>(null);
   const [pendingRun, setPendingRun] = useState(false);
+  /** After a shared link has been opened, the AI analysis waits for the reader to start it
+   *  (a link must not spend the reader's AI credit by itself); the next collation they run lifts it. */
+  const [aiHold, setAiHold] = useState(false);
   /** Long texts are shown as a preview unless the user asks to edit them in full. */
   const [editFull, setEditFull] = useState<{ A: boolean; B: boolean }>({ A: false, B: false });
   const readerRowRef = useRef<HTMLDivElement>(null);
@@ -582,6 +612,19 @@ const App: React.FC = () => {
     requestAnimationFrame(() => readerRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }, []);
 
+  /** Put the cursor in the reader's find box (switching to a view that shows the reader). */
+  const focusReaderFind = useCallback(() => {
+    const tab = activeTabRef.current;
+    if (tab !== 'overview' && tab !== 'reader') setActiveWorkspaceTab('reader');
+    window.setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>('[data-testid=reader-find]');
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.focus({ preventScroll: true });
+      el.select();
+    }, 80);
+  }, []);
+
   const inspectMatch = useCallback((m: Match) => {
     setSelectedMatch(m);
     setDetailModalMatch(m);
@@ -607,7 +650,8 @@ const App: React.FC = () => {
           sourceText, targetText,
           config.windowSize, config.threshold,
           (p) => setOnnxProgress(p),
-          controller.signal
+          controller.signal,
+          { labelsAsText: config.labelsAsText }
         );
         const totalSim = onnx.matches.reduce((sum, m) => sum + m.similarity, 0);
         const covered = new Uint8Array(onnx.tokensA.length);
@@ -659,6 +703,12 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, lang, autoCollapse]);
 
+  /** A collation the reader starts (button, shortcut, palette): the AI analysis may follow again. */
+  const runByUser = useCallback(() => {
+    setAiHold(false);
+    performAnalysis();
+  }, [performAnalysis]);
+
   const handleSaveSession = useCallback(async () => {
     if (!result) return;
     const label = `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`;
@@ -674,7 +724,7 @@ const App: React.FC = () => {
         ...(result.tokensA.length + result.tokensB.length > HISTORY_FULL_LIMIT
           ? { summary: { matches: result.matches.length, meanSimilarity: result.stats.meanSimilarity, tokensA: result.tokensA.length, tokensB: result.tokensB.length } }
           : { result: compactForHistory(result) }),
-        ...(Object.keys(reviews).length ? { reviews } : {}),
+        ...(Object.keys(reviews).length ? { reviews, ...(result.stats.engine?.labels ? { reviewsLabelFree: true } : {}) } : {}),
       });
       notify(t(lang, 'Session saved to history'), { label: t(lang, 'History'), run: () => setIsHistoryOpen(true) });
     } catch (err) {
@@ -683,8 +733,13 @@ const App: React.FC = () => {
   }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, lang, reviews]);
 
   const handleLoadSession = useCallback((session: HistorySession) => {
-    if (session.reviews && Object.keys(session.reviews).length) saveReviews(witnessesHash(session.sourceText, session.targetText), session.reviews);
+    if (session.reviews && Object.keys(session.reviews).length) {
+      // the review counts tokens as the collation it was made on did
+      const labelFree = session.result ? !!session.result.stats.engine?.labels : !!session.reviewsLabelFree;
+      saveReviews(reviewStoreKey(session.sourceText, session.targetText, labelFree), session.reviews);
+    }
     reviewHashRef.current = null; // load the reviews of the restored pair
+    setAiHold(false);
     setSourceText(session.sourceText);
     setTargetText(session.targetText);
     setConfig(session.config);
@@ -771,13 +826,48 @@ const App: React.FC = () => {
   // (no extra render: long witnesses make every render of the reader count).
   const resultTextsRef = useRef<{ r: AnalysisResult | null; a: string; b: string }>({ r: null, a: '', b: '' });
   if (resultTextsRef.current.r !== result) resultTextsRef.current = { r: result, a: sourceText, b: targetText };
+  const latestConfig = useRef(config);
+  latestConfig.current = config;
   useEffect(() => {
     if (!result) return;
     const { a, b } = resultTextsRef.current;
-    const h = witnessesHash(a, b);
+    // Reviews are keyed by token positions: those of results that leave the reference labels
+    // out are kept apart from those that count the labels as words.
+    const labels = result.stats.engine?.labels;
+    const h = reviewStoreKey(a, b, !!labels);
     if (h !== reviewHashRef.current) {
       reviewHashRef.current = h;
-      const loaded = loadReviews(h);
+      let loaded = loadReviews(h);
+      if (Object.keys(loaded).length === 0) {
+        // Nothing reviewed in this way of counting yet: carry over what was reviewed in the
+        // other (ICoMa ≤ 3.9 counted the labels; so does "collate labels as text").
+        const other = loadReviews(reviewStoreKey(a, b, !labels));
+        if (Object.keys(other).length) {
+          try {
+            const cfg = latestConfig.current;
+            const all = (text: string) => {
+              const nfc = text.normalize('NFC');
+              return { nfc, tokens: cfg.algorithm === 'onnx-semantic' ? simpleTokenize(nfc) : tokenize(text, cfg.scriptMode, cfg.normalize) };
+            };
+            if (labels) {
+              const ta = all(a);
+              const tb = all(b);
+              const ma = labelTokenMask(ta.nfc, ta.tokens);
+              const mb = labelTokenMask(tb.nfc, tb.tokens);
+              const count = (m: Uint8Array | null) => (m ? m.reduce((n, v) => n + v, 0) : 0);
+              // only where the labels are found exactly as the engine found them
+              if (count(ma) === labels.a && count(mb) === labels.b && ta.tokens.length - labels.a === result.tokensA.length && tb.tokens.length - labels.b === result.tokensB.length)
+                loaded = remapReviews(other, ma, mb, 'drop');
+            } else {
+              const ma = labelTokenMask(a.normalize('NFC'), result.tokensA);
+              const mb = labelTokenMask(b.normalize('NFC'), result.tokensB);
+              if (ma || mb) loaded = remapReviews(other, ma, mb, 'restore');
+            }
+          } catch {
+            /* the reviews stay where they are */
+          }
+        }
+      }
       // nothing stored and nothing shown: keep the same object, so nothing re-renders
       setReviews(prev => (Object.keys(prev).length === 0 && Object.keys(loaded).length === 0 ? prev : loaded));
     }
@@ -790,6 +880,14 @@ const App: React.FC = () => {
   }, [reviews]);
   const refA = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.a, result.tokensA) : null), [result]);
   const refB = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.b, result.tokensB) : null), [result]);
+  /** The labels a witness cites by are words of this result (earlier versions; "collate as text"). */
+  const labelsAreTokens = useMemo(
+    () => ({
+      a: !!result && refA?.kind === 'label' && !!labelTokenMask(resultTextsRef.current.a.normalize('NFC'), result.tokensA),
+      b: !!result && refB?.kind === 'label' && !!labelTokenMask(resultTextsRef.current.b.normalize('NFC'), result.tokensB),
+    }),
+    [result, refA, refB]
+  );
   const setReview = useCallback((m: Match, patch: Partial<Omit<Review, 't'>>) => {
     setReviews(prev => {
       const k = matchKey(m);
@@ -930,6 +1028,7 @@ const App: React.FC = () => {
 
   const applySession = useCallback(
     (s: ImportedSession) => {
+      setAiHold(false);
       setSourceText(s.witnessA.text);
       setTargetText(s.witnessB.text);
       setWitnessAlphaName(s.witnessA.name);
@@ -937,7 +1036,7 @@ const App: React.FC = () => {
       setEditFull({ A: false, B: false });
       if (s.config) setConfig(prev => sanitizeConfig(prev, s.config));
       if (s.reviews && Object.keys(s.reviews).length) {
-        saveReviews(witnessesHash(s.witnessA.text, s.witnessB.text), s.reviews);
+        saveReviews(reviewStoreKey(s.witnessA.text, s.witnessB.text, !!s.reviewsLabelFree), s.reviews);
         reviewHashRef.current = null; // reload them when the collation has run
       }
       setActiveExampleKey(null);
@@ -947,6 +1046,150 @@ const App: React.FC = () => {
     },
     [lang]
   );
+
+  // ── A newer version than the one last seen in this browser: say so once, with the changelog a click away ──
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem('icoma-seen-version');
+      if (seen && seen !== ICOMA_VERSION) {
+        notify(tx(lang, 'ui.updated', { v: ICOMA_VERSION }), { label: tx(lang, 'ui.whatsNew'), run: () => setIsChangelogOpen(true) }, 14000, 'update');
+      }
+      localStorage.setItem('icoma-seen-version', ICOMA_VERSION);
+    } catch {
+      /* storage unavailable */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Shared link (#c=…): open the comparison it carries, then collate ──
+  const latestTexts = useRef({ a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName });
+  latestTexts.current = { a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName };
+  const applyShared = useCallback(
+    (st: SharedState, alreadyInState: boolean) => {
+      // What the link replaces — the texts in the editor, or (when the app opens from the link) the
+      // draft kept in this browser — can be brought back from the notice.
+      let prev: { a: string; b: string; an?: string; bn?: string } | null = null;
+      if (alreadyInState) {
+        try {
+          const d = JSON.parse(localStorage.getItem('icoma-draft') || 'null') as { a?: string; b?: string; an?: string; bn?: string } | null;
+          if (d && (d.a || d.b)) prev = { a: d.a ?? '', b: d.b ?? '', an: d.an, bn: d.bn };
+        } catch {
+          /* no draft */
+        }
+      } else if (latestTexts.current.a || latestTexts.current.b) prev = { ...latestTexts.current };
+      if (prev && prev.a === st.a && prev.b === st.b) prev = null;
+      if (!alreadyInState) {
+        setSourceText(st.a);
+        setTargetText(st.b);
+        setWitnessAlphaName(st.an);
+        setWitnessBetaName(st.bn);
+        if (st.c) setConfig(prev => sanitizeConfig(prev, st.c!));
+        setSelectedMatch(null);
+        setResult(null);
+        setInputCollapsed(false);
+      }
+      setEditFull({ A: false, B: false });
+      if (st.r) {
+        saveReviews(reviewStoreKey(st.a, st.b, st.x === 1), st.r);
+        reviewHashRef.current = null; // load them when the collation has run
+      }
+      setActiveExampleKey(null);
+      lastImportRef.current = {};
+      setDraftRestored(null);
+      setAiHold(true);
+      const reviewed = st.r ? Object.keys(st.r).length : 0;
+      setImportNotice({
+        session: {
+          tone: 'ok',
+          text: tx(lang, 'share.loaded'),
+          details: [...(reviewed ? [tx(lang, 'share.loaded.reviews', { n: fmtInt(lang, reviewed) })] : []), ...(keyStore.activeProvider() ? [tx(lang, 'share.aiHold')] : [])],
+        },
+      });
+      const back = prev;
+      notify(
+        tx(lang, 'share.opened', { a: st.an, b: st.bn }),
+        back
+          ? {
+              label: tx(lang, 'share.restorePrev'),
+              run: () => {
+                abortRef.current?.abort();
+                setPendingRun(false);
+                setResult(null);
+                setSelectedMatch(null);
+                setInputCollapsed(false);
+                setImportNotice({});
+                setSourceText(back.a);
+                setTargetText(back.b);
+                if (back.an) setWitnessAlphaName(back.an);
+                if (back.bn) setWitnessBetaName(back.bn);
+              },
+            }
+          : undefined,
+        back ? 20000 : 7000,
+        'share'
+      );
+      setPendingRun(!!(st.a && st.b));
+    },
+    [lang, notify]
+  );
+  useEffect(() => {
+    const clearHash = () => {
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        /* sandboxed frame: the fragment stays */
+      }
+    };
+    const bad = () => setImportNotice({ session: { tone: 'error', text: tx(lang, 'share.bad'), details: [] } });
+    if (INITIAL_SHARE.state) {
+      applyShared(INITIAL_SHARE.state, true);
+      clearHash();
+    } else if (INITIAL_SHARE.bad) {
+      bad();
+      clearHash();
+    }
+    // a link pasted into the address bar of the open app
+    const onHash = () => {
+      const param = readShareParam(window.location.hash);
+      if (!param) return;
+      const st = decodeShare(param);
+      if (st) applyShared(st, false);
+      else bad();
+      clearHash();
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** The address that carries this comparison, or why there is none. */
+  const makeShareLink = useCallback((): { url?: string; text: string; ok: boolean } => {
+    if (!sourceText || !targetText) return { ok: false, text: tx(lang, 'share.needTexts') };
+    const tooLong = (n: number) => ({ ok: false, text: tx(lang, 'share.tooLong', { n: fmtInt(lang, n) }) });
+    if (sourceText.length + targetText.length > SHARE_TEXT_MAX) return tooLong(sourceText.length + targetText.length);
+    // the review belongs in the link only while it is that of these very texts
+    const labelFree = !!result?.stats.engine?.labels;
+    const mine = reviewHashRef.current !== null && reviewHashRef.current === reviewStoreKey(sourceText, targetText, labelFree) && Object.keys(reviews).length > 0;
+    const url = shareUrl({ a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName, c: config, ...(mine ? { r: reviews, ...(labelFree ? { x: 1 as const } : {}) } : {}) });
+    if (url.length > SHARE_MAX) return tooLong(url.length);
+    return { ok: true, url, text: tx(lang, url.length > SHARE_LONG ? 'share.long' : 'share.copied', { n: fmtInt(lang, url.length) }) };
+  }, [sourceText, targetText, witnessAlphaName, witnessBetaName, config, reviews, lang, result]);
+  /** Copy the link (or, where the clipboard is closed to the page, put it in the address bar). */
+  const copyShareLink = useCallback(async (): Promise<{ ok: boolean; text: string }> => {
+    const link = makeShareLink();
+    if (!link.url) return link;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      return { ok: true, text: link.text };
+    } catch {
+      try {
+        window.history.replaceState(null, '', link.url);
+        return { ok: true, text: tx(lang, 'share.inBar') };
+      } catch {
+        return { ok: false, text: tx(lang, 'share.failed') };
+      }
+    }
+  }, [makeShareLink, lang]);
 
   const importInto = useCallback(
     async (side: 'A' | 'B', file: File, reading: TeiReading = 'normalised') => {
@@ -1049,7 +1292,7 @@ const App: React.FC = () => {
         </button>
       )}
       <div className={aiOpen ? '' : 'hidden'}>
-        <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={evidence} autoRun={aiOpen} onCollapse={() => setAiOpen(false)} />
+        <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={evidence} autoRun={aiOpen && !aiHold} onCollapse={() => setAiOpen(false)} />
       </div>
     </section>
   );
@@ -1100,7 +1343,7 @@ const App: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         if (sourceText && targetText && !isProcessing) {
           e.preventDefault();
-          performAnalysis();
+          runByUser();
         }
         return;
       }
@@ -1133,6 +1376,11 @@ const App: React.FC = () => {
           setShowExport(true);
           return;
         }
+        if (e.key === 'f') {
+          e.preventDefault();
+          focusReaderFind();
+          return;
+        }
         const v = ({ y: 'yes', u: 'maybe', n: 'no' } as const)[e.key.toLowerCase() as 'y' | 'u' | 'n'];
         if (v && selectedMatch) {
           e.preventDefault();
@@ -1153,7 +1401,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [sourceText, targetText, isProcessing, performAnalysis, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch, showPalette, showExport, result, reviewSelected]);
+  }, [sourceText, targetText, isProcessing, runByUser, detailModalMatch, activeHelpModal, isChangelogOpen, isHistoryOpen, sortedMatches.length, handleStepMatch, selectedMatch, showPalette, showExport, result, reviewSelected, focusReaderFind]);
 
   // Track fullscreen state for Match Gallery
   useEffect(() => {
@@ -1238,11 +1486,12 @@ const App: React.FC = () => {
   const commands: Command[] = (() => {
     const g = (k: string) => tx(lang, `cmd.g.${k}`);
     const list: Command[] = [
-      { id: 'run', group: g('collate'), label: t(lang, 'RUN COLLATION ENGINE'), keys: '⌘↵', run: performAnalysis, disabled: !sourceText || !targetText || isProcessing },
+      { id: 'run', group: g('collate'), label: t(lang, 'RUN COLLATION ENGINE'), keys: '⌘↵', run: runByUser, disabled: !sourceText || !targetText || isProcessing },
       { id: 'edit', group: g('collate'), label: tx(lang, 'ui.editTexts'), run: () => { setInputCollapsed(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }, disabled: !result || !inputCollapsed },
       { id: 'fileA', group: g('collate'), label: tx(lang, 'cmd.fileA'), run: () => { setInputCollapsed(false); fileInputARef.current?.click(); } },
       { id: 'fileB', group: g('collate'), label: tx(lang, 'cmd.fileB'), run: () => { setInputCollapsed(false); fileInputBRef.current?.click(); } },
       { id: 'package', group: g('collate'), label: tx(lang, 'imp.openPackage'), run: () => packageInputRef.current?.click() },
+      { id: 'share', group: g('collate'), label: tx(lang, 'share.cmd'), hint: 'link URL share send', run: () => void copyShareLink().then(r => notify(r.text, undefined, r.ok ? 6000 : 9000, 'share')), disabled: !sourceText || !targetText },
       { id: 'swap', group: g('collate'), label: tx(lang, 'ui.swap'), run: handleSwapTexts, disabled: !sourceText && !targetText },
       { id: 'clear', group: g('collate'), label: tx(lang, 'ui.clear'), run: clearTexts, disabled: !sourceText && !targetText },
       ...PRESETS.map(p => ({ id: `preset-${p.id}`, group: g('preset'), label: tx(lang, `preset.${p.id}`), hint: p.method, run: () => applyPreset(p.id, p.patch) })),
@@ -1258,6 +1507,7 @@ const App: React.FC = () => {
       tabs.forEach(([id, label], i) => list.push({ id: `tab-${id}`, group: g('view'), label, keys: String(i + 1), run: () => switchTab(id as typeof activeWorkspaceTab) }));
       list.push(
         { id: 'filter', group: g('view'), label: tx(lang, 'cmd.filter'), keys: '/', run: () => filterInputRef.current?.focus() },
+        { id: 'find', group: g('view'), label: tx(lang, 'cmd.find'), keys: 'F', hint: 'search concordance KWIC', run: focusReaderFind },
         { id: 'next', group: g('view'), label: tx(lang, 'ui.next'), keys: '→', run: () => handleStepMatch(1) },
         { id: 'prev', group: g('view'), label: tx(lang, 'ui.prev'), keys: '←', run: () => handleStepMatch(-1) },
         { id: 'export', group: g('results'), label: tx(lang, 'xc.title'), keys: 'E', run: () => setShowExport(true) },
@@ -1339,6 +1589,7 @@ const App: React.FC = () => {
           rejectedCount={reviewCounts?.no ?? 0}
           excludeRejected={excludeRejected}
           setExcludeRejected={setExcludeRejected}
+          onShareLink={copyShareLink}
         />
       )}
       {showOnboarding && !apiSetup && (
@@ -1499,7 +1750,7 @@ const App: React.FC = () => {
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={performAnalysis}
+                onClick={runByUser}
                 disabled={isProcessing}
                 className="px-3 py-1.5 bg-academic-gold text-white text-[0.75rem] font-bold uppercase tracking-wider rounded hover:bg-academic-blue transition-colors"
                 data-testid="rerun"
@@ -1761,8 +2012,8 @@ const App: React.FC = () => {
                       <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1">{tx(lang, 'sia.level.note')}</p>
                     </div>
                   ) : (
-                  <div className="flex items-center gap-5">
-                    <div className="flex-1">
+                  <div className="flex flex-wrap items-start gap-x-5 gap-y-3" data-testid="threshold-window">
+                    <div className="flex-1 min-w-[11rem]">
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'Similarity Threshold')}: <span className="font-mono text-academic-gold">{config.threshold}%</span></label>
                         <HelpButton topic="threshold" onClick={setActiveHelpModal} />
@@ -1774,12 +2025,12 @@ const App: React.FC = () => {
                         <span>100% Exact</span>
                       </div>
                     </div>
-                    <div className="w-24">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
+                    <div className="min-w-[6rem] max-w-full">
+                      <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                        <label className="block min-w-0 text-[0.75rem] font-bold text-academic-blue uppercase">{t(lang, 'N-Size / Window Size')}</label>
                         <HelpButton topic="nsize" onClick={setActiveHelpModal} />
                       </div>
-                      <input type="number" min="1" max="20" value={config.windowSize} aria-label={t(lang, 'N-Size / Window Size')} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
+                      <input type="number" min="1" max="20" value={config.windowSize} aria-label={t(lang, 'N-Size / Window Size')} onChange={(e) => setConfig({...config, windowSize: Number(e.target.value)})} className="w-24 max-w-full p-2 border border-gray-200 rounded-md text-xs font-mono text-center shadow-sm" />
                     </div>
                   </div>
                   )}
@@ -1802,10 +2053,23 @@ const App: React.FC = () => {
                     </div>
                     <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1">{tx(lang, 'norm.note')}</p>
                   </div>
+                  <div data-testid="labels-option">
+                    <label className="flex items-start gap-2 text-[0.75rem] leading-snug text-gray-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        data-testid="labels-cite"
+                        checked={!config.labelsAsText}
+                        onChange={e => setConfig(c => ({ ...c, labelsAsText: e.target.checked ? undefined : true }))}
+                        className="accent-academic-gold mt-0.5 shrink-0"
+                      />
+                      <span className="min-w-0">{tx(lang, 'labels.opt')}</span>
+                    </label>
+                    <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1 pl-[1.375rem]">{tx(lang, 'labels.opt.note')}</p>
+                  </div>
                 </div>
               </div>
               <div className="flex items-stretch gap-2">
-                <button onClick={performAnalysis} disabled={isProcessing || !sourceText || !targetText} className="relative overflow-hidden flex-1 py-3.5 bg-gradient-to-r from-academic-gold to-[#735c40] disabled:opacity-90 disabled:cursor-progress text-white font-bold uppercase tracking-[0.18em] text-xs rounded-md hover:from-academic-blue hover:to-academic-lightBlue hover:shadow-lg transition-all active:scale-[0.99] shadow-md flex justify-center items-center gap-3">
+                <button onClick={runByUser} disabled={isProcessing || !sourceText || !targetText} className="relative overflow-hidden flex-1 py-3.5 bg-gradient-to-r from-academic-gold to-[#735c40] disabled:opacity-90 disabled:cursor-progress text-white font-bold uppercase tracking-[0.18em] text-xs rounded-md hover:from-academic-blue hover:to-academic-lightBlue hover:shadow-lg transition-all active:scale-[0.99] shadow-md flex justify-center items-center gap-3">
                   {isProcessing ? (
                      <>
                       {/* Determinate progress fill (lexical engine runs in a worker and reports progress) */}
@@ -1943,6 +2207,36 @@ const App: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {(() => {
+              // Line-initial reference labels: cited (left out of the collation), or collated as words
+              const cited = !!result.stats.engine?.labels;
+              const asWords = !cited && ((refA?.kind === 'label' && labelsAreTokens.a) || (refB?.kind === 'label' && labelsAreTokens.b));
+              if (!cited && !asWords) return null;
+              return (
+                <div className="-mt-3 px-4 py-2 rounded-md border border-slate-200 bg-slate-50/80 text-[0.78125rem] leading-relaxed text-slate-700 font-sans flex gap-2.5" role="note" data-testid="labels-note">
+                  <span className="shrink-0 mt-0.5 w-4 h-4 rounded bg-slate-300/70 text-slate-800 text-[0.6875rem] font-bold flex items-center justify-center" aria-hidden="true">
+                    §
+                  </span>
+                  <div className="min-w-0">
+                    {cited ? tx(lang, 'labels.note', { a: fmtInt(lang, refA?.openings.size ?? 0), b: fmtInt(lang, refB?.openings.size ?? 0) }) : tx(lang, 'labels.note.text')}{' '}
+                    <button
+                      type="button"
+                      data-testid="labels-switch"
+                      disabled={isProcessing}
+                      onClick={() => {
+                        setConfig(c => ({ ...c, labelsAsText: cited ? true : undefined }));
+                        if (aiAnalysisResults.length > 0) setAiHold(true); // the same texts: the AI reading that exists still holds
+                        setPendingRun(true);
+                      }}
+                      className="underline decoration-dotted underline-offset-2 text-slate-800 hover:text-slate-950 disabled:opacity-50"
+                    >
+                      {tx(lang, cited ? 'labels.asText' : 'labels.asCitations')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Sticky Workspace Toolbar: View Switcher + Filter Bar + Match Stepper */}
             <div ref={toolbarAnchorRef} aria-hidden="true" className="h-0 -mt-6" />
@@ -2226,6 +2520,7 @@ const App: React.FC = () => {
                 tokensA={result.tokensA}
                 tokensB={result.tokensB}
                 shownMatches={deferredMatches.length}
+                matches={deferredMatches}
                 selectedMatch={selectedMatch}
                 onSelectMatch={setSelectedMatch}
                 witnessAlphaName={witnessAlphaName}
@@ -2367,7 +2662,7 @@ const App: React.FC = () => {
       {/* Visual Footer */}
       <footer className="mt-auto py-6 border-t border-gray-200 bg-white text-center flex flex-col items-center gap-3">
          <p className="text-[0.71875rem] text-gray-500 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
-         <div className="flex items-center gap-4 text-[0.71875rem] text-gray-500 uppercase tracking-widest">
+         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4 text-[0.71875rem] text-gray-500 uppercase tracking-widest">
             <div className="flex items-center gap-1">
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
                 <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-14h2v8h-2zm0 10h2v2h-2z"/></svg>
@@ -2403,6 +2698,18 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.10.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Find in the texts</strong>: the box above the parallel reader looks for a word or a phrase in both witnesses — whole words, without regard to case and diacritics (accents, breathings, supralinear strokes); <code>*</code> stands for any letters (<code>princip*</code>, <code>ⲛⲟⲩⲧⲉ*</code>) or, alone, for any one word. The occurrences are marked in the text and on the minimap; Enter and Shift+Enter move through them, and <kbd>F</kbd> puts the cursor in the box. It also finds words in parts of a long text that the reader has not drawn yet, which the browser’s own search cannot.</li>
+                  <li><strong>Concordance</strong>: the occurrences as a keyword-in-context list with their references. A row jumps to its place; a dot marks the occurrences that lie inside a parallel passage and selects it; the list can be saved as CSV.</li>
+                  <li><strong>Index locorum</strong> (Findings): every parallel passage by its place in one witness — its line, or the label that opens the line (“1:3”, “§ 5”) — with the corresponding places in the other, arranged by α or by β. Where a witness cites by labels, a passage that runs through several verses is entered under each of them. A click selects the parallel; the table can be copied (it pastes into Word or a spreadsheet) or saved as CSV. The index is also a section of every report (PDF, Word, HTML, LaTeX, Markdown), two sheets of the Excel workbook and two files of the research package.</li>
+                  <li><strong>References are citations, not text</strong>: where most lines of a witness open with a reference (“1:3”, “§ 5”, “[12]”, “Ps 26.4”), the references are no longer collated as words — verse numbers used to align with verse numbers and to turn up inside the wording of parallels. They are shown as small verse numbers in the reader, cite the matches, can be typed into the search box to go to a verse, and are written as <code>&lt;milestone/&gt;</code> in TEI; they do not count as tokens. A note under the statistics says so and switches back with one click (also in Advanced settings); the reports state how they were treated. Verdicts given earlier are carried over to the new positions.</li>
+                  <li><strong>Right-to-left witnesses</strong> (Hebrew, Arabic, Syriac) now run from right to left in the parallel reader.</li>
+                  <li><strong>A link to a comparison</strong> (Export → Link, or ⌘K): copies a link that opens both texts with the settings and your review, and repeats the collation. The texts travel inside the link itself and nothing is uploaded; long texts still go by research package. The AI analysis does not start by itself for a comparison opened from a link.</li>
+                  <li>The synopsis and the list of transpositions cite passages by line or label; the passages CSV and sheet carry the references; after an update a notice points to this list. In the network graph, the two phrases of the selected match no longer print their labels over each other, and the legend stays readable when the graph is moved beneath it. A new example, cited by verse, shows the references at work.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.9.1 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

@@ -10,6 +10,7 @@ import { aiCategory, tokenText, type ReportModel } from './reportModel';
 import { buildXlsx, type SheetSpec } from './xlsx';
 import { matchRefs } from '../refs';
 import { matchKey } from '../review';
+import { buildIndexLocorum, indexRows, passageRefs, type IndexSide } from '../locorum';
 
 const csvCell = (v: string | number | boolean) => {
   const s = String(v);
@@ -88,8 +89,13 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
   const { passages, order } = model.insights;
   const displaced = new Map(order.displaced.map(d => [d.passage.id, d.drift]));
   const { tokensA, tokensB } = model.result;
+  const refs = !!(model.refA || model.refB);
   return toCSV(
-    ['passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'shared_words', 'information_bits', 'bits_per_word', 'possibly_formulaic', 'in_common_order', 'drift', 'alpha_text', 'beta_text', ...(hasSig(model) ? ['e_value', 'score_bits'] : [])],
+    [
+      'passage', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'max_similarity', 'mean_similarity', 'windows', 'word_agreement', 'shared_words', 'information_bits', 'bits_per_word', 'possibly_formulaic', 'in_common_order', 'drift', 'alpha_text', 'beta_text',
+      ...(hasSig(model) ? ['e_value', 'score_bits'] : []),
+      ...(refs ? ['alpha_ref', 'beta_ref'] : []),
+    ],
     passages.map(p => {
       const u = diffs.get(p.id);
       return [
@@ -111,9 +117,21 @@ export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>):
         tokenText(tokensA, p.sStart, p.sEnd),
         tokenText(tokensB, p.tStart, p.tEnd),
         ...(hasSig(model) ? [p.evalue !== undefined ? p.evalue.toExponential(2) : '', p.score ?? ''] : []),
+        ...(refs ? [model.refA ? passageRefs(p, model.refA, model.refB).a : '', model.refB ? passageRefs(p, model.refA, model.refB).b : ''] : []),
       ];
     })
   );
+}
+
+/** Index locorum: the passages by their place in one witness, with the places in the other. */
+export function indexEntries(model: ReportModel, by: IndexSide) {
+  return by === 'alpha' ? model.indexLocorum : buildIndexLocorum(model.insights.passages, model.result.tokensA, model.result.tokensB, model.refA, model.refB, 'beta', undefined, model.matches);
+}
+
+export function indexCSV(model: ReportModel, by: IndexSide = 'alpha'): string {
+  const k = by;
+  const o = by === 'alpha' ? 'beta' : 'alpha';
+  return toCSV([`${k}_reference`, `${o}_parallels`, 'max_similarity', `${k}_text`], indexRows(indexEntries(model, by)));
 }
 
 /** Every reading that differs inside a passage — a variant list. */
@@ -241,6 +259,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: `α · ${model.witnessA}`, width: 60, kind: 'wrap' },
       { header: `β · ${model.witnessB}`, width: 60, kind: 'wrap' },
       ...(sig ? [{ header: t('lbl.evalue'), width: 11 }, { header: t('lbl.score'), width: 11, kind: 'dec' as const }] : []),
+      ...(x.refs ? [{ header: 'α ref.', width: 12 }, { header: 'β ref.', width: 12 }] : []),
     ],
     rows: passages.map(p => {
       const u = diffs.get(p.id);
@@ -262,9 +281,26 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
         tokenText(tokensA, p.sStart, p.sEnd, 400),
         tokenText(tokensB, p.tStart, p.tEnd, 400),
         ...(sig ? [p.evalue, p.score] : []),
+        ...(x.refs ? [model.refA ? passageRefs(p, model.refA, model.refB).a : '', model.refB ? passageRefs(p, model.refA, model.refB).b : ''] : []),
       ];
     }),
   });
+
+  // Index locorum, by α and by β
+  for (const by of ['alpha', 'beta'] as const) {
+    const key = by === 'alpha' ? `α · ${model.witnessA}` : `β · ${model.witnessB}`;
+    const other = by === 'alpha' ? `β · ${model.witnessB}` : `α · ${model.witnessA}`;
+    sheets.push({
+      name: `${t('sec.index')} ${by === 'alpha' ? 'α' : 'β'}`,
+      columns: [
+        { header: key, width: 18 },
+        { header: other, width: 44, kind: 'wrap' },
+        { header: `${t('lbl.sim')} (max)`, width: 11, kind: 'dec' },
+        { header: t('lbl.text'), width: 70, kind: 'wrap' },
+      ],
+      rows: indexRows(indexEntries(model, by)).map(r => [r[0], r[1], Number(r[2]), r[3]]),
+    });
+  }
 
   // SIA: correspondences learned from the alignments
   const learned = model.result.stats.engine?.sia?.learned;

@@ -5,6 +5,7 @@
  */
 import { needsSpace, type DiffUnit } from './textDiff';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+import { parallelsText } from '../locorum';
 
 const esc = (s: string) =>
   s
@@ -173,6 +174,20 @@ export function buildLatexReport(m: ReportModel): string {
     }
     L.push('\\bottomrule\n\\end{longtable}');
   } else L.push(t('note.none'));
+
+  L.push(`\\section{${t('sec.index')}}`);
+  L.push(`\\textit{\\small ${tex(t('note.index'))}}`, '');
+  const idx = m.indexLocorum.slice(0, m.limits.index);
+  if (m.indexLocorum.length > idx.length) L.push(`\\textit{\\small ${t('note.indexFirst', { n: idx.length, m: m.fmtInt(m.indexLocorum.length) })}}`, '');
+  L.push(
+    idx.length
+      ? longtable(
+          'p{2.6cm} p{4.4cm} r p{6.4cm}',
+          [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), t('lbl.text')],
+          idx.map(e => [tex(e.ref), tex(parallelsText(e)), e.maxSim.toFixed(1), tex(e.text)])
+        )
+      : t('note.none')
+  );
 
   L.push(`\\section{${t('sec.transpositions')}}`);
   const trans = order.displaced.slice(0, m.limits.transpositions);

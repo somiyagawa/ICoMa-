@@ -1,6 +1,7 @@
 /** Markdown report — for notes, wikis, GitHub, Obsidian; figures are linked from figures/. */
 import { joinWords, needsSpace, type DiffUnit } from './textDiff';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+import { indexRows } from '../locorum';
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const tbl = (head: string[], rows: string[][], align?: ('l' | 'r')[]) =>
@@ -61,6 +62,12 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
       ''
     );
   }
+
+  h2(t('sec.index'));
+  out.push(`_${t('note.index')}_`, '');
+  const idx = m.indexLocorum.slice(0, m.limits.index);
+  if (m.indexLocorum.length > idx.length) out.push(`_${t('note.indexFirst', { n: idx.length, m: m.fmtInt(m.indexLocorum.length) })}_`, '');
+  out.push(idx.length ? tbl([t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), t('lbl.text')], indexRows(idx), ['l', 'l', 'r', 'l']) : t('note.none'), '');
 
   h2(t('sec.transpositions'));
   const trans = order.displaced.slice(0, m.limits.transpositions);

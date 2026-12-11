@@ -15,6 +15,7 @@ import { jsPDF } from 'jspdf';
 import autoTable, { type CellHookData, type RowInput } from 'jspdf-autotable';
 import { needsSpace, type DiffUnit } from './textDiff';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
+import { indexRows } from '../locorum';
 
 // ───────────────────────────────────────────────────────────── fonts ──
 
@@ -500,6 +501,13 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
   if (m.synopsis.length) drawSynopsis(c);
   else para(c, t('note.none'), 10, INK2, 2);
 
+  heading(c, t('sec.index'));
+  para(c, t('note.index'), 8.5, INK3, 2);
+  const idx = m.indexLocorum.slice(0, m.limits.index);
+  if (m.indexLocorum.length > idx.length) para(c, t('note.indexFirst', { n: idx.length, m: m.fmtInt(m.indexLocorum.length) }), 8.5, INK3, 1.5);
+  if (idx.length) table(c, [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), t('lbl.text')], indexRows(idx), { widths: [26, 48, 19, 'auto'], numCols: [2] });
+  else para(c, t('note.none'), 10, INK2, 2);
+
   heading(c, t('sec.transpositions'));
   const trans = order.displaced.slice(0, m.limits.transpositions);
   if (order.displaced.length > trans.length) para(c, t('note.truncatedList', { n: trans.length, m: m.fmtInt(order.displaced.length) }), 8.5, INK3, 1.5);
@@ -514,7 +522,7 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
         d.passage.maxSim.toFixed(1),
         tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30),
       ]),
-      { widths: [20, 20, 30, 14, 'auto'], numCols: [3] }
+      { widths: [20, 20, 30, 19, 'auto'], numCols: [3] }
     );
   else para(c, t('note.none'), 10, INK2, 2);
 
@@ -562,7 +570,7 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
       const L = Math.max(1, x.length || 1);
       return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
     }),
-    { widths: [9, 12, 18, 18, 'auto', 'auto'], numCols: [0, 1], fontSize: 8 }
+    { widths: [9, 18, 18, 18, 'auto', 'auto'], numCols: [0, 1], fontSize: 8 }
   );
 
   heading(c, t('sec.figures'));

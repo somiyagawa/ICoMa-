@@ -300,6 +300,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .selectAll('text')
       .data(nodes)
       .join('text')
+      .attr('class', 'net-label')
       .text((d: any) => (d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label))
       .attr('font-size', 10.5)
       .attr('font-weight', 500)
@@ -324,6 +325,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       const s = d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label;
       labelBox.set(d.id, { w: estTextW(s, 10.5) + 6, h: 14 });
     });
+    // A label stands below its node — or above it, where a label that must be shown (the two
+    // phrases of the selected match, the hovered neighbourhood) would otherwise cover another.
+    const labelY = (d: any) => (d.labelAbove ? d.y - radiusFor(d) - 6 : d.y + radiusFor(d) + 10);
     // Greedy placement: the selection and the hovered neighbourhood first, then the most connected
     // and most similar phrases; a label that would overlap one already placed stays hidden.
     const updateLabels = () => {
@@ -341,14 +345,23 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       for (const d of cand) {
         const s = labelBox.get(d.id)!;
         const x0 = (d.x ?? 0) - s.w / 2;
-        const y0 = (d.y ?? 0) + radiusFor(d) + 10 - s.h + 3;
         const x1 = x0 + s.w;
-        const y1 = y0 + s.h;
-        if (!force(d) && placed.some(p => x0 < p[2] && x1 > p[0] && y0 < p[3] && y1 > p[1])) continue;
-        placed.push([x0, y0, x1, y1]);
+        const hits = (y0: number) => placed.some(p => x0 < p[2] && x1 > p[0] && y0 < p[3] && y0 + s.h > p[1]);
+        const below = (d.y ?? 0) + radiusFor(d) + 10 - s.h + 3;
+        const above = (d.y ?? 0) - radiusFor(d) - 6 - s.h + 3;
+        let y0 = below;
+        d.labelAbove = false;
+        if (hits(below)) {
+          if (!force(d)) continue;
+          if (!hits(above)) {
+            y0 = above;
+            d.labelAbove = true;
+          }
+        }
+        placed.push([x0, y0, x1, y0 + s.h]);
         show.add(d.id);
       }
-      label.style('display', (d: any) => (show.has(d.id) ? null : 'none'));
+      label.style('display', (d: any) => (show.has(d.id) ? null : 'none')).attr('y', labelY);
     };
     updateLabelsRef.current = updateLabels;
 
@@ -362,7 +375,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         .attr('x2', (d: any) => d.target.x)
         .attr('y2', (d: any) => d.target.y);
       node.attr('cx', (d: any) => d.x).attr('cy', (d: any) => d.y);
-      label.attr('x', (d: any) => d.x).attr('y', (d: any) => d.y + radiusFor(d) + 10);
+      label.attr('x', (d: any) => d.x).attr('y', labelY);
     };
     simulation.on('tick', ticked);
     ticked();
@@ -473,10 +486,25 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
     // Keys (top-left) and similarity legend (bottom-left) stay fixed while the graph pans
     const keys = svg.append('g').style('pointer-events', 'none');
-    const keyA = addSwatchLabel(keys, 4, 10, WITNESS.alpha, clipText(witnessAlphaName, width / 2 - 40), { size: 10 });
+    const witnessKeys = keys.append('g');
+    const keyA = addSwatchLabel(witnessKeys, 4, 10, WITNESS.alpha, clipText(witnessAlphaName, width / 2 - 40), { size: 10 });
     const keyAWidth = (keyA.node() as SVGGElement | null)?.getBBox().width ?? 120;
-    addSwatchLabel(keys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipText(witnessBetaName, width / 2 - 40), { size: 10 });
-    drawSimilarityLegend(keys, 4, height - 18, { caption: L('viz.net.linkSim') });
+    addSwatchLabel(witnessKeys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipText(witnessBetaName, width / 2 - 40), { size: 10 });
+    const legend = keys.append('g');
+    drawSimilarityLegend(legend, 4, height - 18, { caption: L('viz.net.linkSim') });
+    // a plate behind each, so nodes and labels that pan beneath do not run into their text
+    for (const g of [witnessKeys, legend]) {
+      const bb = (g.node() as SVGGElement | null)?.getBBox();
+      if (!bb || !bb.width) continue;
+      g.insert('rect', ':first-child')
+        .attr('x', bb.x - 4)
+        .attr('y', bb.y - 3)
+        .attr('width', bb.width + 8)
+        .attr('height', bb.height + 6)
+        .attr('rx', 3)
+        .attr('fill', CHROME.surface)
+        .attr('fill-opacity', 0.92);
+    }
 
     return () => {
       simulation.stop();

@@ -40,6 +40,54 @@ export function witnessesHash(a: string, b: string): string {
   return (h >>> 0).toString(36) + '-' + a.length.toString(36) + '-' + b.length.toString(36);
 }
 
+/**
+ * Reviews are keyed by token positions, so they belong to one way of counting tokens: with the
+ * line-initial reference labels of the witnesses left out (the default since 3.10: `labelFree`),
+ * or with the labels counted as words (earlier versions; "collate labels as text"). The two
+ * are stored apart, so a verdict can never land on another stretch of text.
+ */
+export const reviewStoreKey = (a: string, b: string, labelFree: boolean): string => witnessesHash(a, b) + (labelFree ? '~L' : '');
+
+/**
+ * Carry reviews from one way of counting to the other. `maskA`/`maskB` mark the label tokens
+ * among all tokens of a witness (null: none). 'drop': positions that count the labels → positions
+ * without them; 'restore': the reverse. Spans that consist of labels only are left behind.
+ */
+export function remapReviews(reviews: Reviews, maskA: Uint8Array | null, maskB: Uint8Array | null, dir: 'drop' | 'restore'): Reviews {
+  const side = (mask: Uint8Array | null) => {
+    if (!mask) return (s: number, len: number): [number, number] | null => [s, len];
+    const n = mask.length;
+    if (dir === 'drop') {
+      const pre = new Int32Array(n + 1); // label tokens among the first i tokens
+      for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + mask[i];
+      return (s: number, len: number): [number, number] | null => {
+        if (s < 0 || len < 1 || s + len > n) return null;
+        const kept = len - (pre[s + len] - pre[s]);
+        return kept > 0 ? [s - pre[s], kept] : null;
+      };
+    }
+    const at: number[] = []; // position, among all tokens, of each token that is not a label
+    for (let i = 0; i < n; i++) if (!mask[i]) at.push(i);
+    return (s: number, len: number): [number, number] | null => {
+      if (s < 0 || len < 1 || s + len > at.length) return null;
+      return [at[s], at[s + len - 1] - at[s] + 1];
+    };
+  };
+  const mapA = side(maskA);
+  const mapB = side(maskB);
+  const out: Reviews = {};
+  for (const [key, r] of Object.entries(reviews)) {
+    const m = /^(\d+)\+(\d+):(\d+)\+(\d+)$/.exec(key);
+    if (!m) continue;
+    const a = mapA(+m[1], +m[2]);
+    const b = mapB(+m[3], +m[4]);
+    if (!a || !b) continue;
+    const k = `${a[0]}+${a[1]}:${b[0]}+${b[1]}`;
+    if (!out[k] || out[k].t < r.t) out[k] = r;
+  }
+  return out;
+}
+
 const STORE = 'icoma-reviews';
 const KEEP = 30;
 

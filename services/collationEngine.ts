@@ -27,6 +27,7 @@
 import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
 import { BitEdit, bitEditSimilarity } from './bitEdit';
 import { runSia, SIA_DEFAULTS as SIA_LEVEL, type SiaParams, type SiaStats } from './sia';
+import { dropLabelTokens } from './refs';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -50,6 +51,8 @@ export interface EngineConfig {
   significance?: number;
   /** SIA: substitution learning. */
   learn?: boolean;
+  /** Collate line-initial reference labels as text (default: citations, left out). */
+  labelsAsText?: boolean;
 }
 
 export interface EngineOptions {
@@ -81,6 +84,8 @@ export interface EngineInfo {
   workers?: number;
   /** SIA: search and significance model. */
   sia?: SiaStats & { eValue: number };
+  /** Tokens of line-initial reference labels left out of the collation (absent: none). */
+  labels?: { a: number; b: number };
 }
 
 export class CollationCancelled extends Error {
@@ -1136,6 +1141,8 @@ export interface PreparedCollation {
   tokensB: Token[];
   I: Interned;
   t0: number;
+  /** Tokens of line-initial reference labels left out of each witness. */
+  labels?: { a: number; b: number };
   /** α tokens followed by a sentence/verse/line end (SIA cuts long alignments there). */
   breaksA?: Uint8Array;
 }
@@ -1160,13 +1167,19 @@ export interface PartialMatches {
 export function prepareCollation(textA: string, textB: string, cfg: EngineConfig, opts: EngineOptions = {}): PreparedCollation {
   const t0 = Date.now();
   opts.onProgress?.(0, 'Tokenising');
-  const tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize);
-  const tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize);
+  const nfcA = textA.normalize('NFC');
+  let tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize);
+  let tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize);
+  // line-initial reference labels ("1:3", "§ 5") are citations, not text
+  const a = cfg.labelsAsText ? { tokens: tokensA, dropped: 0 } : dropLabelTokens(nfcA, tokensA);
+  const b = cfg.labelsAsText ? { tokens: tokensB, dropped: 0 } : dropLabelTokens(textB.normalize('NFC'), tokensB);
+  tokensA = a.tokens;
+  tokensB = b.tokens;
   if (opts.shouldCancel?.()) throw new CollationCancelled();
   const I = intern(tokensA, tokensB);
   opts.onProgress?.(0.04, 'Indexing');
-  const breaksA = cfg.algorithm === 'sia' ? sentenceBreaks(textA.normalize('NFC'), tokensA) : undefined;
-  return { tokensA, tokensB, I, t0, breaksA };
+  const breaksA = cfg.algorithm === 'sia' ? sentenceBreaks(nfcA, tokensA) : undefined;
+  return { tokensA, tokensB, I, t0, breaksA, labels: a.dropped || b.dropped ? { a: a.dropped, b: b.dropped } : undefined };
 }
 
 /** Find matches for all of α, or for `opts.range` of it. */
@@ -1269,6 +1282,7 @@ export function finishCollation(prep: PreparedCollation, cfg: EngineConfig, part
     tokensB: tokensB.length,
   };
   if (part.sia) engine.sia = part.sia;
+  if (prep.labels) engine.labels = prep.labels;
   opts.onProgress?.(1, 'Done');
 
   return {

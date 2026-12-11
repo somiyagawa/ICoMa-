@@ -5,9 +5,10 @@
  */
 import { Match, Token } from '../types';
 import { embed, cosineSimilarity, loadModel, getStatus } from './embeddingService';
+import { dropLabelTokens } from './refs';
 
 // Simple word tokenizer that produces Token[] compatible with the rest of the app
-function simpleTokenize(text: string): Token[] {
+export function simpleTokenize(text: string): Token[] {
   const words = text.split(/\s+/).filter(w => w.length > 0);
   let pos = 0;
   return words.map((w, i) => {
@@ -59,11 +60,12 @@ export async function runOnnxAnalysis(
   threshold: number,
   onProgress?: (p: OnnxAnalysisProgress) => void,
   signal?: AbortSignal,
+  opts: { labelsAsText?: boolean } = {},
 ): Promise<{
   tokensA: Token[];
   tokensB: Token[];
   matches: Match[];
-  engine: { mode: 'exhaustive' | 'indexed'; totalFound: number; kept: number; truncated: boolean; maxMatches: number; elapsedMs: number; tokensA: number; tokensB: number };
+  engine: { mode: 'exhaustive' | 'indexed'; totalFound: number; kept: number; truncated: boolean; maxMatches: number; elapsedMs: number; tokensA: number; tokensB: number; labels?: { a: number; b: number } };
 }> {
   const t0 = Date.now();
   const check = () => {
@@ -78,8 +80,18 @@ export async function runOnnxAnalysis(
   }
   check();
 
-  const tokensA = simpleTokenize(textA);
-  const tokensB = simpleTokenize(textB);
+  // Offsets refer to the NFC form of the witnesses, as in the other engines. Line-initial
+  // reference labels ("1:3", "§ 5") are citations, not text: they are left out.
+  const nfcA = textA.normalize('NFC');
+  const nfcB = textB.normalize('NFC');
+  const withLabels = (nfc: string) => {
+    const all = simpleTokenize(nfc);
+    return opts.labelsAsText ? { tokens: all, dropped: 0 } : dropLabelTokens(nfc, all);
+  };
+  const la = withLabels(nfcA);
+  const lb = withLabels(nfcB);
+  const tokensA = la.tokens;
+  const tokensB = lb.tokens;
 
   // 2. Segment texts into windows (stride widens for long texts)
   const strideFor = (len: number) => Math.max(1, Math.floor(windowSize / 2), Math.ceil((len - windowSize + 1) / MAX_SEGMENTS));
@@ -159,6 +171,7 @@ export async function runOnnxAnalysis(
       elapsedMs: Date.now() - t0,
       tokensA: tokensA.length,
       tokensB: tokensB.length,
+      ...(la.dropped || lb.dropped ? { labels: { a: la.dropped, b: lb.dropped } } : {}),
     },
   };
 }

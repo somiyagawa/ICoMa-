@@ -41,6 +41,8 @@ interface Props {
   rejectedCount?: number;
   excludeRejected?: boolean;
   setExcludeRejected?: (v: boolean) => void;
+  /** Copies a link that carries both texts, the settings and the review; resolves to the notice to show. */
+  onShareLink?: () => Promise<{ ok: boolean; text: string }>;
 }
 
 interface Item {
@@ -96,6 +98,7 @@ const ExportCenter: React.FC<Props> = props => {
         { format: 'csv-matches', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvm'), desc: tx(lang, 'xc.csvm.d') },
         { format: 'csv-passages', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvp'), desc: tx(lang, 'xc.csvp.d') },
         { format: 'csv-variants', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvv'), desc: tx(lang, 'xc.csvv.d') },
+        { format: 'csv-index', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvi'), desc: tx(lang, 'xc.csvi.d') },
         { format: 'json', ext: 'JSON', color: '#7d6549', title: tx(lang, 'xc.json'), desc: tx(lang, 'xc.json.d') },
       ],
     },
@@ -255,6 +258,35 @@ const ExportCenter: React.FC<Props> = props => {
               </section>
             ))}
           </div>
+
+          {/* Link */}
+          {props.onShareLink && (
+            <div className="px-6 pb-5">
+              <h3 className="text-[0.75rem] uppercase tracking-widest font-bold text-slate-500 font-sans mb-2">{tx(lang, 'xc.g.link')}</h3>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (busy) return;
+                  setMessage(null);
+                  const r = await props.onShareLink!();
+                  setMessage({ ok: r.ok, text: r.text });
+                }}
+                disabled={!!busy}
+                data-testid="xc-share"
+                className="w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-md border border-gray-200 bg-white hover:border-academic-blue hover:bg-slate-50 transition-colors disabled:cursor-wait"
+              >
+                <span className="shrink-0 w-11 h-7 rounded text-white flex items-center justify-center" style={{ background: '#6d28d9' }} aria-hidden="true">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.875rem] font-semibold text-academic-blue font-sans">{tx(lang, 'share.title')}</span>
+                  <span className="block text-[0.78125rem] leading-snug text-slate-500 font-sans">{tx(lang, 'share.desc')}</span>
+                </span>
+              </button>
+            </div>
+          )}
 
           {/* Package */}
           <div className="px-6 pb-5">
