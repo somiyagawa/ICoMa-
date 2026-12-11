@@ -9,10 +9,11 @@
 import { deflateSync } from 'fflate';
 import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPath';
 import { collate, tokenize } from '../services/collationEngine';
+import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import { buildPassages } from '../services/insights';
 import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
-import { buildRefIndex, dropLabelTokens, labelTokenMask } from '../services/refs';
+import { buildRefIndex, dropLabelTokens, labelTokenMask, scanLines } from '../services/refs';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
 import { orderByStartDiagonal } from '../services/sia';
@@ -422,6 +423,39 @@ const pseudo = (seed: number) => {
   big0[5] = big0[9];
   bigD[5] = bigD[9];
   eq('sia-chain-order-fallback', Array.from(orderByStartDiagonal(big0, bigD)), byComparator(big0, bigD));
+}
+
+// ── long examples (complete texts in public/examples) ──
+{
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const LINE = /^\d+:\d+ \S/;
+  const words = (text: string) => text.split('\n').reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length - 1, 0);
+  const report: Record<string, unknown> = {};
+  for (const ex of LONG_EXAMPLES) {
+    const file = path.join(process.cwd(), 'public', 'examples', `${ex.id}.json`);
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const la = d.a.split('\n');
+    const lb = d.b.split('\n');
+    report[ex.id] = {
+      file: d.v === 1 && d.id === ex.id,
+      names: d.alphaName === ex.alphaName && d.betaName === ex.betaName,
+      words: words(d.a) === ex.words[0] && words(d.b) === ex.words[1] && d.words[0] === ex.words[0] && d.words[1] === ex.words[1],
+      verses: la.length === ex.verses[0] && lb.length === ex.verses[1],
+      // every line opens with its reference, so the witnesses cite by verse and the references are not collated
+      labelled: la.every((l: string) => LINE.test(l)) && lb.every((l: string) => LINE.test(l)) && scanLines(d.a).useLabels && scanLines(d.b).useLabels,
+      licence: d.license === ex.license && !!d.source?.alpha && !!d.source?.beta,
+    };
+  }
+  const all = { file: true, names: true, words: true, verses: true, labelled: true, licence: true };
+  eq('long-examples', report, Object.fromEntries(LONG_EXAMPLES.map(ex => [ex.id, all])));
+  eq('long-example-ids', [isLongExampleId('coptic_psalter'), isLongExampleId('nope'), isLongExampleId(undefined)], [true, false, false]);
+  // a link to a long example names it and carries no text
+  const link = decodeShare(encodeShare({ e: 'greek_gospels', a: '', b: '', an: 'Mark (Nestle 1904)', bn: 'Matthew (Nestle 1904)' }));
+  eq('share-example', link && [link.e, link.a, link.b, link.an], ['greek_gospels', '', '', 'Mark (Nestle 1904)']);
+  // texts sent along with an example name are ignored; an example this version does not know spoils the link
+  eq('share-example-texts-ignored', decodeShare(encodeShare({ e: 'coptic_gospels', a: 'x', b: 'y', an: 'a', bn: 'b' }))?.a, '');
+  eq('share-example-unknown', decodeShare(encodeShare({ e: 'no_such_example', a: '', b: '', an: 'a', bn: 'b' })), null);
 }
 
 const fails = Object.entries(ok).filter(([, v]) => v !== true);

@@ -2,12 +2,18 @@
 
 
 def pick_example(pg, name):
-    """Open the Examples menu and load the example whose label starts with `name`."""
+    """Open the Examples menu and load the example whose label contains `name`: a short example
+    if one matches (they are part of the page), else a complete text (fetched when chosen)."""
     if pg.locator('[data-testid=examples-menu]').count() == 0:
         # results view with the input folded: open it first
         pg.locator('[data-testid=edit-texts]').click()
     pg.locator('[data-testid=examples-menu]').click()
-    pg.locator('[role=option]').filter(has=pg.locator('div.font-semibold', has_text=name)).first.click()
+    for group in ('[data-testid=examples-short]', '[data-testid=examples-long]'):
+        hit = pg.locator(f'{group} [role=option]').filter(has=pg.locator('div.font-semibold', has_text=name))
+        if hit.count():
+            hit.first.click()
+            return
+    raise AssertionError(f'no example matches {name!r}')
 
 
 def launch(p):

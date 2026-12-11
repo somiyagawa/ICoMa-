@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.12.0] - 2026-12-12
+### Added
+- **Complete texts as examples** (`public/examples/*.json`, `services/longExamples.ts`). Four pairs of real texts, in which one reuses or renders the other:
+  - **Coptic Psalter**, Sahidic (CoptOT, Coptic SCRIPTORIUM `sahidic.ot`, the edition's own spelling) and Bohairic (Marcion, `bohairic.ot`): all 151 psalms, 22,101 + 25,553 words, CC BY-SA 4.0. The editions number verses differently (heading = verse 1 or 0), which the index locorum shows.
+  - **Coptic Gospels**, Mark and Matthew in Bohairic (Marcion, `bohairic.nt`): 9,630 + 15,692 words, CC BY-SA 4.0.
+  - **Greek Gospels**, Mark and Matthew in Nestle 1904 (biblicalhumanities.org): 11,277 + 18,299 words, CC0 / public domain.
+  - **English Bibles**, John in Tyndale's spelling and in the King James Version (Pure Cambridge Edition), both CrossWire modules via scrollmapper/bible_databases: 19,100 + 19,165 words, public domain.
+  - Every line opens with its verse reference, so matches are cited by verse and the index locorum lists them verse by verse.
+  - With SIA they show significance at scale: for example 1,301 alignments and 60 learned dialect correspondences in the Psalter (ⲡϫⲟⲉⲓⲥ ~ ⲡϭⲟⲓⲥ, ⲛⲑⲉ ~ ⲙⲫⲣⲏϯ), 60 learned spellings in the English pair (worlde ~ world). Figures and sources in `docs/examples.md`.
+- **The Example menu** shows the complete texts first, beside the short examples (in two columns on wide screens, one above the other on phones), each with its size, licence and a line on what it shows. A complete text is fetched only when chosen (60 to 170 KB compressed); the menu shows that it is loading, and a failed fetch can be tried again from the notice. The command palette lists the complete texts too.
+- **Sources and licence above the text boxes** while a complete text is in them (in either order), with a link to `docs/examples.md`. Editing the text removes the note.
+- **Links to a comparison of a complete text name the example** (`e` in the link) instead of carrying the text: the link stays short (under 2,000 characters with a review), and the example is fetched when the link is opened.
+- `scripts/examples/build_long_examples.py` rebuilds the files from the sources (commands in `docs/examples.md`); the texts are taken as they are, in Unicode NFC.
+- **Tests.** `e2e/ui_r16_long_examples.py` (31 checks): the menu (two columns, sizes, licences, axe-core), fetching each example (texts, names, references, sources, licence link), collating the Psalter (alignments, learned dialect pairs, references, index locorum) and the Bohairic Gospels (second pass), the short link and opening it elsewhere, editing, a failed fetch and trying again, the command palette, the six other interface languages, the phone layout. `e2e/unit_services.ts`: 95 → 100 checks (each file against the menu's figures: names, words, lines, references, licence; links that name an example).
+### Changed
+- The short examples stay as they were, below the complete texts. The test helper `pick_example` looks for a label among the short examples first, then among the complete texts.
+- Text in the Example menu is set in dark ink instead of grey.
+### Notes
+- The benchmark of `docs/SIA.md`, which the run of 3.11.1 could not reach, gives the same results with 3.11.1's engine as with 3.11.0's on all ten sets (`bench/sia/results/sia_3.11.1.jsonl`).
+- The Sahidic New Testament of Coptic SCRIPTORIUM (Wells' Sahidica) is licensed for academic use only and is not used for the examples.
+- The example files keep the licences of their sources; they are not covered by ICoMa's CC BY 4.0 (README, `docs/examples.md`).
+
 ## [3.11.1] - 2026-12-11
 ### Changed
 - **SIA is about a third faster, with identical results** (`services/sia.ts`). Only the bookkeeping of the search changed; what is aligned, scored and reported is not.

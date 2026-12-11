@@ -44,6 +44,7 @@ import { SIA_LEVELS, formatE } from './services/sia';
 import SiaSummary from './components/SiaSummary';
 import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
 import ExamplesMenu from './components/ExamplesMenu';
+import { LONG_EXAMPLES, fetchLongExample, isLongExampleId, longExampleMeta, type LongExample } from './services/longExamples';
 import CommandPalette, { type Command } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useTx } from './services/uiLang';
@@ -548,6 +549,10 @@ const App: React.FC = () => {
   const [sortBy, setSortBy] = useState<'similarity' | 'source' | 'target' | 'length' | 'evalue'>('similarity');
   const [detailModalMatch, setDetailModalMatch] = useState<Match | null>(null);
   const [activeExampleKey, setActiveExampleKey] = useState<string | null>(null);
+  // long examples (complete texts) are fetched when chosen; the one in the editor is kept for its sources
+  const [exampleLoading, setExampleLoading] = useState<string | null>(null);
+  const [longExample, setLongExample] = useState<LongExample | null>(null);
+  const exampleRequest = useRef(0);
   const fileInputARef = useRef<HTMLInputElement>(null);
   const fileInputBRef = useRef<HTMLInputElement>(null);
   const packageInputRef = useRef<HTMLInputElement>(null);
@@ -1066,11 +1071,11 @@ const App: React.FC = () => {
   const latestTexts = useRef({ a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName });
   latestTexts.current = { a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName };
   const applyShared = useCallback(
-    (st: SharedState, alreadyInState: boolean) => {
+    (st: SharedState, alreadyInState: boolean, startup = alreadyInState) => {
       // What the link replaces — the texts in the editor, or (when the app opens from the link) the
       // draft kept in this browser — can be brought back from the notice.
       let prev: { a: string; b: string; an?: string; bn?: string } | null = null;
-      if (alreadyInState) {
+      if (startup) {
         try {
           const d = JSON.parse(localStorage.getItem('icoma-draft') || 'null') as { a?: string; b?: string; an?: string; bn?: string } | null;
           if (d && (d.a || d.b)) prev = { a: d.a ?? '', b: d.b ?? '', an: d.an, bn: d.bn };
@@ -1142,8 +1147,29 @@ const App: React.FC = () => {
       }
     };
     const bad = () => setImportNotice({ session: { tone: 'error', text: tx(lang, 'share.bad'), details: [] } });
+    // a link to a long example carries no text: fetch it, then open the comparison as usual
+    const withExample = (st: SharedState, startup: boolean) => {
+      const id = st.e!;
+      const ticket = ++exampleRequest.current;
+      setExampleLoading(id);
+      fetchLongExample(id)
+        .then(ex => {
+          if (ticket !== exampleRequest.current) return;
+          applyShared({ ...st, a: ex.a, b: ex.b }, false, startup);
+          setLongExample(ex);
+          setActiveExampleKey(ex.id);
+        })
+        .catch(err => {
+          console.warn('[ICoMa] example of the link not loaded', err);
+          if (ticket === exampleRequest.current) setImportNotice({ session: { tone: 'error', text: tx(lang, 'ex.loadFailed', { name: longExampleMeta(id)?.label ?? id }), details: [] } });
+        })
+        .finally(() => {
+          if (ticket === exampleRequest.current) setExampleLoading(null);
+        });
+    };
     if (INITIAL_SHARE.state) {
-      applyShared(INITIAL_SHARE.state, true);
+      if (INITIAL_SHARE.state.e) withExample(INITIAL_SHARE.state, true);
+      else applyShared(INITIAL_SHARE.state, true);
       clearHash();
     } else if (INITIAL_SHARE.bad) {
       bad();
@@ -1154,7 +1180,8 @@ const App: React.FC = () => {
       const param = readShareParam(window.location.hash);
       if (!param) return;
       const st = decodeShare(param);
-      if (st) applyShared(st, false);
+      if (st?.e) withExample(st, false);
+      else if (st) applyShared(st, false);
       else bad();
       clearHash();
     };
@@ -1167,14 +1194,25 @@ const App: React.FC = () => {
   const makeShareLink = useCallback((): { url?: string; text: string; ok: boolean } => {
     if (!sourceText || !targetText) return { ok: false, text: tx(lang, 'share.needTexts') };
     const tooLong = (n: number) => ({ ok: false, text: tx(lang, 'share.tooLong', { n: fmtInt(lang, n) }) });
-    if (sourceText.length + targetText.length > SHARE_TEXT_MAX) return tooLong(sourceText.length + targetText.length);
+    const isExample = !!longExample && sourceText === longExample.a && targetText === longExample.b;
+    if (!isExample && sourceText.length + targetText.length > SHARE_TEXT_MAX) return tooLong(sourceText.length + targetText.length);
     // the review belongs in the link only while it is that of these very texts
     const labelFree = !!result?.stats.engine?.labels;
     const mine = reviewHashRef.current !== null && reviewHashRef.current === reviewStoreKey(sourceText, targetText, labelFree) && Object.keys(reviews).length > 0;
-    const url = shareUrl({ a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName, c: config, ...(mine ? { r: reviews, ...(labelFree ? { x: 1 as const } : {}) } : {}) });
+    // the texts of a long example need not travel: the link names the example
+    const example = longExample && sourceText === longExample.a && targetText === longExample.b ? longExample.id : null;
+    const url = shareUrl({
+      a: example ? '' : sourceText,
+      b: example ? '' : targetText,
+      ...(example ? { e: example } : {}),
+      an: witnessAlphaName,
+      bn: witnessBetaName,
+      c: config,
+      ...(mine ? { r: reviews, ...(labelFree ? { x: 1 as const } : {}) } : {}),
+    });
     if (url.length > SHARE_MAX) return tooLong(url.length);
     return { ok: true, url, text: tx(lang, url.length > SHARE_LONG ? 'share.long' : 'share.copied', { n: fmtInt(lang, url.length) }) };
-  }, [sourceText, targetText, witnessAlphaName, witnessBetaName, config, reviews, lang, result]);
+  }, [sourceText, targetText, witnessAlphaName, witnessBetaName, config, reviews, lang, result, longExample]);
   /** Copy the link (or, where the clipboard is closed to the page, put it in the address bar). */
   const copyShareLink = useCallback(async (): Promise<{ ok: boolean; text: string }> => {
     const link = makeShareLink();
@@ -1456,6 +1494,43 @@ const App: React.FC = () => {
     setInputCollapsed(false);
   };
 
+  const loadLongExample = useCallback(
+    async (id: string) => {
+      const ticket = ++exampleRequest.current;
+      setExampleLoading(id);
+      try {
+        const ex = await fetchLongExample(id);
+        if (ticket !== exampleRequest.current) return; // another example was chosen meanwhile
+        setSourceText(ex.a);
+        setTargetText(ex.b);
+        setWitnessAlphaName(ex.alphaName);
+        setWitnessBetaName(ex.betaName);
+        setEditFull({ A: false, B: false });
+        setImportNotice({});
+        lastImportRef.current = {};
+        setDraftRestored(null);
+        setLongExample(ex);
+        setActiveExampleKey(id);
+        setInputCollapsed(false);
+      } catch (err) {
+        if (ticket !== exampleRequest.current) return;
+        console.warn('[ICoMa] example not loaded', err);
+        notify(tx(lang, 'ex.loadFailed', { name: longExampleMeta(id)?.label ?? id }), { label: tx(lang, 'ex.retry'), run: () => void loadLongExample(id) }, 12000, 'example');
+      } finally {
+        if (ticket === exampleRequest.current) setExampleLoading(null);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, notify]
+  );
+  /** The long example whose texts are in the editor (in either order), for its sources. */
+  const exampleInEditor = useMemo(() => {
+    if (!longExample) return null;
+    if (sourceText === longExample.a && targetText === longExample.b) return longExample;
+    if (sourceText === longExample.b && targetText === longExample.a) return longExample;
+    return null;
+  }, [longExample, sourceText, targetText]);
+
   const clearTexts = () => {
     const before = { a: sourceText, b: targetText, an: witnessAlphaName, bn: witnessBetaName, ex: activeExampleKey };
     setSourceText('');
@@ -1497,6 +1572,7 @@ const App: React.FC = () => {
       { id: 'clear', group: g('collate'), label: tx(lang, 'ui.clear'), run: clearTexts, disabled: !sourceText && !targetText },
       ...PRESETS.map(p => ({ id: `preset-${p.id}`, group: g('preset'), label: tx(lang, `preset.${p.id}`), hint: p.method, run: () => applyPreset(p.id, p.patch) })),
       ...Object.entries(EXAMPLES).map(([k, v]) => ({ id: `ex-${k}`, group: g('examples'), label: v.label, hint: `${v.alphaName ?? ''} ${v.betaName ?? ''}`, run: () => loadExample(k) })),
+      ...LONG_EXAMPLES.map(v => ({ id: `ex-${v.id}`, group: g('examples'), label: v.label, hint: `${v.alphaName} ${v.betaName} ${tx(lang, 'ex.long')}`, run: () => void loadLongExample(v.id), disabled: !!exampleLoading })),
     ];
     if (result) {
       const tabs: [string, string][] = [
@@ -1774,7 +1850,15 @@ const App: React.FC = () => {
           <div className="xl:col-span-8 bg-white p-5 sm:p-6 border border-gray-200 shadow-sm rounded-md xl:flex xl:flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-gray-100 pb-3" data-tour="step-quickload">
               <div className="flex flex-wrap items-center gap-2">
-                <ExamplesMenu lang={lang} examples={EXAMPLES} active={activeExampleKey} onPick={loadExample} />
+                <ExamplesMenu
+                  lang={lang}
+                  examples={EXAMPLES}
+                  long={LONG_EXAMPLES}
+                  active={activeExampleKey}
+                  loading={exampleLoading}
+                  onPick={loadExample}
+                  onPickLong={id => void loadLongExample(id)}
+                />
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -1816,6 +1900,32 @@ const App: React.FC = () => {
             <input ref={fileInputARef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('A')} data-testid="file-input-a" />
             <input ref={fileInputBRef} type="file" accept={IMPORT_ACCEPT} className="hidden" onChange={handleFileUpload('B')} data-testid="file-input-b" />
             <input ref={packageInputRef} type="file" accept=".zip" className="hidden" onChange={handlePackageUpload} data-testid="package-input" />
+            {exampleInEditor && (
+              <div className="-mt-2 mb-3 px-3 py-2 rounded-md border border-amber-200 bg-amber-50/60 text-[0.78125rem] leading-snug text-gray-900 space-y-1" data-testid="example-source">
+                <div className="font-semibold text-academic-blue">
+                  {exampleInEditor.label} · {tx(lang, 'ex.words', { a: fmtInt(lang, exampleInEditor.words[0]), b: fmtInt(lang, exampleInEditor.words[1]) })}
+                </div>
+                <div>{tx(lang, `exl.${exampleInEditor.id}`)}</div>
+                <div>
+                  <span className="font-semibold">{tx(lang, 'ex.source')}</span> α: {exampleInEditor.source.alpha}
+                </div>
+                <div>β: {exampleInEditor.source.beta}</div>
+                <div>
+                  <span className="font-semibold">{tx(lang, 'ex.license')}</span>{' '}
+                  {exampleInEditor.licenseUrl ? (
+                    <a href={exampleInEditor.licenseUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-academic-blue">
+                      {exampleInEditor.license}
+                    </a>
+                  ) : (
+                    exampleInEditor.license
+                  )}
+                  {' · '}
+                  <a href="https://github.com/somiyagawa/ICoMa-/blob/main/docs/examples.md" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-academic-blue">
+                    {tx(lang, 'ex.more')}
+                  </a>
+                </div>
+              </div>
+            )}
             {draftRestored && (
               <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-md border border-sky-200 bg-sky-50/70 text-[0.78125rem] text-sky-950" data-testid="draft-restored">
                 <span>{tx(lang, 'draft.restored', { d: new Date(draftRestored).toLocaleString() })}</span>
@@ -2712,6 +2822,15 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.12.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Complete texts as examples</strong>: under <strong>Example</strong>, four pairs of real texts in which one reuses or renders the other — the <strong>Coptic Psalter</strong> in Sahidic and Bohairic (all 151 psalms, 22,101 + 25,553 words), <strong>Mark and Matthew</strong> in Bohairic and in Greek (Nestle 1904), and <strong>John</strong> in Tyndale's spelling and the King James Version. They show what the methods do at the scale of real work: in the Psalter SIA finds 1,301 alignments and learns 60 dialect correspondences such as ⲡϫⲟⲉⲓⲥ ~ ⲡϭⲟⲓⲥ; in John it learns Tyndale's spellings (worlde ~ world).</li>
+                  <li>Every line opens with its verse reference, so matches are cited by verse and the index locorum shows where two numberings meet (the Sahidic Psalter counts a heading as verse 1, the Bohairic as verse 0).</li>
+                  <li>A complete text is fetched only when chosen; the menu shows its size and licence, and the sources and licence stand above the text boxes while it is in them. A link to such a comparison names the example instead of carrying the text, so it stays short.</li>
+                  <li>The short examples remain, beside the complete texts. Sources, licences and how the files were made: <code>docs/examples.md</code>.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.11.1 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

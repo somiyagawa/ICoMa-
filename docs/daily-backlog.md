@@ -42,6 +42,22 @@ work, not by ease.
 - **Review store**: one entry per way of counting tokens since 3.10.0; show in the History
   which sessions carry a review, and offer to export or import all reviews of the browser.
 
+### Examples
+The complete texts are built by `scripts/examples/build_long_examples.py` from openly licensed
+sources only (`docs/examples.md`); a new one needs its licence checked first, and `services/longExamples.ts`
+and `e2e/unit_services.ts` keep the menu's figures and the files in step.
+- **More complete texts**: a Latin pair (a commentary that quotes its text: e.g. Bede on Mark
+  against the Vulgate, if an open digital text exists); a Sahidic text that quotes scripture
+  (Shenoute, Coptic SCRIPTORIUM, CC BY 4.0) against an open Sahidic scripture (the Psalter
+  above); Egyptian (manuscripts of one text in transliteration, if an openly licensed edition
+  exists). Not Wells' Sahidica (academic use only).
+- **Show each example's point once collated**: a short guided note on the results of a complete
+  text ("Matthew's additions are β only; the Sermon on the Mount is among them"), pointing at the
+  views that show it.
+- **Learned pairs display**: in the English pair the list shows "sayde ~ sayd", although the King
+  James text writes "said" (a class's first spelling may come from the other witness). Show the
+  spelling each witness actually uses.
+
 ### Layout
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
   view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
@@ -88,6 +104,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.12.0 (2026-12-12): complete texts as examples (Coptic Psalter Sahidic/Bohairic, Mark and
+  Matthew in Bohairic and in Greek, John in Tyndale and the King James Version), fetched when
+  chosen, with sources and licences; links name the example; the Example menu in two columns.
+  The benchmark of `docs/SIA.md` was run with the engine of 3.11.1: identical results on all ten
+  sets (`bench/sia/results/sia_3.11.1.jsonl`).
 - 3.11.1 (2026-12-11): SIA about a third faster with identical results (bookkeeping of the search
   only; `compare.cjs`, `gen_local.py`); transpositions and recurring formulae as cards on phones,
   column names for screen readers, `aria-pressed`; summary tiles wrap; contrast of the selected row

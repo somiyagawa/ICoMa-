@@ -7,6 +7,7 @@ Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsuk
 ## Features
 
 *   **Multilingual Support:** Built-in tokenization and normalization for various scripts (Latin, Greek, Coptic, CJK, Arabic, Hebrew, Syriac, Devanagari, etc.).
+*   **Examples:** four complete texts (9,600 to 25,600 words a witness): the Coptic Psalter in Sahidic and Bohairic, Mark and Matthew in Bohairic and in Greek (Nestle 1904), and John in Tyndale's and the King James Version; fetched when chosen, with their sources and licences ([docs/examples.md](docs/examples.md)). Ten short pairs in ten languages for a first look.
 *   **Multiple Algorithms:**
     *   **SIA — Significance-tested, Information-weighted Alignment** - *Default* (see [docs/SIA.md](docs/SIA.md)): variable-length local alignment weighted by word information, tolerant of different word division, with E-values from a shuffled-text null model, word correspondences (e.g. dialect forms) learned from the texts themselves, matches that end where the parallel ends and never overlap, and a second pass that searches the gaps between neighbouring parallels
     *   Jaccard (Set Similarity)
@@ -69,3 +70,5 @@ This project is configured for easy deployment on Vercel. A `vercel.json` file i
 ## License
 
 This project is licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) - see the [LICENSE](LICENSE) file for details.
+
+The example texts in `public/examples/` keep the licences of their sources (CC BY-SA 4.0 for the Coptic texts; public domain for the Greek and English texts); see [docs/examples.md](docs/examples.md).

@@ -1,5 +1,6 @@
 import { Inflate, deflateSync, strFromU8, strToU8 } from 'fflate';
 import type { AnalysisConfig } from '../types';
+import { isLongExampleId } from './longExamples';
 import type { Review, Reviews, Verdict } from './review';
 
 /**
@@ -21,6 +22,9 @@ export interface SharedState {
   r?: Reviews;
   /** 1: the spans of the review count tokens without the reference labels of the witnesses. */
   x?: 1;
+  /** The texts are those of this long example, fetched from ICoMa when the link is opened: the link
+   *  carries no text then (`a` and `b` are empty). */
+  e?: string;
 }
 
 /** Addresses longer than this are not written out (browsers manage more; this is where links stop being links). */
@@ -100,11 +104,14 @@ export function decodeShare(param: string): SharedState | null {
     }
     const o = JSON.parse(strFromU8(bytes)) as Record<string, unknown>;
     if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.a !== 'string' || typeof o.b !== 'string') return null;
-    if (!o.a.trim() && !o.b.trim()) return null;
+    const example = isLongExampleId(o.e) ? o.e : undefined;
+    if (o.e !== undefined && !example) return null; // an example this version does not know
+    if (!example && !o.a.trim() && !o.b.trim()) return null;
     const name = (x: unknown, d: string) => (typeof x === 'string' && x.trim() ? x.slice(0, NAME_MAX) : d);
     return {
-      a: o.a,
-      b: o.b,
+      a: example ? '' : o.a,
+      b: example ? '' : o.b,
+      ...(example ? { e: example } : {}),
       an: name(o.an, 'Source Text'),
       bn: name(o.bn, 'Target Text'),
       c: o.c && typeof o.c === 'object' ? (o.c as Partial<AnalysisConfig>) : undefined,
