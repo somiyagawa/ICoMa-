@@ -2211,7 +2211,7 @@ const App: React.FC = () => {
                       ) : collationProgress ? (
                         <span className="relative text-[0.71875rem] tabular-nums normal-case tracking-wider">
                           {tx(lang, `phase.${collationProgress.phase}`)} · {Math.round(collationProgress.fraction * 100)}%
-                          {(collationProgress.workers ?? 1) > 1 && <span className="opacity-70"> · {tx(lang, 'phase.parallel', { n: collationProgress.workers! })}</span>}
+                          {(collationProgress.workers ?? 1) > 1 && <span data-testid="progress-workers"> · {tx(lang, 'phase.parallel', { n: collationProgress.workers! })}</span>}
                         </span>
                       ) : t(lang, 'PROCESSING LARGE DATASET...')}
                      </>
@@ -2226,8 +2226,9 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={cancelAnalysis}
-                    className="px-4 rounded-md border border-gray-300 bg-white text-gray-600 hover:text-academic-red hover:border-academic-red text-[0.75rem] font-semibold uppercase tracking-wider transition-colors"
+                    className="px-4 rounded-md border border-gray-300 bg-white text-gray-800 hover:text-academic-red hover:border-academic-red text-[0.75rem] font-semibold uppercase tracking-wider transition-colors"
                     title="Stop the running collation"
+                    data-testid="run-cancel"
                   >
                     {tx(lang, 'run.cancel')}
                   </button>
@@ -2314,7 +2315,7 @@ const App: React.FC = () => {
                </div>
             </div>
 
-            {result.stats.engine?.sia && <SiaSummary lang={lang} sia={result.stats.engine.sia} elapsedMs={result.stats.engine.elapsedMs} kept={result.stats.engine.kept} />}
+            {result.stats.engine?.sia && <SiaSummary lang={lang} sia={result.stats.engine.sia} elapsedMs={result.stats.engine.elapsedMs} kept={result.stats.engine.kept} workers={result.stats.engine.workers} />}
             {result.stats.engine && !result.stats.engine.sia && (result.stats.engine.mode === 'indexed' || result.stats.engine.truncated) && (
               <div className="-mt-3 px-4 py-2.5 rounded-md border border-amber-200 bg-amber-50/70 text-[0.78125rem] leading-relaxed text-amber-900 font-sans flex gap-2.5" role="note" data-testid="engine-notice">
                 <svg className="w-4 h-4 shrink-0 mt-px text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -2785,7 +2786,7 @@ const App: React.FC = () => {
       
       {/* Visual Footer */}
       <footer className="mt-auto py-6 border-t border-gray-200 bg-white text-center flex flex-col items-center gap-3">
-         <p className="text-[0.71875rem] text-gray-500 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
+         <p className="text-[0.71875rem] text-gray-800 uppercase tracking-[0.3em]">{t(lang, 'Advanced Digital Humanities Collation Tool')} • v{ICOMA_VERSION} Enterprise</p>
          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4 text-[0.71875rem] text-gray-500 uppercase tracking-widest">
             <div className="flex items-center gap-1">
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
@@ -2822,6 +2823,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>SIA is faster, with the same results</strong>: on one core the complete examples take a fifth to a third less time — the Bohairic Gospels 2.9 s instead of 3.7 s, John in Tyndale and the King James 3.8 s instead of 5.5 s, the Coptic Psalter 5.1 s instead of 6.7 s, two texts of 111,000 words 6.7 s instead of 11.2 s (on the test machine; yours will differ). The alignment stores less for every cell, the shuffled comparisons keep no path that is never read, word divisions are tried only where first letters can agree, and similar words are looked up in a table instead of a list.</li>
+                  <li><strong>Several cores</strong>: from about 30,000 characters and with four or more processor cores, a SIA comparison is shared among helper workers (up to six, one fewer than the cores). The worker that runs the comparison prepares the texts once and sends the helpers what it has prepared; the shuffled comparisons that calibrate the E-values then run beside the search itself, and the search is aligned in parts. Matches, E-values and word-by-word paths are the same as in one worker; the progress bar and the SIA summary say how many helpers worked. How much time this saves depends on the computer: estimated from the time each part takes alone, four helpers would take the Coptic Psalter to about 1.7 s.</li>
+                  <li>The button that stops a collation is set in dark ink, and the count of workers in the progress bar is no longer faded.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.12.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

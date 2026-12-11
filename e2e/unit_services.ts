@@ -8,7 +8,7 @@
  */
 import { deflateSync } from 'fflate';
 import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPath';
-import { collate, tokenize } from '../services/collationEngine';
+import { collate, collateParallel, tokenize } from '../services/collationEngine';
 import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import { buildPassages } from '../services/insights';
@@ -16,7 +16,7 @@ import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../servic
 import { buildRefIndex, dropLabelTokens, labelTokenMask, scanLines } from '../services/refs';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
-import { orderByStartDiagonal } from '../services/sia';
+import { execSiaJob, orderByStartDiagonal, siaContext, siaContextData, siaContextFrom, type SiaContext, type SiaJob, type SiaJobResult, type SiaPool } from '../services/sia';
 import type { AnalysisConfig, Match } from '../types';
 
 const ok: Record<string, unknown> = {};
@@ -456,6 +456,57 @@ const pseudo = (seed: number) => {
   // texts sent along with an example name are ignored; an example this version does not know spoils the link
   eq('share-example-texts-ignored', decodeShare(encodeShare({ e: 'coptic_gospels', a: 'x', b: 'y', an: 'a', bn: 'b' }))?.a, '');
   eq('share-example-unknown', decodeShare(encodeShare({ e: 'no_such_example', a: '', b: '', an: 'a', bn: 'b' })), null);
+}
+
+// ── SIA shared among helper workers (simulated): the same result as in one worker ──
+{
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const d = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'examples', 'greek_gospels.json'), 'utf8'));
+  const a = d.a.split('\n').slice(0, 260).join('\n');
+  const b = d.b.split('\n').slice(0, 420).join('\n');
+  const cfg = { windowSize: 4, threshold: 0, algorithm: 'sia', scriptMode: 'auto' } as const;
+  const key = (r: { matches: unknown; alignments: unknown; stats: { engine?: { sia?: unknown } } }) => JSON.stringify([r.matches, r.alignments, r.stats.engine?.sia]);
+  /** Helpers that get the context and every job as clones; with `refuse`, they refuse every job. */
+  const pool = (helpers: number, refuse: boolean): SiaPool => {
+    let ctxs: SiaContext[] = [];
+    let n = 0;
+    return {
+      size: helpers,
+      init: data => {
+        ctxs = Array.from({ length: helpers }, () => siaContextFrom(structuredClone(data)));
+      },
+      run: (job: SiaJob) =>
+        new Promise<SiaJobResult>((resolve, reject) => {
+          const k = n++;
+          setTimeout(() => (refuse ? reject(new Error('lost')) : resolve(structuredClone(execSiaJob(ctxs[k % helpers], structuredClone(job))))), (k * 7) % 3);
+        }),
+    };
+  };
+  const want = collate(a, b, cfg);
+  eq('sia-parallel-same', key(await collateParallel(a, b, cfg, {}, pool(3, false))) === key(want) && want.matches.length > 20, true);
+  eq('sia-parallel-refused', key(await collateParallel(a, b, cfg, {}, pool(2, true))) === key(want), true);
+  // the context sent to a helper as data is the same context
+  const ctx = siaContext(tokenize(a, 'auto'), tokenize(b, 'auto'));
+  const back = siaContextFrom(structuredClone(siaContextData(ctx)));
+  eq('sia-context-data', [back.cls.lex.str.length === ctx.cls.lex.str.length && back.cls.lex.str.every((x, k) => x === ctx.cls.lex.str[k]), Array.from(back.A.mm).join() === Array.from(ctx.A.mm).join(), Array.from(back.B.catF).join() === Array.from(ctx.B.catF).join()], [true, true, true]);
+  // the neighbour lookup (hash table behind a filter) gives what reading each class's list gives
+  const { start, ys, ss } = ctx.nb.toArrays();
+  const scan = (x: number, y: number) => {
+    if (x === y) return 1;
+    for (let k = start[x]; k < start[x + 1]; k++) if (ys[k] === y) return ss[k];
+    return 0;
+  };
+  let same = 0, total = 0;
+  const C = ctx.cls.C;
+  for (let x = 0; x < C; x++) {
+    for (let k = start[x]; k < start[x + 1]; k++, total++) if (ctx.nb.sim(x, ys[k]) === scan(x, ys[k]) && back.nb.sim(x, ys[k]) === scan(x, ys[k])) same++;
+    for (let t = 0; t < 5; t++, total++) {
+      const y = (x * 7919 + t * 104729) % C;
+      if (ctx.nb.sim(x, y) === scan(x, y)) same++;
+    }
+  }
+  eq('sia-neighbour-lookup', [same, total > 1000], [total, true]);
 }
 
 const fails = Object.entries(ok).filter(([, v]) => v !== true);

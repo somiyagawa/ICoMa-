@@ -58,3 +58,18 @@ node bench/sia/compare.cjs bench/sia/engine_before.cjs bench/sia/engine.cjs z800
 ```
 
 `results/speed_3.11.1.jsonl` holds the times of 3.11.0 and 3.11.1 on these pairs (three runs each). The pairs test identity and speed, not quality: SIA finds nearly every planted pair in them.
+
+## Faster on one core, and on several cores (3.13.0)
+
+3.13.0 changes how SIA works, not what it finds. `compare.cjs` (above) shows the results identical to 3.12.0's; `results/speed_3.13.0.jsonl` holds the times (median of three runs on one core, 3.12.0 → 3.13.0) on the complete texts of `public/examples` and two of the local pairs, and `results/sia_3.13.0.jsonl` the benchmark of the ten sets, the same as `sia_3.11.1.jsonl` in every figure but the time.
+
+On four or more cores the app shares a long comparison among helper workers (`runSiaParallel` in `services/sia.ts`). `parallel.cjs` checks in one process that this gives the result of one worker: the helpers are simulated — each gets the context and every job as a structured clone, replies come back in a random order, and in one run in four the helpers refuse every third job, which the coordinating worker must then do itself. It runs the examples of the app, the complete texts and the local pairs, with SIA's defaults and four variants (no second pass, no learning, the bigram null, no merges).
+
+```bash
+npx esbuild bench/sia/parallel_entry.ts --bundle --platform=node --format=cjs --outfile=bench/sia/parallel.bundle.cjs
+node bench/sia/parallel.cjs                 # 70 runs, identical in all
+node bench/sia/parallel.cjs --estimate      # and the time on several cores, estimated
+```
+
+With `--estimate` it also runs every job of the complete texts on its own, times it, and shares the jobs out among 2, 3, 4 and 6 simulated helpers as the app hands them out (the coordinating worker's own time included). This is an estimate, not a measurement: it assumes a core per helper and leaves out what cores share. `results/parallel_3.13.0.jsonl` holds its output on the test machine of 3.13.0, which has two cores and so cannot show the gain itself.
+

@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.0] - 2026-12-12
+### Changed
+- **SIA is faster on one core, with identical results** (`services/sia.ts`). What is aligned, scored and reported is unchanged; the work behind it is less.
+  - The alignment keeps, for every cell, one number for the place where the best alignment into it began instead of two (a key within the aligned block), keeps no traceback where none is read (the shuffled comparisons), and tries merge moves (words divided differently) only where a 16-bit letter mask says that the first letters can agree. The best alignment per beginning is kept in typed arrays, not in a `Map` of objects.
+  - Neighbours (similar words) are looked up in an open-addressing table behind a 128-bit filter per class, instead of reading the class's list.
+  - The ungapped pieces are kept in growing typed arrays; the chaining looks back only at the pieces on nearby diagonals, found by bisection within each group of pieces that begin at the same word.
+  - The table of similar words is built from letter trigrams as numbers, with a typed counter, instead of strings, sets and maps; it takes half the time (0.48 → 0.24 s for the Psalter).
+  - The shuffled texts of the null model are prepared once for both passes (before, again in the second).
+  - Median of three runs on one core (Node 22, this release's test machine), 3.12.0 → 3.13.0: Bohairic Gospels 3.7 → 2.9 s, Greek Gospels 3.3 → 2.4 s, John (Tyndale and King James) 5.5 → 3.8 s, Coptic Psalter 6.7 → 5.1 s; made-up pairs of 23,500 and 111,000 words a witness 2.2 → 1.5 s and 11.2 → 6.7 s (`bench/sia/results/speed_3.13.0.jsonl`).
+### Added
+- **SIA on several cores.** From about 30,000 characters (both texts) and with four or more processor cores, a comparison is shared among helper workers — up to six, one fewer than the cores. The worker that runs the comparison prepares the texts once and sends each helper the result (the words as classes, their similar words, the joined words), then hands out searches as helpers become free: the null replicates that calibrate the E-values run beside the search itself, and the search of α against β is planned once (seeds, clusters) and aligned in parts, three per helper. The parts are put back together in the order of the search, up to where the search would have stopped; each null replicate draws the same shuffle as in one worker (the random streams are replayed). A job that a helper cannot do is done by the coordinating worker. Matches, scores, E-values, paths, word alignments and the engine statistics are the same as in one worker.
+  - The progress bar shows the number of helpers while they work ("Aligning and calibrating", in seven languages), and the SIA summary says that the comparison was shared and that the result is the same.
+  - How much this saves depends on the computer. From the time every job takes on its own, shared out among helpers each on a core of its own, the estimate for four helpers is: Bohairic Gospels 0.8 s, Greek Gospels 0.8 s, John 1.3 s, Coptic Psalter 1.7 s (one worker in the same run: 2.0, 2.2, 3.9, 4.8 s); for six helpers 0.7, 0.7, 1.1 and 1.4 s. The estimate leaves out what cores share (memory bandwidth); the test machine of this release has two cores, too few to measure it (`bench/sia/results/parallel_3.13.0.jsonl`).
+- **`bench/sia/parallel.cjs`** checks the shared comparison against one worker (simulated helpers: context and jobs cloned as a message would carry them, replies in a random order, helpers that refuse jobs) on the examples, the complete texts and the local pairs, with SIA's defaults and four variants — 70 of 70 identical — and with `--estimate` gives the estimate above.
+- **Tests.** `e2e/ui_r17_parallel_sia.py` (11 checks): with two cores one worker, with four cores three helpers and with sixteen six (workers started, progress bar, summary); the same summary and the same exported passages (CSV) in all three; a short example in one worker; cancelling while helpers work, then a complete run; the Greek Gospels the same in one worker as with helpers; no errors. `e2e/unit_services.ts`: 100 → 104 checks (the shared comparison against one worker, helpers that refuse every job, the context sent as data, the neighbour lookup).
+### Changed (interface)
+- The button that stops a collation is set in dark ink instead of grey, and the count of parallel workers in the progress bar is no longer faded.
+### Notes
+- The benchmark of `docs/SIA.md` gives the same results with 3.13.0 as with 3.11.1 on all ten sets, in every figure but the time (`bench/sia/results/sia_3.13.0.jsonl`).
+- A cache of merge-move similarities was tried and left out: seven to nine in ten of them repeat one computed before, but looking them up was not faster than computing them.
+
 ## [3.12.0] - 2026-12-12
 ### Added
 - **Complete texts as examples** (`public/examples/*.json`, `services/longExamples.ts`). Four pairs of real texts, in which one reuses or renders the other:

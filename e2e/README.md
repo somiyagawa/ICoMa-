@@ -29,6 +29,7 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 | `ui_r13_find_index_share.py` | find in the texts (words, phrases, wildcards, marks, keys, blocks not yet drawn), concordance (rows, references, jump, CSV), index locorum (view, by α / by β, copy, CSV, reports, workbook, package), link to a comparison (copy, open on a first visit, settings and review, way back to one's own texts, damaged, too long, pasted into the open app), notice after an update, axe-core, phone layout; reference labels as citations (verse numbers in the reader, the option and the switch, search by reference, report, TEI milestones, verdicts carried over, package and link); index verse by verse; right-to-left witnesses |
 | `ui_r15_findings_phone.py` | the lists of transpositions and recurring formulae (Findings) on a phone (cards inside the window, cells that name their values, the drift and similarity visible) and on a wide screen (the table's columns on one line, column names for screen readers only), the selected row announced (`aria-pressed`), rows chosen with Enter and Space, summary tiles whose labels are not cut off, the six other interface languages (German and Italian at 112 %), axe-core on both layouts |
 | `ui_r16_long_examples.py` | the complete texts: the Example menu (complete texts first, two columns, sizes and licences, axe-core), fetching each (texts, names, references, sources and licence above the text boxes), collating the Coptic Psalter (alignments, learned dialect pairs, references, index locorum) and the Bohairic Gospels (second pass), a short link that names the example and opens elsewhere, editing (the note goes), a failed fetch and trying again, the command palette, the six other interface languages, the phone layout |
+| `ui_r17_parallel_sia.py` | SIA shared among helper workers: one worker with two cores, three helpers with four cores and six with sixteen (workers started, progress bar, summary); the same summary and the same exported passages in all three; a short example in one worker; cancelling while helpers work, then a complete run; the same result in one worker as with helpers; no errors |
 | `ui_r14_aligned_path.py` | SIA's aligned path word by word in the match inspector (kinds of step, ends, legend, words alone), the word-alignment table (CSV, agreement with the match table, references, package, JSON path), no path for the other methods, the second pass (summary, `pass` column, mark on the match, option, reports, remembered setting), matches that do not overlap, right-to-left witnesses, the six other interface languages, axe-core on the inspector, phone layout |
 
 ## Unit checks (no browser)
@@ -39,7 +40,9 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 matches: reading the path, what every SIA result must satisfy (a path that fits the match, ends
 that correspond, no overlap, no long stretch without a correspondence), the cut between two
 parallels, the second pass, and index places taken from the path; and the order in which SIA
-chains its ungapped pieces (the typed-array sort against the comparator it replaced). It is bundled with esbuild
+chains its ungapped pieces (the typed-array sort against the comparator it replaced); and SIA shared
+among simulated helper workers (the same result as in one worker, also when the helpers refuse
+every job), the context sent to a helper as data, and the lookup of similar words. It is bundled with esbuild
 (installed with Vite) and run with Node:
 
 ```bash

@@ -570,18 +570,30 @@ class Neighbors {
   start: Int32Array;
   ys: Int32Array;
   ss: Float32Array;
-  /** One bit per neighbour (a hash of its class): a clear bit means "not a neighbour" without reading the list. */
+  /** One bit (of 128, four words per class) per neighbour, a hash of its class: a clear bit means "not a neighbour" without a lookup. */
   bloom: Int32Array = new Int32Array(0);
+  /** (x, y) → s for every neighbour, in an open-addressing table (the first entry of a pair in list order wins, as a scan of the list would find it). */
+  private hx: Int32Array = new Int32Array(0);
+  private hy: Int32Array = new Int32Array(0);
+  private hv: Float32Array = new Float32Array(0);
+  private hshift = 32;
   constructor(C: number, str: string[], kernel: Kernel, inA: Uint8Array, inB: Uint8Array) {
-    const gram = new Map<string, number[]>();
+    // letter trigrams of '#word#' as numbers (three UTF-16 units), each once per word
+    const grams = (w: string, out: number[]) => {
+      out.length = 0;
+      const L = w.length + 2;
+      const unit = (k: number) => (k === 0 || k === L - 1 ? 35 : w.charCodeAt(k - 1)); // '#'
+      for (let k = 0; k + 3 <= L; k++) {
+        const g = unit(k) * 4294967296 + unit(k + 1) * 65536 + unit(k + 2);
+        if (out.indexOf(g) < 0) out.push(g);
+      }
+      return out;
+    };
+    const gram = new Map<number, number[]>();
+    const gs: number[] = [];
     for (let c = 0; c < C; c++) {
       if (!inB[c] || str[c].length < 3) continue;
-      const s = '#' + str[c] + '#';
-      const seen = new Set<string>();
-      for (let k = 0; k + 3 <= s.length; k++) {
-        const g = s.slice(k, k + 3);
-        if (seen.has(g)) continue;
-        seen.add(g);
+      for (const g of grams(str[c], gs)) {
         let l = gram.get(g);
         if (!l) gram.set(g, (l = []));
         l.push(c);
@@ -590,28 +602,31 @@ class Neighbors {
     const ys: number[] = [],
       ss: number[] = [];
     this.start = new Int32Array(C + 1);
-    const counts = new Map<number, number>();
+    // shared trigrams per β class, and the classes met, in the order first met
+    const count = new Int32Array(C);
+    const met: number[] = [];
     for (let c = 0; c < C; c++) {
       this.start[c] = ys.length;
       if (!inA[c] || str[c].length < 3) continue;
-      const s = '#' + str[c] + '#';
-      counts.clear();
-      const seen = new Set<string>();
-      for (let k = 0; k + 3 <= s.length; k++) {
-        const g = s.slice(k, k + 3);
-        if (seen.has(g)) continue;
-        seen.add(g);
+      met.length = 0;
+      for (const g of grams(str[c], gs)) {
         const l = gram.get(g);
         if (!l || l.length > 600) continue;
-        for (const y of l) counts.set(y, (counts.get(y) || 0) + 1);
+        for (let t = 0; t < l.length; t++) {
+          const y = l[t];
+          if (count[y]++ === 0) met.push(y);
+        }
       }
       const need = str[c].length <= 4 ? 1 : 2;
       const found: [number, number][] = [];
-      counts.forEach((cnt, y) => {
-        if (y === c || cnt < need) return;
+      for (let t = 0; t < met.length; t++) {
+        const y = met[t];
+        const cnt = count[y];
+        count[y] = 0;
+        if (y === c || cnt < need) continue;
         const v = kernel.pair(c, y);
         if (v > 0) found.push([y, v]);
-      });
+      }
       found.sort((a, b) => b[1] - a[1]);
       for (const [y, v] of found.slice(0, 32)) {
         ys.push(y);
@@ -622,23 +637,75 @@ class Neighbors {
     this.ys = Int32Array.from(ys);
     this.ss = Float32Array.from(ss);
     this.bloom = Neighbors.bloomOf(this.start, this.ys);
+    this.buildTable();
+  }
+  private static slot(x: number, y: number, shift: number): number {
+    return (Math.imul(x, 0x9e3779b1) ^ Math.imul(y + 0x7f4a7c15, 0x85ebca77)) >>> shift;
+  }
+  private buildTable() {
+    const C = this.start.length - 1;
+    const E = this.ys.length;
+    let bits = 4;
+    while (1 << bits < 2 * E + 16) bits++;
+    const size = 1 << bits,
+      mask = size - 1;
+    this.hshift = 32 - bits;
+    this.hx = new Int32Array(size).fill(-1);
+    this.hy = new Int32Array(size);
+    this.hv = new Float32Array(size);
+    for (let x = 0; x < C; x++)
+      for (let k = this.start[x], e = this.start[x + 1]; k < e; k++) {
+        const y = this.ys[k];
+        let pos = Neighbors.slot(x, y, this.hshift);
+        let dup = false;
+        while (this.hx[pos] !== -1) {
+          if (this.hx[pos] === x && this.hy[pos] === y) {
+            dup = true;
+            break;
+          }
+          pos = (pos + 1) & mask;
+        }
+        if (dup) continue;
+        this.hx[pos] = x;
+        this.hy[pos] = y;
+        this.hv[pos] = this.ss[k];
+      }
   }
   private static bloomOf(start: Int32Array, ys: Int32Array): Int32Array {
     const C = start.length - 1;
-    const bloom = new Int32Array(Math.max(0, C));
-    for (let x = 0; x < C; x++) {
-      let b = 0;
-      for (let k = start[x], e = start[x + 1]; k < e; k++) b |= 1 << (Math.imul(ys[k], 2654435761) >>> 27);
-      bloom[x] = b;
-    }
+    const bloom = new Int32Array(Math.max(0, 4 * C));
+    for (let x = 0; x < C; x++)
+      for (let k = start[x], e = start[x + 1]; k < e; k++) {
+        const hv = Math.imul(ys[k], 2654435761);
+        bloom[4 * x + (hv >>> 30)] |= 1 << ((hv >>> 25) & 31);
+      }
     return bloom;
   }
   sim(x: number, y: number): number {
     if (x === y) return 1;
-    // most pairs met while extending a seed are not neighbours: settle them without the list
-    if ((this.bloom[x] & (1 << (Math.imul(y, 2654435761) >>> 27))) === 0) return 0;
-    for (let k = this.start[x], e = this.start[x + 1]; k < e; k++) if (this.ys[k] === y) return this.ss[k];
-    return 0;
+    // most pairs met while extending a seed are not neighbours: settle them without the table
+    const hv = Math.imul(y, 2654435761);
+    if ((this.bloom[4 * x + (hv >>> 30)] & (1 << ((hv >>> 25) & 31))) === 0) return 0;
+    const hx = this.hx,
+      mask = hx.length - 1;
+    for (let pos = Neighbors.slot(x, y, this.hshift); ; pos = (pos + 1) & mask) {
+      const v = hx[pos];
+      if (v === -1) return 0;
+      if (v === x && this.hy[pos] === y) return this.hv[pos];
+    }
+  }
+  /** The table as arrays (to send to another worker), and back (`fromArrays`). */
+  toArrays(): { start: Int32Array; ys: Int32Array; ss: Float32Array } {
+    return { start: this.start, ys: this.ys, ss: this.ss };
+  }
+  static fromArrays(a: { start: Int32Array; ys: Int32Array; ss: Float32Array }): Neighbors {
+    const out = Object.create(Neighbors.prototype) as Neighbors;
+    out.start = a.start;
+    out.ys = a.ys;
+    out.ss = a.ss;
+    out.bloom = Neighbors.bloomOf(out.start, out.ys);
+    out.buildTable();
+    return out;
   }
   /** A copy with learned correspondences added (or raised). */
   withExtra(extra: Map<number, Map<number, number>>): Neighbors {
@@ -668,6 +735,7 @@ class Neighbors {
     out.ys = Int32Array.from(ys);
     out.ss = Float32Array.from(ss);
     out.bloom = Neighbors.bloomOf(out.start, out.ys);
+    out.buildTable();
     return out;
   }
 }
@@ -682,6 +750,19 @@ interface Side {
   c: Int32Array;
   /** cat[q-2][i]: lexicon id of classes i-q+1 … i joined (q = 2 … maxMerge), −1 at the start */
   cat: Int32Array[];
+  /**
+   * catF[i·(maxMerge−1) + q−2]: first UTF-16 unit of that joined string (−1 if empty, −2 where
+   * there is none), catL: its length — the merge-move filter of the alignment reads these
+   * instead of looking the joined words up.
+   */
+  catF: Int32Array;
+  catL: Int32Array;
+  /**
+   * mm[i]: one bit (of 16) for the first letter of word i, and above them one bit for the first
+   * letter of each joined run ending at i — the alignment tries merge moves only where a bit
+   * meets one of its row's (a necessary condition for the letters to be equal).
+   */
+  mm: Int32Array;
   /** prefix sums of max(0, I − δ), for self-scores */
   selfPrefix: Float64Array;
   /** prefix sums of I, for the similarity */
@@ -691,14 +772,29 @@ interface Side {
 function makeSide(c: Int32Array, cls: Classes, P: SiaParams): Side {
   const cat: Int32Array[] = [];
   const s = cls.lex.str;
+  const K1 = Math.max(0, P.maxMerge - 1);
+  const catF = new Int32Array(c.length * K1).fill(-2),
+    catL = new Int32Array(c.length * K1);
   for (let q = 2; q <= P.maxMerge; q++) {
     const row = new Int32Array(c.length).fill(-1);
     for (let i = q - 1; i < c.length; i++) {
       let joined = '';
       for (let t = i - q + 1; t <= i; t++) joined += s[c[t]];
       row[i] = cls.lex.intern(joined);
+      catF[i * K1 + q - 2] = joined.length ? joined.charCodeAt(0) : -1;
+      catL[i * K1 + q - 2] = joined.length;
     }
     cat.push(row);
+  }
+  const mm = new Int32Array(c.length);
+  for (let i = 0; i < c.length; i++) {
+    const w = s[c[i]];
+    let v = letterBit(w.length ? w.charCodeAt(0) : -1);
+    for (let q = 2; q <= P.maxMerge; q++) {
+      const f = catF[i * K1 + q - 2];
+      if (f !== -2) v |= letterBit(f) << 16;
+    }
+    mm[i] = v;
   }
   const selfPrefix = new Float64Array(c.length + 1);
   const infoPrefix = new Float64Array(c.length + 1);
@@ -706,7 +802,12 @@ function makeSide(c: Int32Array, cls: Classes, P: SiaParams): Side {
     selfPrefix[i + 1] = selfPrefix[i] + Math.max(0, cls.info[c[i]] - P.delta);
     infoPrefix[i + 1] = infoPrefix[i] + cls.info[c[i]];
   }
-  return { c, cat, selfPrefix, infoPrefix };
+  return { c, cat, catF, catL, mm, selfPrefix, infoPrefix };
+}
+
+/** One of 16 bits for a first letter (−1: empty word). */
+function letterBit(code: number): number {
+  return 1 << (Math.imul(code, 0x9e3779b1) >>> 28);
 }
 
 interface SearchControl {
@@ -723,7 +824,50 @@ interface SearchControl {
   regions?: readonly Region[];
   /** Alignments below this score are not cut into pieces (they can never be reported, and their paths need not be kept). */
   pieceFloor?: number;
+  /** Stop after the seeds and clusters, and return them (`searchPlan`). */
+  planOnly?: boolean;
+  /** Seeds and clusters worked out before (by `searchPlan`, in another worker): not searched again. */
+  plan?: SearchPlan;
+  /** Align only these units — clusters of the plan, or the given regions — in ascending order, and return what each gave (`searchUnits`). */
+  units?: readonly number[];
 }
+
+/**
+ * Where a search will align, worked out once and shared by the workers that align it in parts:
+ * the clusters (α i0 … i1) and the ungapped pieces each is made of (pieces of cluster k:
+ * segs[segStart[k] … segStart[k+1]), indices into sI0, sI1, sD).
+ */
+export interface SearchPlan {
+  seeds: number;
+  i0: Int32Array;
+  i1: Int32Array;
+  segStart: Int32Array;
+  segs: Int32Array;
+  sI0: Int32Array;
+  sI1: Int32Array;
+  sD: Int32Array;
+}
+
+/** What aligning one unit (a cluster or a region) of a search gave, in the order the whole search would have collected it. */
+export interface UnitOut {
+  q: number;
+  cells: number;
+  hsps: Hsp[];
+  pieces: Hsp[];
+  learned: Learned[];
+}
+
+/** The result of one search. */
+interface SearchOut {
+  hsps: Hsp[];
+  pieces: Hsp[];
+  seeds: number;
+  regions: number;
+  cells: number;
+}
+
+/** A search stops looking for more once its alignments have filled this many cells. */
+const CELL_BUDGET = 300_000_000;
 
 interface Region {
   a0: number;
@@ -752,7 +896,50 @@ interface Step {
 }
 
 /** One search (α against β or a shuffled β): seeds → ungapped → clusters → gapped alignments. */
-function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, minReport: number, ctl: SearchControl) {
+function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, minReport: number, ctl: SearchControl): SearchOut {
+  return searchAny(A, B, cls, kernel, nb, P, minReport, ctl) as SearchOut;
+}
+
+/** The seeds and clusters of a search, for workers that align them in parts (`searchUnits`). */
+function searchPlan(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, ctl: SearchControl): SearchPlan {
+  return searchAny(A, B, cls, kernel, nb, P, 0, { ...ctl, planOnly: true }) as SearchPlan;
+}
+
+/** Aligns the units listed (clusters of `ctl.plan`, or regions of `ctl.regions`): one part of a search. */
+function searchUnits(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, minReport: number, ctl: SearchControl): UnitOut[] {
+  return searchAny(A, B, cls, kernel, nb, P, minReport, ctl) as UnitOut[];
+}
+
+/**
+ * The parts of a search put together: the units in their order, up to where the whole search
+ * would have stopped (the cell budget), then sorted and de-duplicated as it does. Gives the
+ * same result as `search` itself.
+ */
+function mergeUnits(parts: readonly UnitOut[][], nUnits: number, regionMode: boolean, split: boolean, seeds: number): SearchOut & { learned: Learned[] } {
+  const byQ: (UnitOut | undefined)[] = new Array(nUnits);
+  for (const part of parts) for (const u of part) byQ[u.q] = u;
+  const hsps: Hsp[] = [],
+    pieceList: Hsp[] = [],
+    learned: Learned[] = [];
+  let cells = 0;
+  for (let q = 0; q < nUnits; q++) {
+    const u = byQ[q];
+    if (!u) {
+      // a part stops only past the budget, and so would the whole search before this unit
+      if (!regionMode && cells > CELL_BUDGET) break;
+      throw new Error(`SIA: unit ${q} of ${nUnits} missing`);
+    }
+    for (const h of u.hsps) hsps.push(h);
+    for (const p of u.pieces) pieceList.push(p);
+    for (const l of u.learned) learned.push(l);
+    cells += u.cells;
+    if (!regionMode && cells > CELL_BUDGET) break;
+  }
+  if (split) pieceList.sort((x, y) => (y.parent ?? 0) - (x.parent ?? 0) || y.score - x.score || x.sa - y.sa);
+  return { hsps: dedupe(hsps, (x, y) => y.score - x.score), pieces: split ? pieceList : [], seeds, regions: nUnits, cells, learned };
+}
+
+function searchAny(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P: SiaParams, minReport: number, ctl: SearchControl): SearchOut | SearchPlan | UnitOut[] {
   const n = A.c.length,
     m = B.c.length;
   const info = cls.info;
@@ -767,13 +954,44 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
   // Ungapped pieces (α start, α end, diagonal, score), the clusters chained from them, seeds used
   type Cluster = { i0: number; i1: number; s: number; segs: number[] };
   const clusters: Cluster[] = [];
-  const segI0: number[] = [],
-    segI1: number[] = [],
-    segD: number[] = [],
-    segS: number[] = [];
+  // (typed arrays that grow: a search of two long texts makes over a million of them)
+  let segN = 0,
+    segI0 = new Int32Array(0),
+    segI1 = new Int32Array(0),
+    segD = new Int32Array(0),
+    segS = new Float64Array(0);
+  const reserveSegs = (more: number) => {
+    if (segN + more <= segI0.length) return;
+    const cap = Math.max(segN + more, segI0.length * 2, 1024);
+    const g32 = (a: Int32Array) => {
+      const b = new Int32Array(cap);
+      b.set(a.subarray(0, segN));
+      return b;
+    };
+    segI0 = g32(segI0);
+    segI1 = g32(segI1);
+    segD = g32(segD);
+    const sc = new Float64Array(cap);
+    sc.set(segS.subarray(0, segN));
+    segS = sc;
+  };
+  const addSeg = (i0: number, i1: number, d: number, s: number) => {
+    if (segN === segI0.length) reserveSegs(1);
+    segI0[segN] = i0;
+    segI1[segN] = i1;
+    segD[segN] = d;
+    segS[segN] = s;
+    segN++;
+  };
   let S = 0;
   // (with given regions nothing is searched for: the rectangles are aligned as they are)
-  if (!ctl.regions) {
+  if (ctl.plan) {
+    const pl = ctl.plan;
+    S = pl.seeds;
+    reserveSegs(pl.sI0.length);
+    for (let k = 0; k < pl.sI0.length; k++) addSeg(pl.sI0[k], pl.sI1[k], pl.sD[k], 0);
+    for (let k = 0; k < pl.i0.length; k++) clusters.push({ i0: pl.i0[k], i1: pl.i1[k], s: 0, segs: Array.from(pl.segs.subarray(pl.segStart[k], pl.segStart[k + 1])) });
+  } else if (!ctl.regions) {
     // ── seeds: class pairs, rarest first, within the budget ──
     const fA = new Int32Array(C),
       fB = new Int32Array(C);
@@ -838,6 +1056,7 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     keysSeed.sort();
 
     // ── ungapped X-drop extension, skipping seeds inside an earlier extension ──
+    reserveSegs(S + 1024);
     const X = 10;
     // diagonal d = j − i (−n < d < m) → last α index covered, −1 where none yet
     const covered = new Int32Array(n + m).fill(-1);
@@ -872,10 +1091,7 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
       const i1 = i + bestR;
       covered[d + n] = Math.max(i1, i);
       if (total <= 0) continue;
-      segI0.push(i - lBest);
-      segI1.push(i1);
-      segD.push(d);
-      segS.push(total);
+      addSeg(i - lBest, i1, d, total);
     }
 
     // ── segmentation seeds: a rare word of one witness written as two or three words in the other ──
@@ -892,12 +1108,6 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
           } else if (best - sc > X) break;
         }
         return { best, len };
-      };
-      const addSeg = (i0: number, i1: number, d: number, s: number) => {
-        segI0.push(i0);
-        segI1.push(i1);
-        segD.push(d);
-        segS.push(s);
       };
       const posOf = (cat: Int32Array[], len: number) => {
         const mp = new Map<number, number[]>();
@@ -946,8 +1156,8 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     }
 
     // ── co-linear chaining of the extensions (a parallel = ungapped pieces on drifting diagonals) ──
-    const G = segI0.length;
-    const segOrder = orderByStartDiagonal(segI0, segD);
+    const G = segN;
+    const segOrder = orderByStartDiagonal(segI0.subarray(0, G), segD.subarray(0, G));
     const f = new Float64Array(G);
     const prev = new Int32Array(G).fill(-1);
     const MAXGAP = P.chainGap,
@@ -959,12 +1169,16 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
       oD = new Int32Array(G),
       oS = new Float64Array(G),
       oF = new Float64Array(G);
+    // gS[x]: the first piece of x's group (the pieces that begin at the same α word, which the
+    // order sorts by diagonal)
+    const gS = new Int32Array(G);
     for (let x = 0; x < G; x++) {
       const g = segOrder[x];
       oI0[x] = segI0[g];
       oI1[x] = segI1[g];
       oD[x] = segD[g];
       oS[x] = segS[g];
+      gS[x] = x > 0 && oI0[x] === oI0[x - 1] ? gS[x - 1] : x;
     }
     for (let x = 0; x < G; x++) {
       const i0 = oI0[x],
@@ -973,17 +1187,34 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
         sg = oS[x];
       let bestF = sg,
         bestY = -1;
-      for (let y = x - 1; y >= 0 && x - y <= LOOKBACK; y--) {
-        if (i0 - oI0[y] > MAXGAP + 400) break;
-        const e = oI1[y];
-        if (e >= i1 || i0 - e > MAXGAP) continue;
-        const dd = Math.abs(dg - oD[y]);
-        if (dd > MAXDRIFT || dd === 0 && e >= i0) continue;
-        const cand = oF[y] + sg - 0.5 * dd - 0.1 * Math.max(0, i0 - e);
-        if (cand > bestF) {
-          bestF = cand;
-          bestY = y;
+      // the LOOKBACK pieces before x, latest first, as one loop over them would take them; only
+      // those within MAXDRIFT diagonals can join, and in each group they are found by bisection
+      const yLo = Math.max(0, x - LOOKBACK),
+        dLoW = dg - MAXDRIFT,
+        dHiW = dg + MAXDRIFT;
+      for (let top = x - 1; top >= yLo; ) {
+        if (i0 - oI0[top] > MAXGAP + 400) break;
+        const gs = gS[top] > yLo ? gS[top] : yLo;
+        // the last piece of the group (up to `top`) on a diagonal ≤ dHiW
+        let lo = gs,
+          hi = top + 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (oD[mid] <= dHiW) lo = mid + 1;
+          else hi = mid;
         }
+        for (let y = lo - 1; y >= gs && oD[y] >= dLoW; y--) {
+          const e = oI1[y];
+          if (e >= i1 || i0 - e > MAXGAP) continue;
+          const dd = Math.abs(dg - oD[y]);
+          if (dd === 0 && e >= i0) continue;
+          const cand = oF[y] + sg - 0.5 * dd - 0.1 * Math.max(0, i0 - e);
+          if (cand > bestF) {
+            bestF = cand;
+            bestY = y;
+          }
+        }
+        top = gS[top] - 1;
       }
       oF[x] = bestF;
       const g = segOrder[x];
@@ -1019,6 +1250,37 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     }
     clusters.sort((x, y) => y.s - x.s);
   }
+  if (ctl.planOnly) {
+    // the clusters and the pieces they use, renumbered in order of first use
+    const K = clusters.length;
+    const remap = new Map<number, number>();
+    const sI0: number[] = [],
+      sI1: number[] = [],
+      sD: number[] = [];
+    const i0 = new Int32Array(K),
+      i1 = new Int32Array(K),
+      segStart = new Int32Array(K + 1);
+    const segs: number[] = [];
+    for (let k = 0; k < K; k++) {
+      const cl = clusters[k];
+      i0[k] = cl.i0;
+      i1[k] = cl.i1;
+      segStart[k] = segs.length;
+      for (const g of cl.segs) {
+        let r = remap.get(g);
+        if (r === undefined) {
+          r = sI0.length;
+          remap.set(g, r);
+          sI0.push(segI0[g]);
+          sI1.push(segI1[g]);
+          sD.push(segD[g]);
+        }
+        segs.push(r);
+      }
+    }
+    segStart[K] = segs.length;
+    return { seeds: S, i0, i1, segStart, segs: Int32Array.from(segs), sI0: Int32Array.from(sI0), sI1: Int32Array.from(sI1), sD: Int32Array.from(sD) };
+  }
 
   // ── banded, gapped local alignment (Gotoh, with merge moves) ──
   const MARGIN = 24,
@@ -1031,12 +1293,10 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
   let H = new Float64Array(0),
     E = new Float64Array(0),
     F = new Float64Array(0);
-  let oHi = new Int32Array(0),
-    oHj = new Int32Array(0),
-    oEi = new Int32Array(0),
-    oEj = new Int32Array(0),
-    oFi = new Int32Array(0),
-    oFj = new Int32Array(0);
+  // where the best alignment into each cell began, as a key of this call (see `align`)
+  let oH = new Int32Array(0),
+    oE = new Int32Array(0),
+    oF = new Int32Array(0);
   let tbH = new Uint8Array(0),
     tbE = new Uint8Array(0),
     tbF = new Uint8Array(0);
@@ -1046,18 +1306,61 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     H = new Float64Array(bufSize);
     E = new Float64Array(bufSize);
     F = new Float64Array(bufSize);
-    oHi = new Int32Array(bufSize);
-    oHj = new Int32Array(bufSize);
-    oEi = new Int32Array(bufSize);
-    oEj = new Int32Array(bufSize);
-    oFi = new Int32Array(bufSize);
-    oFj = new Int32Array(bufSize);
+    oH = new Int32Array(bufSize);
+    oE = new Int32Array(bufSize);
+    oF = new Int32Array(bufSize);
     tbH = new Uint8Array(bufSize);
     tbE = new Uint8Array(bufSize);
     tbF = new Uint8Array(bufSize);
   };
   let cells = 0;
   const rowSim = new Float32Array(cls.lex.str.length + 1);
+  const rowJF = new Int32Array(K + 1),
+    rowJL = new Int32Array(K + 1),
+    rowJX = new Int32Array(K + 1);
+  // The best alignment that has reached each origin (α start, β start) in the current call of
+  // `align`: slots in the order of first arrival, found through a small open-addressing table.
+  // (A cell scoring at least `minReport` is met tens of millions of times in a long comparison;
+  // a Map of fresh objects cost more than the recurrence itself.)
+  let slotCap = 0,
+    slotN = 0,
+    sKey = new Int32Array(0),
+    sEa = new Int32Array(0),
+    sEb = new Int32Array(0),
+    sCi = new Int32Array(0),
+    sPos = new Int32Array(0),
+    sScore = new Float64Array(0);
+  let hashBits = 6,
+    hashTab = new Int32Array(1 << hashBits); // slot + 1; 0 = empty
+  const growSlots = () => {
+    const cap = Math.max(64, slotCap * 2);
+    const g32 = (a: Int32Array) => {
+      const b = new Int32Array(cap);
+      b.set(a.subarray(0, slotN));
+      return b;
+    };
+    sKey = g32(sKey);
+    sEa = g32(sEa);
+    sEb = g32(sEb);
+    sCi = g32(sCi);
+    sPos = g32(sPos);
+    const sc = new Float64Array(cap);
+    sc.set(sScore.subarray(0, slotN));
+    sScore = sc;
+    slotCap = cap;
+  };
+  const hashOf = (key: number) => Math.imul(key, 0x9e3779b1) >>> (32 - hashBits);
+  const rehash = () => {
+    hashBits++;
+    hashTab = new Int32Array(1 << hashBits);
+    const mask = (1 << hashBits) - 1;
+    for (let t = 0; t < slotN; t++) {
+      let pos = hashOf(sKey[t]);
+      while (hashTab[pos] !== 0) pos = (pos + 1) & mask;
+      hashTab[pos] = t + 1;
+      sPos[t] = pos;
+    }
+  };
   const mergeScore = (s: number, inf: number) => s * (inf - P.delta) - (1 - s) * P.mismatch - P.segPenalty;
 
   /**
@@ -1069,18 +1372,47 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     const rows = r1 - r0;
     ensure(rows * W);
     cells += rows * W;
-    const best = new Map<number, Hsp & { ci: number }>();
+    slotN = 0;
+    // An alignment begins at a cell of the band, or — by a merge move from nothing — up to K−1
+    // rows above one or K−1 diagonals beside the band: (α hi, β hj) is the key
+    // (hi − r0 + KO)·WW + (hj − hi − dLo + KO), one number instead of two in every cell.
+    const KO = K - 1,
+      WW = W + 2 * KO;
+    // paths are traced only from real searches (pieces, learning); a null search needs none
+    const keepPath = ctl.split || !!ctl.learned;
+    let lastKey = -1,
+      lastSlot = -1;
     // merge moves need lengths and first letters of joined words: read from arrays, not strings
     const { len: KL, first: KF } = kernel.tables();
+    const K1 = K - 1,
+      AX = A.cat,
+      AF = A.catF,
+      AL = A.catL,
+      BF = B.catF,
+      BL = B.catL,
+      BM = B.mm;
     for (let ii = 0; ii < rows; ii++) {
       const i = r0 + ii;
       const ca = A.c[i];
+      // this row's joined α words (q = 2 … K): first letter (−2: none), length, lexicon id
+      const fca = KF[ca],
+        la = KL[ca],
+        tolA = Math.max(2, la >> 2);
+      let rowMask = letterBit(fca) << 16;
+      for (let q = 2; q <= K; q++) {
+        const x = i - q + 1 >= iMin ? AX[q - 2][i] : -1;
+        rowJF[q] = x >= 0 ? AF[i * K1 + q - 2] : -2;
+        rowJL[q] = AL[i * K1 + q - 2];
+        rowJX[q] = x;
+        if (x >= 0) rowMask |= letterBit(rowJF[q]);
+      }
       // this row's similarities, as an array indexed by β class
       const ia = info[ca];
       const n0 = nb.start[ca],
         n1 = nb.start[ca + 1];
       rowSim[ca] = 1;
       for (let t = n0; t < n1; t++) rowSim[nb.ys[t]] = nb.ss[t];
+      const rowKey = (ii + KO) * WW + KO; // key of (i, i + dLo + k) is rowKey + k
       for (let k = 0; k < W; k++) {
         const j = i + dLo + k;
         const idx = ii * W + k;
@@ -1088,13 +1420,13 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
           H[idx] = 0;
           E[idx] = NEG;
           F[idx] = NEG;
-          tbH[idx] = 0;
+          oH[idx] = oE[idx] = oF[idx] = rowKey + k;
+          if (keepPath) tbH[idx] = 0;
           continue;
         }
         const cb = B.c[j];
         let h = 0,
-          hi = i,
-          hj = j,
+          ho = rowKey + k,
           tb = 0;
         const sv = rowSim[cb];
         const sd = sv > 0 ? sv * ((ia + info[cb]) / 2 - P.delta) - (1 - sv) * P.mismatch : -P.mismatch;
@@ -1102,14 +1434,10 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
         if ((pd > 0 ? pd : 0) + sd > 0) {
           h = (pd > 0 ? pd : 0) + sd;
           tb = 1;
-          if (pd > 0) {
-            hi = oHi[idx - W];
-            hj = oHj[idx - W];
-          }
+          if (pd > 0) ho = oH[idx - W];
         }
         let e = NEG,
-          ei = i,
-          ej = j,
+          eo = rowKey + k,
           te = 0;
         if (k > 0) {
           const p = idx - 1;
@@ -1117,18 +1445,15 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
             ext = E[p] - P.gapExtend;
           if (open >= ext) {
             e = open;
-            ei = oHi[p];
-            ej = oHj[p];
+            eo = oH[p];
           } else {
             e = ext;
-            ei = oEi[p];
-            ej = oEj[p];
+            eo = oE[p];
             te = 1;
           }
         }
         let f = NEG,
-          fi = i,
-          fj = j,
+          fo = rowKey + k,
           tf = 0;
         if (ii > 0 && k + 1 < W) {
           const p = idx - W + 1;
@@ -1136,56 +1461,49 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
             ext = F[p] - P.gapExtend;
           if (open >= ext) {
             f = open;
-            fi = oHi[p];
-            fj = oHj[p];
+            fo = oH[p];
           } else {
             f = ext;
-            fi = oFi[p];
-            fj = oFj[p];
+            fo = oF[p];
             tf = 1;
           }
         }
         if (e > h) {
           h = e;
-          hi = ei;
-          hj = ej;
+          ho = eo;
           tb = 2;
         }
         if (f > h) {
           h = f;
-          hi = fi;
-          hj = fj;
+          ho = fo;
           tb = 3;
         }
-        if (K > 1) {
-          const lb = KL[cb],
-            la = KL[ca];
+        if (K > 1 && (BM[j] & rowMask) !== 0) {
+          const fcb = KF[cb],
+            jb = j * K1 - 2;
           for (let q = 2; q <= K; q++) {
             // α words i-q+1 … i ↔ β word j
-            const xa = i - q + 1 >= iMin ? A.cat[q - 2][i] : -1;
-            if (xa >= 0 && KF[xa] === KF[cb] && Math.abs(KL[xa] - lb) <= Math.max(2, lb >> 2)) {
-              const s = kernel.joined(xa, cb);
-              if (s >= 0.5) {
-                const pr = ii - q,
-                  pk = k + q - 1;
-                const prev = pr >= 0 && pk < W ? H[pr * W + pk] : 0;
-                const v = (prev > 0 ? prev : 0) + mergeScore(s, info[cb]);
-                if (v > h) {
-                  h = v;
-                  tb = 10 + q;
-                  if (prev > 0) {
-                    hi = oHi[pr * W + pk];
-                    hj = oHj[pr * W + pk];
-                  } else {
-                    hi = i - q + 1;
-                    hj = j;
+            if (rowJF[q] === fcb) {
+              const lb = KL[cb];
+              if (Math.abs(rowJL[q] - lb) <= Math.max(2, lb >> 2)) {
+                const s = kernel.joined(rowJX[q], cb);
+                if (s >= 0.5) {
+                  const pr = ii - q,
+                    pk = k + q - 1;
+                  const prev = pr >= 0 && pk < W ? H[pr * W + pk] : 0;
+                  const v = (prev > 0 ? prev : 0) + mergeScore(s, info[cb]);
+                  if (v > h) {
+                    h = v;
+                    tb = 10 + q;
+                    // begun at (i − q + 1, j) if not before
+                    ho = prev > 0 ? oH[pr * W + pk] : rowKey + k + q - 1 - (q - 1) * WW;
                   }
                 }
               }
             }
             // α word i ↔ β words j-q+1 … j
-            const xb = j - q + 1 >= jMin ? B.cat[q - 2][j] : -1;
-            if (xb >= 0 && KF[ca] === KF[xb] && Math.abs(KL[xb] - la) <= Math.max(2, la >> 2)) {
+            if (BF[jb + q] === fca && j - q + 1 >= jMin && Math.abs(BL[jb + q] - la) <= tolA) {
+              const xb = B.cat[q - 2][j];
               const s = kernel.joined(ca, xb);
               if (s >= 0.5) {
                 const pr = ii - 1,
@@ -1195,13 +1513,8 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
                 if (v > h) {
                   h = v;
                   tb = 20 + q;
-                  if (prev > 0) {
-                    hi = oHi[pr * W + pk];
-                    hj = oHj[pr * W + pk];
-                  } else {
-                    hi = i;
-                    hj = j - q + 1;
-                  }
+                  // begun at (i, j − q + 1) if not before
+                  ho = prev > 0 ? oH[pr * W + pk] : rowKey + k - q + 1;
                 }
               }
             }
@@ -1209,32 +1522,68 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
         }
         if (h <= 0) {
           h = 0;
-          hi = i;
-          hj = j;
+          ho = rowKey + k;
           tb = 0;
         }
         H[idx] = h;
-        oHi[idx] = hi;
-        oHj[idx] = hj;
-        tbH[idx] = tb;
+        oH[idx] = ho;
         E[idx] = e;
-        oEi[idx] = ei;
-        oEj[idx] = ej;
-        tbE[idx] = te;
+        oE[idx] = eo;
         F[idx] = f;
-        oFi[idx] = fi;
-        oFj[idx] = fj;
-        tbF[idx] = tf;
+        oF[idx] = fo;
+        if (keepPath) {
+          tbH[idx] = tb;
+          tbE[idx] = te;
+          tbF[idx] = tf;
+        }
         if (h >= minReport) {
-          const key = hi * (m + 1) + hj;
-          const b = best.get(key);
-          if (!b || h > b.score) best.set(key, { sa: hi, sb: hj, ea: i, eb: j, score: h, ci: idx });
+          // keep the best cell per origin (as a Map keyed by the origin would, in the same order)
+          let t = -1;
+          if (ho === lastKey) t = lastSlot;
+          else {
+            const mask = (1 << hashBits) - 1;
+            let pos = hashOf(ho);
+            for (;;) {
+              const v = hashTab[pos];
+              if (v === 0) break;
+              if (sKey[v - 1] === ho) {
+                t = v - 1;
+                break;
+              }
+              pos = (pos + 1) & mask;
+            }
+            if (t < 0) {
+              if (slotN === slotCap) growSlots();
+              t = slotN++;
+              sKey[t] = ho;
+              sScore[t] = -Infinity;
+              hashTab[pos] = t + 1;
+              sPos[t] = pos;
+              if (slotN * 2 > 1 << hashBits) rehash();
+            }
+            lastKey = ho;
+            lastSlot = t;
+          }
+          if (h > sScore[t]) {
+            sScore[t] = h;
+            sEa[t] = i;
+            sEb[t] = j;
+            sCi[t] = idx;
+          }
         }
       }
       rowSim[ca] = 0;
       for (let t = n0; t < n1; t++) rowSim[nb.ys[t]] = 0;
     }
-    const cand = [...best.values()].sort((x, y) => y.score - x.score);
+    const cand: (Hsp & { ci: number })[] = new Array(slotN);
+    for (let t = 0; t < slotN; t++) {
+      const key = sKey[t];
+      const row = Math.floor(key / WW);
+      const hi = row - KO + r0;
+      cand[t] = { sa: hi, sb: hi + (key - row * WW) - KO + dLo, ea: sEa[t], eb: sEb[t], score: sScore[t], ci: sCi[t] };
+      hashTab[sPos[t]] = 0;
+    }
+    cand.sort((x, y) => y.score - x.score);
     const out: (Hsp & { ci: number })[] = [];
     for (const c of cand) if (!out.some(o => overlapBoth(o, c))) out.push(c);
     return { out, W, r0, dLo };
@@ -1445,7 +1794,6 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
 
   const hsps: Hsp[] = [];
   const pieceList: Hsp[] = [];
-  const CELL_BUDGET = 300_000_000;
   const emit = (res: ReturnType<typeof align>) => {
     for (const h of res.out) {
       hsps.push({ sa: h.sa, ea: h.ea, sb: h.sb, eb: h.eb, score: h.score });
@@ -1471,19 +1819,12 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     }
   };
   // given rectangles: every cell of each (the band of diagonals that covers it, clipped to it)
-  if (ctl.regions)
-    for (let g = 0; g < ctl.regions.length; g++) {
-      if ((g & 15) === 0) ctl.cancel();
-      const r = ctl.regions[g];
-      if (r.a1 <= r.a0 || r.b1 <= r.b0) continue;
-      emit(align(r.a0, r.a1, r.b0 - (r.a1 - 1), r.b1 - 1 - r.a0, r.b0, r.b1, r.a0));
-    }
-  for (let q = 0; q < clusters.length; q++) {
-    if ((q & 31) === 0) {
-      ctl.cancel();
-      ctl.progress?.(q / Math.max(1, clusters.length));
-    }
-    const cl = clusters[q];
+  const alignRegion = (g: number) => {
+    const r = ctl.regions![g];
+    if (r.a1 <= r.a0 || r.b1 <= r.b0) return;
+    emit(align(r.a0, r.a1, r.b0 - (r.a1 - 1), r.b1 - 1 - r.a0, r.b0, r.b1, r.a0));
+  };
+  const alignCluster = (cl: Cluster) => {
     if (cl.i1 - cl.i0 < CHUNK) {
       // short cluster (most are chance hits): tight region first, wider only if the best alignment reaches its edge
       let d0 = Infinity,
@@ -1506,8 +1847,7 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
         res = align(r0, r1, dLo, dHi);
       }
       emit(res);
-      if (cells > CELL_BUDGET) break;
-      continue;
+      return;
     }
     const lo = Math.max(0, cl.i0 - MARGIN),
       hi = Math.min(n, cl.i1 + MARGIN + 1);
@@ -1531,6 +1871,37 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
       emit(align(a, b, dLo, dHi));
       if (b >= hi) break;
     }
+  };
+  if (ctl.units) {
+    // one part of a search: the units listed, each with what it gave
+    const out: UnitOut[] = [];
+    const L = ctl.learned;
+    for (let t = 0; t < ctl.units.length; t++) {
+      if ((t & 15) === 0) ctl.cancel();
+      const q = ctl.units[t];
+      const h0 = hsps.length,
+        p0 = pieceList.length,
+        l0 = L ? L.length : 0,
+        c0 = cells;
+      if (ctl.regions) alignRegion(q);
+      else alignCluster(clusters[q]);
+      out.push({ q, cells: cells - c0, hsps: hsps.slice(h0), pieces: pieceList.slice(p0), learned: L ? L.slice(l0) : [] });
+      // past the budget the whole search has stopped too, at this unit or before it
+      if (!ctl.regions && cells > CELL_BUDGET) break;
+    }
+    return out;
+  }
+  if (ctl.regions)
+    for (let g = 0; g < ctl.regions.length; g++) {
+      if ((g & 15) === 0) ctl.cancel();
+      alignRegion(g);
+    }
+  for (let q = 0; q < clusters.length; q++) {
+    if ((q & 31) === 0) {
+      ctl.cancel();
+      ctl.progress?.(q / Math.max(1, clusters.length));
+    }
+    alignCluster(clusters[q]);
     if (cells > CELL_BUDGET) break;
   }
   // pieces: strongest alignment first; where two describe the same words, `Tidy` keeps the
@@ -1630,7 +2001,7 @@ class Tidy {
  * as a typed array, which is several times faster than a comparator; when they do not fit
  * (witnesses of millions of words), the comparator is used.
  */
-export function orderByStartDiagonal(i0: readonly number[], d: readonly number[]): Int32Array {
+export function orderByStartDiagonal(i0: ArrayLike<number>, d: ArrayLike<number>): Int32Array {
   const G = i0.length;
   const out = new Int32Array(G);
   if (G === 0) return out;
@@ -1853,12 +2224,43 @@ function fitAnchoredNull(scores: number[], R: number, lambdaMain: number, floor:
   return { lambda, u, rateU: K / R, scores, R };
 }
 
-export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], options: SiaOptions = {}): { hits: SiaHit[]; stats: SiaStats } {
-  const P: SiaParams = { ...SIA_DEFAULTS, ...(options.params || {}) };
-  const cancel = () => {
-    if (options.shouldCancel?.()) throw options.cancelled ? options.cancelled() : new Error('cancelled');
-  };
-  options.onProgress?.(0.05, 'Classes and weights');
+// ─────────────────────────────────────────────────────────── the comparison ──
+//
+// A comparison is a few searches whose order is fixed: the search of α against β and, in the
+// same pass, the null replicates (α against β shuffled); after learning, the same again; then
+// the gaps between neighbouring parallels and their chance alignments. `siaSteps` is that
+// order, written once. It hands out the searches batch by batch — those of a batch do not
+// depend on each other — and the drivers below run them: `runSia` one after another in this
+// thread, `runSiaParallel` on helper workers (each holding the same context, built from the
+// same texts), the search of α against β split by its clusters. Both give the same result:
+// the random draws are fixed (one stream per pass, replayed by whichever worker runs a
+// replicate), the parts of a search are put back together in the order of its units, and
+// nothing a search finds depends on which worker found it.
+
+/** What every worker taking part in one comparison builds for itself, from the same texts. */
+export interface SiaContext {
+  P: SiaParams;
+  cls: Classes;
+  kernel: Kernel;
+  nb: Neighbors;
+  A: Side;
+  B: Side;
+  pieceFloor: number;
+  breaksA?: Uint8Array;
+  /** the neighbours with learned correspondences, and the list they were made from */
+  extraKey?: string;
+  nbExtra?: Neighbors;
+  /** the null replicates' sides (the same in both passes: the shuffles are drawn afresh from the same seed) */
+  nullSides?: { An: Side; Bn: Side }[];
+  /** the second pass's chance draws: β words drawn at random for its regions, by replicate */
+  drawCache?: { key: string; sides: Map<number, Side> };
+}
+
+const MIN_BITS = 8; // bits: anything weaker is never significant
+const NULL_MAX = 25_000;
+
+export function siaContext(tokensA: readonly Token[], tokensB: readonly Token[], params: Partial<SiaParams> = {}, breaksA?: Uint8Array): SiaContext {
+  const P: SiaParams = { ...SIA_DEFAULTS, ...params };
   const cls = classify(tokensA, tokensB, P.nominaSacra);
   const kernel = new Kernel(cls.lex);
   const inA = new Uint8Array(cls.C),
@@ -1868,67 +2270,228 @@ export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], opt
   const nb = new Neighbors(cls.C, cls.lex.str, kernel, inA, inB);
   const A = makeSide(cls.cA, cls, P);
   const B = makeSide(cls.cB, cls, P);
-  const MIN = 8; // bits: anything weaker is never significant
   // In a large comparison far more is needed: the score at E ≤ 1 lies near 0.8 · log₂(n·m) bits
   // (Karlin–Altschul), so nothing below half of log₂(n·m) is ever reported.
-  const pieceFloor = Math.max(MIN, 0.5 * Math.log2(Math.max(4, tokensA.length * tokensB.length)));
+  const pieceFloor = Math.max(MIN_BITS, 0.5 * Math.log2(Math.max(4, tokensA.length * tokensB.length)));
+  return { P, cls, kernel, nb, A, B, pieceFloor, breaksA };
+}
+
+/**
+ * A context as data that can be posted to a helper worker: typed arrays, the lexicon as one
+ * string with the lengths of its entries, and the parameters. The helper rebuilds the same
+ * context from it (`siaContextFrom`) instead of tokenising and classifying the texts again.
+ */
+export interface SiaContextData {
+  P: SiaParams;
+  lexText: string;
+  lexLen: Int32Array;
+  C: number;
+  cA: Int32Array;
+  cB: Int32Array;
+  info: Float64Array;
+  nb: { start: Int32Array; ys: Int32Array; ss: Float32Array };
+  A: Side;
+  B: Side;
+  pieceFloor: number;
+  breaksA?: Uint8Array;
+}
+
+export function siaContextData(ctx: SiaContext): SiaContextData {
+  const str = ctx.cls.lex.str;
+  const lexLen = new Int32Array(str.length);
+  for (let k = 0; k < str.length; k++) lexLen[k] = str[k].length;
+  return {
+    P: ctx.P,
+    lexText: str.join(''),
+    lexLen,
+    C: ctx.cls.C,
+    cA: ctx.cls.cA,
+    cB: ctx.cls.cB,
+    info: ctx.cls.info,
+    nb: ctx.nb.toArrays(),
+    A: ctx.A,
+    B: ctx.B,
+    pieceFloor: ctx.pieceFloor,
+    breaksA: ctx.breaksA,
+  };
+}
+
+export function siaContextFrom(d: SiaContextData): SiaContext {
+  const lex = new Lexicon();
+  for (let k = 0, at = 0; k < d.lexLen.length; k++) {
+    lex.intern(d.lexText.slice(at, at + d.lexLen[k]));
+    at += d.lexLen[k];
+  }
+  const cls: Classes = { lex, C: d.C, surface: [], cA: d.cA, cB: d.cB, info: d.info };
+  return { P: d.P, cls, kernel: new Kernel(lex), nb: Neighbors.fromArrays(d.nb), A: d.A, B: d.B, pieceFloor: d.pieceFloor, breaksA: d.breaksA };
+}
+
+/** Learned correspondences as a flat list (x, y, s, x, y, s …), in the order they were found. */
+function flattenExtra(pairs: Map<number, Map<number, number>>): number[] {
+  const out: number[] = [];
+  pairs.forEach((m, x) => m.forEach((v, y) => out.push(x, y, v)));
+  return out;
+}
+
+/** The neighbours a job searches with: the first pass's, or those with the learned correspondences. */
+function neighborsFor(ctx: SiaContext, extra: readonly number[] | undefined): Neighbors {
+  if (!extra || extra.length === 0) return ctx.nb;
+  const key = extra.join(',');
+  if (ctx.extraKey !== key || !ctx.nbExtra) {
+    const pairs = new Map<number, Map<number, number>>();
+    for (let k = 0; k + 2 < extra.length; k += 3) {
+      let m = pairs.get(extra[k]);
+      if (!m) pairs.set(extra[k], (m = new Map()));
+      m.set(extra[k + 1], extra[k + 2]);
+    }
+    ctx.nbExtra = ctx.nb.withExtra(pairs);
+    ctx.extraKey = key;
+  }
+  return ctx.nbExtra;
+}
+
+/** α and β (or a random stretch of α against at most NULL_MAX words of β shuffled) for every null replicate. */
+function nullSidesOf(ctx: SiaContext): { An: Side; Bn: Side }[] {
+  if (ctx.nullSides) return ctx.nullSides;
+  const { P, cls, A } = ctx;
+  const rnd = mulberry32(P.rngSeed * 2654435761);
+  const nA = A.c.length,
+    nB = cls.cB.length;
+  const subA = Math.min(nA, NULL_MAX),
+    subB = Math.min(nB, NULL_MAX);
+  const out: { An: Side; Bn: Side }[] = [];
+  for (let r = 0; r < P.nulls; r++) {
+    let shuffled = P.nullModel === 'bigram' ? bigramShuffle(cls.cB, rnd) : fisherYates(cls.cB, rnd);
+    if (subB < nB) shuffled = shuffled.slice(0, subB);
+    const Bn = makeSide(shuffled, cls, P);
+    let An = A;
+    if (subA < nA) {
+      const s0 = Math.floor(rnd() * (nA - subA + 1));
+      An = makeSide(cls.cA.slice(s0, s0 + subA), cls, P);
+    }
+    out.push({ An, Bn });
+  }
+  return (ctx.nullSides = out);
+}
+
+/** The second pass's chance replicate r: β words drawn at random, as many as its regions span (one stream for all replicates). */
+function drawSide(ctx: SiaContext, r: number, total: number): Side {
+  const { P, cls } = ctx;
+  const key = `${P.rngSeed}:${total}`;
+  if (!ctx.drawCache || ctx.drawCache.key !== key) ctx.drawCache = { key, sides: new Map() };
+  const hit = ctx.drawCache.sides.get(r);
+  if (hit) return hit;
+  const rnd2 = mulberry32((P.rngSeed + 104729) * 2654435761);
+  const nB = cls.cB.length;
+  // the replicates before this one used `total` draws each
+  for (let k = 0, skip = r * total; k < skip; k++) rnd2();
+  const draw = new Int32Array(total);
+  for (let j = 0; j < total; j++) draw[j] = cls.cB[Math.floor(rnd2() * nB)];
+  const side = makeSide(draw, cls, P);
+  ctx.drawCache.sides.set(r, side);
+  return side;
+}
+
+/** A search as the comparison asks for it (`siaSteps`); the drivers decide where it runs. */
+type SiaTask =
+  | { kind: 'real'; learn: boolean }
+  | { kind: 'null'; r: number }
+  | { kind: 'found'; regions: Region[] }
+  | { kind: 'draw'; r: number; mapped: Region[]; total: number };
+type SiaTaskResult = (SearchOut & { learned?: Learned[] }) | { scores: Float64Array };
+interface SiaBatch {
+  tasks: SiaTask[];
+  /** learned correspondences in force (absent: none) */
+  extra?: number[];
+  /** progress: where the batch begins, and how much each of its tasks adds */
+  base: number;
+  span: number;
+}
+
+/** A job sent to a helper worker (and what it sends back). Everything in it can be cloned. */
+export type SiaJob =
+  | { kind: 'null'; r: number; extra?: number[] }
+  | { kind: 'draw'; r: number; mapped: Region[]; total: number; extra?: number[] }
+  | { kind: 'units'; mode: 'real' | 'found'; plan?: SearchPlan; regions?: Region[]; units: number[]; learn: boolean; extra?: number[] };
+export type SiaJobResult = { scores: Float64Array } | { units: UnitOut[] };
+
+const noCancel = () => {};
+
+/** Runs one job (in a helper, or here when no helper can). */
+export function execSiaJob(ctx: SiaContext, job: SiaJob, cancel: () => void = noCancel): SiaJobResult {
+  const { P, cls, kernel, A, B } = ctx;
+  const nbUse = neighborsFor(ctx, job.extra);
+  if (job.kind === 'null') {
+    const { An, Bn } = nullSidesOf(ctx)[job.r];
+    const res = search(An, Bn, cls, kernel, nbUse, P, MIN_BITS, { cancel, split: false });
+    return { scores: Float64Array.from(res.hsps, h => h.score) };
+  }
+  if (job.kind === 'draw') {
+    const res = search(A, drawSide(ctx, job.r, job.total), cls, kernel, nbUse, P, MIN_BITS, { cancel, split: false, regions: job.mapped });
+    return { scores: Float64Array.from(res.hsps, h => h.score) };
+  }
+  const learned: Learned[] | undefined = job.learn ? [] : undefined;
+  const ctl: SearchControl =
+    job.mode === 'real'
+      ? { cancel, split: true, breaksA: ctx.breaksA, pieceFloor: ctx.pieceFloor, learned, learnMin: 25, plan: job.plan, units: job.units }
+      : { cancel, split: true, breaksA: ctx.breaksA, regions: job.regions, units: job.units };
+  return { units: searchUnits(A, B, cls, kernel, nbUse, P, MIN_BITS, ctl) };
+}
+
+/** Runs a task here, whole. */
+function runTask(ctx: SiaContext, task: SiaTask, extra: number[] | undefined, cancel: () => void, progress?: (f: number) => void): SiaTaskResult {
+  const { P, cls, kernel, A, B } = ctx;
+  if (task.kind === 'real') {
+    const learned: Learned[] | undefined = task.learn ? [] : undefined;
+    const res = search(A, B, cls, kernel, neighborsFor(ctx, extra), P, MIN_BITS, {
+      cancel,
+      split: true,
+      breaksA: ctx.breaksA,
+      pieceFloor: ctx.pieceFloor,
+      learned,
+      learnMin: 25,
+      progress,
+    });
+    return { ...res, learned };
+  }
+  if (task.kind === 'found') return search(A, B, cls, kernel, neighborsFor(ctx, extra), P, MIN_BITS, { cancel, split: true, breaksA: ctx.breaksA, regions: task.regions });
+  return execSiaJob(ctx, { ...task, extra }, cancel) as { scores: Float64Array };
+}
+
+/** The comparison, as batches of searches (see above). */
+function* siaSteps(ctx: SiaContext, options: SiaOptions): Generator<SiaBatch, { hits: SiaHit[]; stats: SiaStats }, SiaTaskResult[]> {
+  const { P, cls, nb, A, B } = ctx;
   const R = P.nulls;
-  const NULL_MAX = 25_000;
+  // long witnesses: calibrate on random stretches of at most NULL_MAX words and scale the
+  // expected counts by the search space (local-alignment E-values grow with n·m)
+  const nA = A.c.length,
+    nB = B.c.length;
+  const scale = (nA / Math.min(nA, NULL_MAX)) * (nB / Math.min(nB, NULL_MAX));
   const passes = P.learn ? 2 : 1;
   const span = 0.85 / passes / (1 + R);
   let base = 0.08;
 
-  const runPass = (nbUse: Neighbors, learn: boolean) => {
-    options.onProgress?.(base, 'Aligning');
-    const learned: Learned[] | undefined = learn ? [] : undefined;
-    const real = search(A, B, cls, kernel, nbUse, P, MIN, {
-      cancel,
-      split: true,
-      breaksA: options.breaksA,
-      pieceFloor,
-      learned,
-      learnMin: 25,
-      progress: f => options.onProgress?.(base + span * f, 'Aligning'),
-    });
+  function* runPass(learn: boolean, extra?: number[]): Generator<SiaBatch, { real: SearchOut; learned?: Learned[]; model: NullModel; nullCount: number }, SiaTaskResult[]> {
+    const tasks: SiaTask[] = [{ kind: 'real', learn }];
+    for (let r = 0; r < R; r++) tasks.push({ kind: 'null', r });
+    const res = yield { tasks, extra, base, span };
+    const real = res[0] as SearchOut & { learned?: Learned[] };
     const nullScores: number[] = [];
-    const rnd = mulberry32(P.rngSeed * 2654435761);
-    // long witnesses: calibrate on random stretches of at most NULL_MAX words and scale the
-    // expected counts by the search space (local-alignment E-values grow with n·m)
-    const nA = A.c.length,
-      nB = B.c.length;
-    const subA = Math.min(nA, NULL_MAX),
-      subB = Math.min(nB, NULL_MAX);
-    const scale = (nA / subA) * (nB / subB);
-    for (let r = 0; r < R; r++) {
-      let shuffled = P.nullModel === 'bigram' ? bigramShuffle(cls.cB, rnd) : fisherYates(cls.cB, rnd);
-      if (subB < nB) shuffled = shuffled.slice(0, subB);
-      const Bn = makeSide(shuffled, cls, P);
-      let An = A;
-      if (subA < nA) {
-        const s0 = Math.floor(rnd() * (nA - subA + 1));
-        An = makeSide(cls.cA.slice(s0, s0 + subA), cls, P);
-      }
-      const res = search(An, Bn, cls, kernel, nbUse, P, MIN, {
-        cancel,
-        split: false,
-        progress: f => options.onProgress?.(base + span * (r + 1 + f), 'Calibrating significance'),
-      });
-      for (const h of res.hsps) nullScores.push(h.score);
-    }
+    for (let r = 0; r < R; r++) for (const v of (res[1 + r] as { scores: Float64Array }).scores) nullScores.push(v);
     base += span * (1 + R);
-    return { real, learned, model: fitNull(nullScores, Math.max(1, R) / scale), nullCount: nullScores.length };
-  };
+    return { real, learned: learn ? real.learned : undefined, model: fitNull(nullScores, Math.max(1, R) / scale), nullCount: nullScores.length };
+  }
 
-  let pass = runPass(nb, P.learn);
+  let pass = yield* runPass(P.learn);
   let passCount = 1;
-  let nbFinal = nb;
+  let extra: number[] | undefined;
   let learnedOut: { a: string; b: string; n: number; s: number }[] | undefined;
   if (P.learn && pass.learned) {
     // ── substitution learning: words that the significant alignments keep putting opposite each other ──
     const L = learnCorrespondences(pass.learned, pass.model, Math.max(1, R), cls, nb, A.c.length);
     if (L.pairs.size >= 3) {
-      nbFinal = nb.withExtra(L.pairs);
-      pass = runPass(nbFinal, false);
+      extra = flattenExtra(L.pairs);
+      pass = yield* runPass(false, extra);
       passCount = 2;
       learnedOut = L.list;
     }
@@ -1971,26 +2534,21 @@ export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], opt
     }
     regions.sort((x, y) => x.a0 - y.a0);
     if (regions.length > 0) {
-      options.onProgress?.(0.94, 'Aligning');
-      const found = search(A, B, cls, kernel, nbFinal, P, MIN, { cancel, split: true, breaksA: options.breaksA, regions });
       // chance: the same stretches of α against words drawn at random from β
       const R2 = Math.max(8, Math.min(40, Math.floor(1_200_000 / Math.max(1, cellsR))));
-      const rnd2 = mulberry32((P.rngSeed + 104729) * 2654435761);
       let total = 0;
       const mapped: Region[] = regions.map(g => {
         const r = { a0: g.a0, a1: g.a1, b0: total, b1: total + (g.b1 - g.b0) };
         total = r.b1;
         return r;
       });
+      const tasks: SiaTask[] = [{ kind: 'found', regions }];
+      for (let r = 0; r < R2; r++) tasks.push({ kind: 'draw', r, mapped, total });
+      const res = yield { tasks, extra, base: 0.94, span: 0 };
+      const found = res[0] as SearchOut;
       const nullScores: number[] = [];
-      const nB = B.c.length;
-      for (let r = 0; r < R2; r++) {
-        const draw = new Int32Array(total);
-        for (let j = 0; j < total; j++) draw[j] = cls.cB[Math.floor(rnd2() * nB)];
-        const res = search(A, makeSide(draw, cls, P), cls, kernel, nbFinal, P, MIN, { cancel, split: false, regions: mapped });
-        for (const h of res.hsps) nullScores.push(h.score);
-      }
-      const model2 = fitAnchoredNull(nullScores, R2, model.lambda, MIN);
+      for (let r = 0; r < R2; r++) for (const v of (res[1 + r] as { scores: Float64Array }).scores) nullScores.push(v);
+      const model2 = fitAnchoredNull(nullScores, R2, model.lambda, MIN_BITS);
       let reported = 0;
       for (const h of found.pieces) {
         const evalue = eValueOf(h.parent ?? h.score, model2);
@@ -2003,7 +2561,7 @@ export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], opt
       hits.sort((x, y) => x.sa - y.sa || x.sb - y.sb);
       let at = model2.u + Math.log(model2.rateU / P.eValue) / model2.lambda;
       if (!isFinite(at)) at = 0;
-      anchoredStats = { regions: regions.length, cells: cellsR, candidates: found.hsps.length, reported, nulls: R2, scoreAtE: Math.max(at, MIN) };
+      anchoredStats = { regions: regions.length, cells: cellsR, candidates: found.hsps.length, reported, nulls: R2, scoreAtE: Math.max(at, MIN_BITS) };
     }
   }
   let scoreAtE = model.u + Math.log(model.rateU / P.eValue) / model.lambda;
@@ -2027,4 +2585,109 @@ export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], opt
       ...(anchoredStats ? { anchored: anchoredStats } : {}),
     },
   };
+}
+
+const cancelOf = (options: SiaOptions) => () => {
+  if (options.shouldCancel?.()) throw options.cancelled ? options.cancelled() : new Error('cancelled');
+};
+
+/** The comparison in this thread, one search after another. */
+export function runSia(tokensA: readonly Token[], tokensB: readonly Token[], options: SiaOptions = {}): { hits: SiaHit[]; stats: SiaStats } {
+  options.onProgress?.(0.05, 'Classes and weights');
+  const ctx = siaContext(tokensA, tokensB, options.params, options.breaksA);
+  const cancel = cancelOf(options);
+  const steps = siaSteps(ctx, options);
+  let step = steps.next();
+  while (!step.done) {
+    const { tasks, extra, base, span } = step.value as SiaBatch;
+    const out: SiaTaskResult[] = [];
+    for (let k = 0; k < tasks.length; k++) {
+      const t = tasks[k];
+      const phase = t.kind === 'null' ? 'Calibrating significance' : 'Aligning';
+      if (t.kind !== 'draw') options.onProgress?.(base + span * k, phase);
+      out.push(runTask(ctx, t, extra, cancel, span > 0 ? f => options.onProgress?.(base + span * (k + f), phase) : undefined));
+    }
+    step = steps.next(out);
+  }
+  return step.value;
+}
+
+/** Helper workers, each holding the same context (`siaContext`), that run `execSiaJob`. */
+export interface SiaPool {
+  /** helpers that can take jobs now */
+  size: number;
+  /** Gives every helper the context (before its first job). */
+  init(data: SiaContextData): void;
+  run(job: SiaJob): Promise<SiaJobResult>;
+}
+
+/**
+ * The comparison on helper workers: the null replicates and chance draws are jobs of their own;
+ * the search of α against β (and that of the second pass) is planned here and aligned in parts.
+ * A job a helper cannot do is done here. Same result as `runSia`.
+ */
+export async function runSiaParallel(tokensA: readonly Token[], tokensB: readonly Token[], options: SiaOptions, pool: SiaPool): Promise<{ hits: SiaHit[]; stats: SiaStats }> {
+  options.onProgress?.(0.05, 'Classes and weights');
+  const ctx = siaContext(tokensA, tokensB, options.params, options.breaksA);
+  const cancel = cancelOf(options);
+  const { P, cls, kernel, A, B } = ctx;
+  if (pool.size > 0) pool.init(siaContextData(ctx));
+  const job = (j: SiaJob): Promise<SiaJobResult> =>
+    pool.size > 0
+      ? pool.run(j).catch(err => {
+          if (options.shouldCancel?.()) throw err;
+          return execSiaJob(ctx, j, cancel);
+        })
+      : Promise.resolve().then(() => execSiaJob(ctx, j, cancel));
+  const steps = siaSteps(ctx, options);
+  let step = steps.next();
+  while (!step.done) {
+    const { tasks, extra, base, span } = step.value as SiaBatch;
+    let done = 0;
+    const weight = (t: SiaTask) => (t.kind === 'draw' ? 0 : 1);
+    const totalW = Math.max(1, tasks.reduce((s, t) => s + weight(t), 0));
+    // the null replicates run alongside the search itself here
+    const phase = tasks.some(t => t.kind === 'null') ? 'Aligning and calibrating' : 'Aligning';
+    const tick = (t: SiaTask) => {
+      done += weight(t);
+      cancel();
+      if (span > 0) options.onProgress?.(base + span * tasks.length * (done / totalW), phase);
+    };
+    options.onProgress?.(base, phase);
+    // jobs that need nothing more go out first; the searches are planned meanwhile
+    const pending: Promise<SiaTaskResult>[] = new Array(tasks.length);
+    tasks.forEach((t, k) => {
+      if (t.kind === 'null') pending[k] = job({ kind: 'null', r: t.r, extra }).then(r => (tick(t), r as SiaTaskResult));
+      else if (t.kind === 'draw') pending[k] = job({ kind: 'draw', r: t.r, mapped: t.mapped, total: t.total, extra }).then(r => (tick(t), r as SiaTaskResult));
+    });
+    // more parts than helpers, so that a helper on a slower core takes fewer of them
+    const nParts = Math.max(1, pool.size * 3);
+    tasks.forEach((t, k) => {
+      if (t.kind !== 'real' && t.kind !== 'found') return;
+      let nUnits: number, seeds: number;
+      let plan: SearchPlan | undefined;
+      if (t.kind === 'real') {
+        plan = searchPlan(A, B, cls, kernel, neighborsFor(ctx, extra), P, { cancel, split: true });
+        nUnits = plan.i0.length;
+        seeds = plan.seeds;
+      } else {
+        nUnits = t.regions.length;
+        seeds = 0;
+      }
+      // units dealt out in turn (clusters come strongest first, so every part gets some of the long ones)
+      const lists: number[][] = Array.from({ length: Math.min(nParts, Math.max(1, nUnits)) }, () => []);
+      for (let q = 0; q < nUnits; q++) lists[q % lists.length].push(q);
+      const parts = lists.map(units =>
+        job(t.kind === 'real' ? { kind: 'units', mode: 'real', plan, units, learn: t.learn, extra } : { kind: 'units', mode: 'found', regions: t.regions, units, learn: false, extra }).then(r => (r as { units: UnitOut[] }).units)
+      );
+      pending[k] = Promise.all(parts).then(outs => {
+        tick(t);
+        const merged = mergeUnits(outs, nUnits, t.kind === 'found', true, seeds);
+        return t.kind === 'real' ? { ...merged, learned: t.learn ? merged.learned : undefined } : merged;
+      });
+    });
+    const out = await Promise.all(pending);
+    step = steps.next(out);
+  }
+  return step.value;
 }

@@ -75,12 +75,19 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   available (the run's GitHub access is limited to this repository), so a change that alters SIA's
   results cannot be measured there. Until that is solved, take speed and other result-preserving
   changes, or measure on the local pairs and say so.
-- **SIA, further exact speed-ups** (profile of 3.11.1): on ~1,000 words a run takes ~0.6 s, mostly
-  the gapped alignment with merge moves and the 8–40 null draws of the second pass; on long
-  witnesses the look-back of the chaining and `makeSide`, which joins and interns two- and
-  three-word strings again for every null replicate. Candidates: keep the lengths and first letters
-  of the joined words per side (one array read per merge test), reuse α's joined rows across
-  replicates when α is not subsampled.
+- **SIA, further exact speed-ups** (profile of 3.13.0, Coptic Psalter on one core, 5.1 s): the
+  gapped alignment ~40 % (per cell: the recurrence and the stores of H, E, F and their origins),
+  seeding and chaining ~17 %, the edit distance of merge moves and of the neighbour table ~12 %,
+  garbage collection ~5 %, `makeSide` ~4 % (it joins and interns two- and three-word strings; the
+  chance draws of the second pass make 8–40 sides). Candidates: intern joined words by the pair of
+  ids they join (no string unless new); a counting sort of the seeds by α position instead of a
+  float sort; keep the alignment buffers between searches. A cache of merge-move similarities did
+  not pay (3.13.0).
+- **SIA on several cores: measure it.** 3.13.0 shares long comparisons among helper workers; the
+  gain was estimated from the time of each job (four helpers: Psalter 4.8 → 1.7 s), not measured,
+  since the test machine has two cores. Measure on a machine with four to ten cores (P and E cores);
+  if a null replicate (an indivisible job of ~0.4 s for the Psalter) lands on a slow core and
+  holds the pass up, split replicates like the search of α against β (plan, then parts).
 - **SIA: short stretches that do not correspond inside a match.** Cuts need ten steps in a row
   without a correspondence. A shorter stretch stays: "quod factum est" against "De vita" between
   two quotations, or a phrase of one verse set against a similar phrase of the next. Mark such
@@ -104,6 +111,13 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.0 (2026-12-12): SIA faster on one core with identical results (origins as one key per
+  cell, no traceback in null searches, a letter mask before merge moves, a hash table for
+  neighbours, typed arrays for the ungapped pieces, chaining by diagonal, the neighbour table from
+  numbered trigrams; 21–40 % less time); long comparisons shared among helper workers on four or
+  more cores (null replicates beside the search, the search planned once and aligned in parts,
+  the context sent once; the same results, `bench/sia/parallel.cjs`). The benchmark gives the
+  figures of 3.11.1 (`bench/sia/results/sia_3.13.0.jsonl`).
 - 3.12.0 (2026-12-12): complete texts as examples (Coptic Psalter Sahidic/Bohairic, Mark and
   Matthew in Bohairic and in Greek, John in Tyndale and the King James Version), fetched when
   chosen, with sources and licences; links name the example; the Example menu in two columns.

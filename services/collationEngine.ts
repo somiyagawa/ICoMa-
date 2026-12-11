@@ -26,7 +26,7 @@
  */
 import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
 import { BitEdit, bitEditSimilarity } from './bitEdit';
-import { runSia, SIA_DEFAULTS as SIA_LEVEL, type SiaParams, type SiaStats } from './sia';
+import { runSia, runSiaParallel, SIA_DEFAULTS as SIA_LEVEL, type SiaHit, type SiaParams, type SiaPool, type SiaStats } from './sia';
 import { dropLabelTokens } from './refs';
 import { matchPath, pathLinks } from './alignPath';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
@@ -83,7 +83,7 @@ export interface EngineInfo {
   elapsedMs: number;
   tokensA: number;
   tokensB: number;
-  /** Workers that scanned α in parallel (absent or 1: a single worker). */
+  /** Workers that shared the comparison: slices of α scanned in parallel, or (SIA) helpers that took searches (absent or 1: one worker). */
   workers?: number;
   /** SIA: search and significance model. */
   sia?: SiaStats & { eValue: number };
@@ -1198,22 +1198,54 @@ export function prepareCollation(textA: string, textB: string, cfg: EngineConfig
   return { tokensA, tokensB, I, t0, breaksA, labels: a.dropped || b.dropped ? { a: a.dropped, b: b.dropped } : undefined };
 }
 
+/** SIA's parameters for this configuration (every worker of one comparison works them out alike). */
+export function siaParamsFor(cfg: EngineConfig, opts: EngineOptions = {}): Partial<SiaParams> {
+  const params: Partial<SiaParams> = { ...(opts.sia || {}) };
+  if (cfg.significance && cfg.significance > 0) params.eValue = cfg.significance;
+  if (cfg.learn === false) params.learn = false;
+  if (cfg.anchored === false) params.anchored = false;
+  return params;
+}
+
+const siaOptionsFor = (prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions) => ({
+  params: siaParamsFor(cfg, opts),
+  breaksA: prep.breaksA,
+  onProgress: opts.onProgress,
+  shouldCancel: opts.shouldCancel,
+  cancelled: () => new CollationCancelled(),
+});
+
 /** Find matches for all of α, or for `opts.range` of it. */
 export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions = {}): PartialMatches {
-  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, cfg.algorithm === 'sia' ? 0 : cfg.threshold);
   if (cfg.algorithm === 'sia') {
-    const { tokensA, tokensB } = prep;
-    const params: Partial<SiaParams> = { ...(opts.sia || {}) };
-    if (cfg.significance && cfg.significance > 0) params.eValue = cfg.significance;
-    if (cfg.learn === false) params.learn = false;
-    if (cfg.anchored === false) params.anchored = false;
-    const res = runSia(tokensA, tokensB, {
-      params,
-      breaksA: prep.breaksA,
-      onProgress: opts.onProgress,
-      shouldCancel: opts.shouldCancel,
-      cancelled: () => new CollationCancelled(),
-    });
+    const o = siaOptionsFor(prep, cfg, opts);
+    return siaMatches(prep, cfg, opts, o.params, runSia(prep.tokensA, prep.tokensB, o));
+  }
+  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, cfg.threshold);
+  const mode =
+    cfg.algorithm === 'smith-waterman'
+      ? runSmithWaterman(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts)
+      : runWindowAlgorithm(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts);
+  return { matches: collector.result(), found: collector.found, mode };
+}
+
+/** `findMatches` for SIA with helper workers (see `runSiaParallel`): the same matches. */
+export async function findMatchesParallel(prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions, pool: SiaPool): Promise<PartialMatches> {
+  if (cfg.algorithm !== 'sia') return findMatches(prep, cfg, opts);
+  const o = siaOptionsFor(prep, cfg, opts);
+  return siaMatches(prep, cfg, opts, o.params, await runSiaParallel(prep.tokensA, prep.tokensB, o, pool));
+}
+
+/** `collate` for SIA with helper workers: the same result. */
+export async function collateParallel(textA: string, textB: string, cfg: EngineConfig, opts: EngineOptions, pool: SiaPool) {
+  const prep = prepareCollation(textA, textB, cfg, opts);
+  return finishCollation(prep, cfg, await findMatchesParallel(prep, cfg, opts, pool), opts);
+}
+
+function siaMatches(prep: PreparedCollation, cfg: EngineConfig, opts: EngineOptions, params: Partial<SiaParams>, res: { hits: SiaHit[]; stats: SiaStats }): PartialMatches {
+  const collector = new MatchCollector(opts.maxMatches ?? DEFAULT_MAX_MATCHES, 0);
+  const { tokensA, tokensB } = prep;
+  {
     const phrase = (tokens: Token[], s: number, e: number) => {
       const out: string[] = [];
       for (let k = s; k <= e && k < tokens.length && out.length < 400; k++) out.push(tokens[k].text);
@@ -1237,11 +1269,6 @@ export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: En
       });
     return { matches: collector.result(), found: collector.found, mode: 'indexed', sia: { ...res.stats, eValue: { ...SIA_LEVEL, ...params }.eValue } };
   }
-  const mode =
-    cfg.algorithm === 'smith-waterman'
-      ? runSmithWaterman(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts)
-      : runWindowAlgorithm(prep.tokensA, prep.tokensB, cfg, prep.I, collector, opts);
-  return { matches: collector.result(), found: collector.found, mode };
 }
 
 /** The strongest `budget` matches of several parts (same order as one collector would keep). */

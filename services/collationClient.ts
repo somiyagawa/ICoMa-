@@ -48,8 +48,38 @@ export function parallelWorkers(textA: string, textB: string, config: EngineConf
   return Math.max(1, Math.min(cores - 1, 8, bySize));
 }
 
+/** SIA below this size (both texts, in characters) is quick in one worker; helpers would only add their start-up. */
+export const SIA_HELPERS_MIN_CHARS = 30_000;
+const SIA_HELPERS_MAX = 6;
+
+/**
+ * SIA: how many helper workers share the searches of one comparison (0: the whole comparison
+ * runs in one worker). The worker that runs the comparison sends each helper its context (the
+ * texts as classes, neighbours and sides) and hands out searches — null replicates, parts of the
+ * search of α against β — as helpers become free; the result is the same. One core is left for
+ * the page and the worker that coordinates them.
+ */
+export function siaHelpers(textA: string, textB: string, config: EngineConfig): number {
+  if (config.algorithm !== 'sia') return 0;
+  if (textA.length + textB.length < SIA_HELPERS_MIN_CHARS) return 0;
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+  return cores >= 4 ? Math.min(SIA_HELPERS_MAX, cores - 1) : 0;
+}
+
 export function runCollation(textA: string, textB: string, config: EngineConfig, opts: RunOptions = {}): Promise<AnalysisResult> {
   if (opts.signal?.aborted) return Promise.reject(new CollationAbortedError());
+
+  const H = siaHelpers(textA, textB, config);
+  if (H > 0 && typeof MessageChannel !== 'undefined') {
+    const ws: Worker[] = [];
+    try {
+      for (let k = 0; k <= H; k++) ws.push(makeWorker());
+    } catch {
+      ws.forEach(w => w.terminate());
+      ws.length = 0;
+    }
+    if (ws.length === H + 1) return runWithHelpers(ws[0], ws.slice(1), textA, textB, config, opts);
+  }
 
   const W = parallelWorkers(textA, textB, config);
   if (W > 1) {
@@ -117,6 +147,57 @@ export function runCollation(textA: string, textB: string, config: EngineConfig,
       reject(new Error(e.message || 'Collation worker failed'));
     };
     w.postMessage({ id, textA, textB, config, maxMatches: opts.maxMatches });
+  });
+}
+
+/**
+ * SIA with helper workers: the first worker runs the comparison and hands searches to the
+ * helpers through message ports (a helper that fails is replaced by the first worker itself).
+ */
+function runWithHelpers(main: Worker, helpers: Worker[], textA: string, textB: string, config: EngineConfig, opts: RunOptions): Promise<AnalysisResult> {
+  const id = ++seq;
+  const H = helpers.length;
+  return new Promise<AnalysisResult>((resolve, reject) => {
+    let settled = false;
+    const stopAll = () => {
+      main.terminate();
+      helpers.forEach(w => w.terminate());
+    };
+    const finish = () => {
+      settled = true;
+      opts.signal?.removeEventListener('abort', onAbort);
+      stopAll();
+    };
+    const fail = (err: Error) => {
+      if (settled) return;
+      finish();
+      reject(err);
+    };
+    const onAbort = () => fail(new CollationAbortedError());
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    const channels = helpers.map(() => new MessageChannel());
+    helpers.forEach((h, k) => {
+      h.onerror = e => {
+        e.preventDefault();
+        h.terminate();
+        if (!settled) main.postMessage({ id, type: 'helper-lost', k });
+      };
+      h.postMessage({ id, type: 'helper', port: channels[k].port2 }, [channels[k].port2]);
+    });
+    main.onmessage = (e: MessageEvent) => {
+      const msg = e.data;
+      if (msg.id !== id || settled) return;
+      if (msg.type === 'progress') opts.onProgress?.({ fraction: msg.fraction, phase: msg.phase, workers: H });
+      else if (msg.type === 'done') {
+        finish();
+        const result = msg.result as AnalysisResult;
+        if (result.stats?.engine) result.stats.engine.workers = H;
+        resolve(result);
+      } else if (msg.type === 'error') fail(new Error(msg.message));
+    };
+    main.onerror = e => fail(new Error(e.message || 'Collation worker failed'));
+    const ports = channels.map(c => c.port1);
+    main.postMessage({ id, textA, textB, config, maxMatches: opts.maxMatches, helpers: ports }, ports);
   });
 }
 

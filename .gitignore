@@ -30,4 +30,5 @@ bench/sia/cs/
 bench/sia/data/
 bench/sia/sets/
 bench/sia/engine*.cjs
+bench/sia/parallel.bundle.cjs
 bench/sia/clean_*_in.json

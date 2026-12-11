@@ -11,7 +11,7 @@ type SiaStats = NonNullable<NonNullable<AnalysisStats['engine']>['sia']>;
  * reach it, the fitted null model, and the word correspondences learned from the
  * texts (dialect pairs, synonyms, spelling habits).
  */
-const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; kept: number }> = ({ lang, sia, elapsedMs, kept }) => {
+const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; kept: number; workers?: number }> = ({ lang, sia, elapsedMs, kept, workers }) => {
   const [open, setOpen] = useState(false);
   const learned = sia.learned ?? [];
   // the first sentence counts the search of everything against everything; the second pass is counted apart
@@ -32,6 +32,7 @@ const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; k
               t: (elapsedMs / 1000).toFixed(1),
             })}
           </span>{' '}
+          {(workers ?? 1) > 1 && <span data-testid="sia-workers">{tx(lang, 'sia.workers', { n: workers! })} </span>}
           {sia.anchored && second > 0 && (
             <span data-testid="sia-anchored-note">
               {tx(lang, 'sia.anchored', { n: fmtInt(lang, sia.anchored.reported), g: fmtInt(lang, sia.anchored.regions), s: sia.anchored.scoreAtE.toFixed(1) })}{' '}

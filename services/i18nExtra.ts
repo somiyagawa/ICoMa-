@@ -622,6 +622,8 @@ const en: Dict = {
   "exl.coptic_gospels": "Matthew took over most of Mark, often word for word, in another order and with his own additions.",
   "exl.greek_gospels": "The same relation in the Greek original: where Matthew follows Mark word for word, and where he rearranges or rewrites.",
   "exl.english_bibles": "The translators of 1611 kept much of Tyndale's wording; SIA learns his spellings (worlde ~ world, Iewes ~ Jews).",
+  "phase.Aligning and calibrating": "Aligning and calibrating",
+  "sia.workers": "Shared among {n} parallel workers (the same result as in one).",
 };
 
 const ja: Dict = {
@@ -1224,6 +1226,8 @@ const ja: Dict = {
   "exl.coptic_gospels": "マタイはマルコの大部分を、しばしば逐語的に、順序を変え独自の加筆とともに取り入れています。",
   "exl.greek_gospels": "同じ関係をギリシア語原文で見ます。マタイがマルコを逐語的に写す箇所と、並べ替えたり書き換えたりする箇所が分かります。",
   "exl.english_bibles": "1611 年の欽定訳はティンダル訳の文言を多く引き継いでいます。SIA は綴りの違い（worlde ~ world、Iewes ~ Jews など）を学習します。",
+  "phase.Aligning and calibrating": "整列と有意性の較正を並行して実行中",
+  "sia.workers": "{n} 個のワーカーで並列に処理しました（結果は 1 個で処理した場合と同一）。",
 };
 
 const zh: Dict = {
@@ -1825,6 +1829,8 @@ const zh: Dict = {
   "exl.coptic_gospels": "马太福音吸收了马可福音的大部分内容，常常逐字照录，但改变了顺序并加入了自己的内容。",
   "exl.greek_gospels": "在希腊文原文中观察同一关系：马太在何处逐字依循马可，又在何处调整顺序或改写。",
   "exl.english_bibles": "1611 年钦定本沿用了廷代尔译本的大量措辞；SIA 会学习其拼写差异（如 worlde ~ world、Iewes ~ Jews）。",
+  "phase.Aligning and calibrating": "比对与显著性校准并行进行中",
+  "sia.workers": "由 {n} 个并行工作线程分担（结果与单线程相同）。",
 };
 
 const ko: Dict = {
@@ -2426,6 +2432,8 @@ const ko: Dict = {
   "exl.coptic_gospels": "마태오는 마르코의 대부분을, 흔히 낱말 그대로, 순서를 바꾸고 자신의 내용을 더해 받아들였습니다.",
   "exl.greek_gospels": "같은 관계를 그리스어 원문에서 봅니다. 마태오가 마르코를 낱말 그대로 따르는 곳과 순서를 바꾸거나 고쳐 쓴 곳이 드러납니다.",
   "exl.english_bibles": "1611년 흠정역은 틴들 번역의 표현을 많이 이어받았습니다. SIA가 철자 차이(worlde ~ world, Iewes ~ Jews 등)를 학습합니다.",
+  "phase.Aligning and calibrating": "정렬과 유의성 보정을 병렬 실행 중",
+  "sia.workers": "{n}개 워커에서 병렬로 처리했습니다 (결과는 하나로 처리한 경우와 같음).",
 };
 
 const de: Dict = {
@@ -3029,6 +3037,8 @@ const de: Dict = {
   "exl.coptic_gospels": "Matthäus hat den größten Teil des Markus übernommen, oft wörtlich, in anderer Reihenfolge und mit eigenen Zusätzen.",
   "exl.greek_gospels": "Dasselbe Verhältnis im griechischen Original: wo Matthäus dem Markus wörtlich folgt und wo er umstellt oder umschreibt.",
   "exl.english_bibles": "Die Übersetzer von 1611 behielten viel von Tyndales Wortlaut; SIA lernt seine Schreibungen (worlde ~ world, Iewes ~ Jews).",
+  "phase.Aligning and calibrating": "Alignierung und Kalibrierung der Signifikanz laufen parallel",
+  "sia.workers": "Auf {n} parallele Worker verteilt (dasselbe Ergebnis wie mit einem).",
 };
 
 const la: Dict = {
@@ -3631,6 +3641,8 @@ const la: Dict = {
   "exl.coptic_gospels": "Matthaeus maximam partem Marci recepit, saepe ad verbum, alio ordine et cum additamentis suis.",
   "exl.greek_gospels": "Eadem ratio in textu Graeco: ubi Matthaeus Marcum ad verbum sequitur, et ubi ordinem mutat vel rescribit.",
   "exl.english_bibles": "Interpretes anni 1611 multa verba Tyndalii retinuerunt; SIA scripturas eius discit (worlde ~ world, Iewes ~ Jews).",
+  "phase.Aligning and calibrating": "Conferendo et significantiam simul calibrando",
+  "sia.workers": "Inter {n} operarios parallelos divisum (idem effectus atque uno operario).",
 };
 
 const it: Dict = {
@@ -4233,6 +4245,8 @@ const it: Dict = {
   "exl.coptic_gospels": "Matteo ha ripreso gran parte di Marco, spesso parola per parola, in altro ordine e con aggiunte proprie.",
   "exl.greek_gospels": "Lo stesso rapporto nell'originale greco: dove Matteo segue Marco parola per parola e dove riordina o riscrive.",
   "exl.english_bibles": "I traduttori del 1611 conservarono molto del testo di Tyndale; SIA impara le sue grafie (worlde ~ world, Iewes ~ Jews).",
+  "phase.Aligning and calibrating": "Allineamento e calibrazione della significatività in parallelo",
+  "sia.workers": "Suddiviso tra {n} worker in parallelo (lo stesso risultato che con uno solo).",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

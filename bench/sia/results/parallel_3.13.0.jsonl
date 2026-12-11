@@ -1,0 +1,75 @@
+{"case":"ex-english_long","variant":"default","helpers":1,"refused":"none","identical":true}
+{"case":"ex-english_long","variant":"no-second-pass","helpers":2,"refused":"none","identical":true}
+{"case":"ex-english_long","variant":"no-learning","helpers":3,"refused":"none","identical":true}
+{"case":"ex-english_long","variant":"bigram-null","helpers":4,"refused":"every third job","identical":true}
+{"case":"ex-english_long","variant":"no-merge","helpers":5,"refused":"none","identical":true}
+{"case":"ex-latin","variant":"default","helpers":6,"refused":"none","identical":true}
+{"case":"ex-latin","variant":"no-second-pass","helpers":1,"refused":"none","identical":true}
+{"case":"ex-latin","variant":"no-learning","helpers":2,"refused":"every third job","identical":true}
+{"case":"ex-latin","variant":"bigram-null","helpers":3,"refused":"none","identical":true}
+{"case":"ex-latin","variant":"no-merge","helpers":4,"refused":"none","identical":true}
+{"case":"ex-latin_verses","variant":"default","helpers":5,"refused":"none","identical":true}
+{"case":"ex-latin_verses","variant":"no-second-pass","helpers":6,"refused":"every third job","identical":true}
+{"case":"ex-latin_verses","variant":"no-learning","helpers":1,"refused":"none","identical":true}
+{"case":"ex-latin_verses","variant":"bigram-null","helpers":2,"refused":"none","identical":true}
+{"case":"ex-latin_verses","variant":"no-merge","helpers":3,"refused":"none","identical":true}
+{"case":"ex-coptic","variant":"default","helpers":4,"refused":"every third job","identical":true}
+{"case":"ex-coptic","variant":"no-second-pass","helpers":5,"refused":"none","identical":true}
+{"case":"ex-coptic","variant":"no-learning","helpers":6,"refused":"none","identical":true}
+{"case":"ex-coptic","variant":"bigram-null","helpers":1,"refused":"none","identical":true}
+{"case":"ex-coptic","variant":"no-merge","helpers":2,"refused":"every third job","identical":true}
+{"case":"ex-sanskrit","variant":"default","helpers":3,"refused":"none","identical":true}
+{"case":"ex-sanskrit","variant":"no-second-pass","helpers":4,"refused":"none","identical":true}
+{"case":"ex-sanskrit","variant":"no-learning","helpers":5,"refused":"none","identical":true}
+{"case":"ex-sanskrit","variant":"bigram-null","helpers":6,"refused":"every third job","identical":true}
+{"case":"ex-sanskrit","variant":"no-merge","helpers":1,"refused":"none","identical":true}
+{"case":"ex-chinese","variant":"default","helpers":2,"refused":"none","identical":true}
+{"case":"ex-chinese","variant":"no-second-pass","helpers":3,"refused":"none","identical":true}
+{"case":"ex-chinese","variant":"no-learning","helpers":4,"refused":"every third job","identical":true}
+{"case":"ex-chinese","variant":"bigram-null","helpers":5,"refused":"none","identical":true}
+{"case":"ex-chinese","variant":"no-merge","helpers":6,"refused":"none","identical":true}
+{"case":"ex-syriac","variant":"default","helpers":1,"refused":"none","identical":true}
+{"case":"ex-syriac","variant":"no-second-pass","helpers":2,"refused":"every third job","identical":true}
+{"case":"ex-syriac","variant":"no-learning","helpers":3,"refused":"none","identical":true}
+{"case":"ex-syriac","variant":"bigram-null","helpers":4,"refused":"none","identical":true}
+{"case":"ex-syriac","variant":"no-merge","helpers":5,"refused":"none","identical":true}
+{"case":"ex-arabic","variant":"default","helpers":6,"refused":"every third job","identical":true}
+{"case":"ex-arabic","variant":"no-second-pass","helpers":1,"refused":"none","identical":true}
+{"case":"ex-arabic","variant":"no-learning","helpers":2,"refused":"none","identical":true}
+{"case":"ex-arabic","variant":"bigram-null","helpers":3,"refused":"none","identical":true}
+{"case":"ex-arabic","variant":"no-merge","helpers":4,"refused":"every third job","identical":true}
+{"case":"ex-ancient_greek","variant":"default","helpers":5,"refused":"none","identical":true}
+{"case":"ex-ancient_greek","variant":"no-second-pass","helpers":6,"refused":"none","identical":true}
+{"case":"ex-ancient_greek","variant":"no-learning","helpers":1,"refused":"none","identical":true}
+{"case":"ex-ancient_greek","variant":"bigram-null","helpers":2,"refused":"every third job","identical":true}
+{"case":"ex-ancient_greek","variant":"no-merge","helpers":3,"refused":"none","identical":true}
+{"case":"ex-old_japanese","variant":"default","helpers":4,"refused":"none","identical":true}
+{"case":"ex-old_japanese","variant":"no-second-pass","helpers":5,"refused":"none","identical":true}
+{"case":"ex-old_japanese","variant":"no-learning","helpers":6,"refused":"every third job","identical":true}
+{"case":"ex-old_japanese","variant":"bigram-null","helpers":1,"refused":"none","identical":true}
+{"case":"ex-old_japanese","variant":"no-merge","helpers":2,"refused":"none","identical":true}
+{"case":"coptic_gospels","variant":"default","helpers":3,"refused":"none","identical":true}
+{"case":"greek_gospels","variant":"default","helpers":4,"refused":"every third job","identical":true}
+{"case":"english_bibles","variant":"default","helpers":5,"refused":"none","identical":true}
+{"case":"coptic_psalter","variant":"default","helpers":6,"refused":"none","identical":true}
+{"case":"z800","variant":"default","helpers":1,"refused":"none","identical":true}
+{"case":"z800","variant":"no-second-pass","helpers":2,"refused":"every third job","identical":true}
+{"case":"z800","variant":"no-learning","helpers":3,"refused":"none","identical":true}
+{"case":"z800","variant":"bigram-null","helpers":4,"refused":"none","identical":true}
+{"case":"z800","variant":"no-merge","helpers":5,"refused":"none","identical":true}
+{"case":"z3k","variant":"default","helpers":6,"refused":"every third job","identical":true}
+{"case":"z3k","variant":"no-second-pass","helpers":1,"refused":"none","identical":true}
+{"case":"z3k","variant":"no-learning","helpers":2,"refused":"none","identical":true}
+{"case":"z3k","variant":"bigram-null","helpers":3,"refused":"none","identical":true}
+{"case":"z3k","variant":"no-merge","helpers":4,"refused":"every third job","identical":true}
+{"case":"z20k","variant":"default","helpers":5,"refused":"none","identical":true}
+{"case":"z20k","variant":"no-second-pass","helpers":6,"refused":"none","identical":true}
+{"case":"z20k","variant":"no-learning","helpers":1,"refused":"none","identical":true}
+{"case":"z20k","variant":"bigram-null","helpers":2,"refused":"every third job","identical":true}
+{"case":"z20k","variant":"no-merge","helpers":3,"refused":"none","identical":true}
+{"case":"z100k","variant":"default","helpers":4,"refused":"none","identical":true}
+{"identical":70,"different":0}
+{"case":"coptic_gospels","one_worker_ms":1981,"coordinating_ms":336,"jobs":50,"job_ms":2089,"est_2_helpers_ms":1266,"est_3_helpers_ms":922,"est_4_helpers_ms":794,"est_6_helpers_ms":651}
+{"case":"greek_gospels","one_worker_ms":2210,"coordinating_ms":336,"jobs":50,"job_ms":2286,"est_2_helpers_ms":1342,"est_3_helpers_ms":964,"est_4_helpers_ms":797,"est_6_helpers_ms":681}
+{"case":"english_bibles","one_worker_ms":3913,"coordinating_ms":396,"jobs":79,"job_ms":4147,"est_2_helpers_ms":2289,"est_3_helpers_ms":1629,"est_4_helpers_ms":1304,"est_6_helpers_ms":1093}
+{"case":"coptic_psalter","one_worker_ms":4792,"coordinating_ms":662,"jobs":77,"job_ms":4579,"est_2_helpers_ms":2729,"est_3_helpers_ms":1964,"est_4_helpers_ms":1671,"est_6_helpers_ms":1383}
