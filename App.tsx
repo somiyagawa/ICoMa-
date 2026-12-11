@@ -2713,6 +2713,14 @@ const App: React.FC = () => {
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.11.1 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>SIA is a third faster, with the same results</strong>: the search spends less time on bookkeeping (which diagonals a seed has already covered, the order in which pieces are chained, the words that resemble each other). On one core, two test witnesses of 23,500 words now take 2.4 s instead of 3.7 s, and of 111,000 words 11 s instead of 17 s (your computer will differ). The matches, their scores, E-values and word-by-word paths are exactly those of 3.11.0 on every pair compared: all examples, test pairs of 1,000 to 111,000 words and an English pair of 29,000 words.</li>
+                  <li><strong>Findings on phones</strong>: the lists of <strong>Transpositions</strong> and <strong>Recurring formulae</strong> had columns for a laptop screen, so that on a phone the drift and the similarity lay outside the window and could not be read. Each row is now a small card — the places in α and β and the similarity on the first line, the drift and the wording beneath — with every value named. The summary tiles above them no longer cut their labels off (“Transposed pas…”); they wrap instead.</li>
+                  <li><strong>Screen readers</strong>: in these lists every value is read with the name of its column, and the selected row is announced as pressed. In the match table, the number of the selected row had too little contrast against the red of the selection (4.4 : 1); it now meets WCAG AA.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.11.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>A stronger SIA — matches that end where the parallel ends</strong>: a match no longer carries words that merely stand beside the parallel. An alignment is cut where ten or more words in a row match nothing, and words without a counterpart at a cut are left out. In a test of a commentary that quotes Mark (217 quotations among other text), 93 % of the reported words belong to a quotation (before: 74 %), with 99.8 % of the quoted words found.</li>

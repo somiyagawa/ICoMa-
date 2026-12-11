@@ -39,13 +39,16 @@ const inPassage = (m: Match | null, p: Passage) =>
   !!m && m.sourcePosition >= p.sStart && m.sourcePosition < p.sEnd && m.targetPosition >= p.tStart && m.targetPosition < p.tEnd;
 
 const Tile: React.FC<{ label: string; value: React.ReactNode; note?: React.ReactNode; accent?: string }> = ({ label, value, note, accent }) => (
-  <div className="rounded-md border border-gray-200 bg-white px-3.5 py-3 min-w-0">
-    <div className="text-[0.6875rem] uppercase tracking-widest font-bold text-slate-500 flex items-center gap-1.5 truncate">
-      {accent && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: accent }} />}
-      <KeepGreek text={label} />
+  <div className="rounded-md border border-gray-200 bg-white px-3.5 py-3 min-w-0" data-testid="findings-tile">
+    {/* label and note wrap onto further lines rather than being cut off (two tiles a row on phones, long words in German) */}
+    <div className="text-[0.6875rem] leading-snug uppercase tracking-widest font-bold text-slate-500 flex items-start gap-1.5">
+      {accent && <span className="w-2 h-2 rounded-full shrink-0 mt-[0.3em]" style={{ background: accent }} />}
+      <span className="min-w-0 line-clamp-3 break-words" data-testid="tile-label">
+        <KeepGreek text={label} />
+      </span>
     </div>
     <div className="mt-1 text-[1.375rem] leading-7 font-serif font-bold text-academic-blue tabular-nums truncate">{value}</div>
-    {note && <div className="mt-0.5 text-[0.75rem] text-slate-500 truncate">{note}</div>}
+    {note && <div className="mt-0.5 text-[0.75rem] leading-snug text-slate-500 line-clamp-2 break-words">{note}</div>}
   </div>
 );
 
@@ -55,6 +58,13 @@ const MoreButton: React.FC<{ remaining: number; onClick: () => void; lang: Langu
       {tx(lang, 'more', { n: fmtInt(lang, Math.min(PAGE, remaining)) })}
     </button>
   ) : null;
+
+/** The name of a column, shown inside its cell on phones (where the header row is hidden) and read out by screen readers on every screen. */
+const CellLabel: React.FC<{ text: string }> = ({ text }) => (
+  <span className="sm:sr-only font-sans font-semibold text-[0.6875rem] text-slate-600">
+    {text}{' '}
+  </span>
+);
 
 /** Index locorum on wide screens: reference · parallel places · wording (stacked below that). */
 const IDX_COLS = 'minmax(5.5rem, 10rem) minmax(0, 1fr) minmax(0, 1.15fr)';
@@ -141,7 +151,7 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="findings-views">
             <SegmentedControl<View>
               value={view}
               onChange={setView}
@@ -259,13 +269,13 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
               {order.displaced.length === 0 ? (
                 <div className="text-[0.8125rem] text-slate-500 py-6 text-center border border-dashed border-gray-200 rounded-md">{tx(lang, 'trans.none')}</div>
               ) : (
-                <div className="border border-gray-200 rounded-md overflow-hidden">
-                  <div className="grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.6875rem] uppercase tracking-wider font-bold text-slate-500" style={{ gridTemplateColumns: '92px 92px 150px 54px 1fr' }}>
-                    <span><KeepGreek text={tx(lang, 'col.alpha')} /></span>
-                    <span><KeepGreek text={tx(lang, 'col.beta')} /></span>
-                    <span><KeepGreek text={tx(lang, 'col.drift')} /></span>
-                    <span className="text-right"><KeepGreek text={tx(lang, 'col.sim')} /></span>
-                    <span><KeepGreek text={tx(lang, 'col.text')} /></span>
+                <div className="border border-gray-200 rounded-md overflow-hidden" data-testid="trans-list">
+                  <div className="hidden sm:grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.6875rem] uppercase tracking-wider font-bold text-slate-500 tr-row" aria-hidden="true">
+                    <span className="tr-a"><KeepGreek text={tx(lang, 'col.alpha')} /></span>
+                    <span className="tr-b"><KeepGreek text={tx(lang, 'col.beta')} /></span>
+                    <span className="tr-drift"><KeepGreek text={tx(lang, 'col.drift')} /></span>
+                    <span className="tr-sim text-right"><KeepGreek text={tx(lang, 'col.sim')} /></span>
+                    <span className="tr-text"><KeepGreek text={tx(lang, 'col.text')} /></span>
                   </div>
                   <div className="max-h-[360px] overflow-y-auto custom-scrollbar">
                     {order.displaced.slice(0, limTrans).map(({ passage: p, drift }) => {
@@ -274,25 +284,35 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
                       return (
                         <button
                           key={p.id}
+                          type="button"
+                          data-testid="trans-row"
                           onClick={() => onSelectMatch(p.best)}
-                          className={`${rowBase} ${sel ? 'bg-red-50' : 'hover:bg-slate-50'}`}
-                          style={{ gridTemplateColumns: '92px 92px 150px 54px 1fr', boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
+                          aria-pressed={sel}
+                          className={`${rowBase} gap-y-1 tr-row ${sel ? 'bg-red-50' : 'hover:bg-slate-50'}`}
+                          style={{ boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
                         >
-                          <span className={`${refA ? 'font-sans' : 'font-mono'} text-[0.75rem] text-slate-600 tabular-nums truncate`} title={`α ${p.sStart + 1}–${p.sEnd}`}>
+                          <span className={`tr-a ${refA ? 'font-sans' : 'font-mono'} text-[0.75rem] text-slate-600 tabular-nums truncate`} title={`α ${p.sStart + 1}–${p.sEnd}`}>
+                            <CellLabel text={tx(lang, 'col.alpha')} />
                             {r.a}
-                          </span>
-                          <span className={`${refB ? 'font-sans' : 'font-mono'} text-[0.75rem] text-slate-600 tabular-nums truncate`} title={`β ${p.tStart + 1}–${p.tEnd}`}>
+                          </span>{' '}
+                          <span className={`tr-b ${refB ? 'font-sans' : 'font-mono'} text-[0.75rem] text-slate-600 tabular-nums truncate`} title={`β ${p.tStart + 1}–${p.tEnd}`}>
+                            <CellLabel text={tx(lang, 'col.beta')} />
                             {r.b}
-                          </span>
-                          <span className="flex items-center gap-1.5 text-[0.75rem]" style={{ color: INK.primary }}>
-                            <span className="inline-block w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: driftColor(drift) }} />
+                          </span>{' '}
+                          <span className="tr-drift flex items-center gap-1.5 text-[0.75rem] min-w-0" style={{ color: INK.primary }}>
+                            <span className="inline-block w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: driftColor(drift) }} aria-hidden="true" />
+                            <span className="sr-only">{tx(lang, 'col.drift')} </span>
                             {pct(Math.abs(drift), 0)} {drift < 0 ? tx(lang, 'trans.earlier') : tx(lang, 'trans.later')}
-                          </span>
-                          <span className="font-mono text-[0.75rem] text-right tabular-nums flex items-center justify-end gap-1">
-                            <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: similarityColor(p.maxSim) }} />
+                          </span>{' '}
+                          <span className="tr-sim font-mono text-[0.75rem] text-right tabular-nums flex items-center justify-end gap-1 whitespace-nowrap">
+                            <CellLabel text={tx(lang, 'col.sim')} />
+                            <span className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ background: similarityColor(p.maxSim) }} aria-hidden="true" />
                             {p.maxSim.toFixed(0)}
+                          </span>{' '}
+                          <span className="tr-text font-coptic text-[0.84375rem] text-academic-blue truncate min-w-0">
+                            <span className="sr-only">{tx(lang, 'col.text')}: </span>
+                            {spanText(tokensA, p.sStart, p.sEnd, 24)}
                           </span>
-                          <span className="font-coptic text-[0.84375rem] text-academic-blue truncate">{spanText(tokensA, p.sStart, p.sEnd, 24)}</span>
                         </button>
                       );
                     })}
@@ -349,12 +369,12 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
               {formulae.length === 0 ? (
                 <div className="text-[0.8125rem] text-slate-500 py-6 text-center border border-dashed border-gray-200 rounded-md">{tx(lang, 'formula.none')}</div>
               ) : (
-                <div className="border border-gray-200 rounded-md overflow-hidden">
-                  <div className="grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.6875rem] uppercase tracking-wider font-bold text-slate-500" style={{ gridTemplateColumns: '1fr 64px 84px 170px' }}>
-                    <span><KeepGreek text={tx(lang, 'col.phrase')} /></span>
-                    <span className="text-right"><KeepGreek text={tx(lang, 'col.tokens')} /></span>
-                    <span className="text-right"><KeepGreek text={tx(lang, 'col.occ')} /></span>
-                    <span><KeepGreek text={tx(lang, 'col.where')} /></span>
+                <div className="border border-gray-200 rounded-md overflow-hidden" data-testid="formula-list">
+                  <div className="hidden sm:grid gap-3 px-3 py-1.5 bg-slate-50 border-b border-gray-200 text-[0.6875rem] uppercase tracking-wider font-bold text-slate-500 fm-row" aria-hidden="true">
+                    <span className="fm-phrase"><KeepGreek text={tx(lang, 'col.phrase')} /></span>
+                    <span className="fm-len text-right"><KeepGreek text={tx(lang, 'col.tokens')} /></span>
+                    <span className="fm-occ text-right"><KeepGreek text={tx(lang, 'col.occ')} /></span>
+                    <span className="fm-where"><KeepGreek text={tx(lang, 'col.where')} /></span>
                   </div>
                   <div className="max-h-[360px] overflow-y-auto custom-scrollbar">
                     {formulae.slice(0, limFormula).map((f, i) => {
@@ -365,16 +385,26 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
                       return (
                         <button
                           key={i}
+                          type="button"
+                          data-testid="formula-row"
                           onClick={() => onSelectMatch(f.example)}
-                          className={`${rowBase} ${sel ? 'bg-red-50' : 'hover:bg-slate-50'}`}
-                          style={{ gridTemplateColumns: '1fr 64px 84px 170px', boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
+                          aria-pressed={sel}
+                          className={`${rowBase} gap-y-1 fm-row ${sel ? 'bg-red-50' : 'hover:bg-slate-50'}`}
+                          style={{ boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
                         >
-                          <span className="font-coptic text-[0.84375rem] text-academic-blue truncate">{f.text}</span>
-                          <span className="font-mono text-[0.75rem] text-right text-slate-600 tabular-nums">{f.length}</span>
-                          <span className="font-mono text-[0.75rem] text-right text-slate-600 tabular-nums">
+                          <span className="fm-phrase font-coptic text-[0.84375rem] text-academic-blue truncate min-w-0">{f.text}</span>{' '}
+                          <span className="fm-len font-mono text-[0.75rem] text-right text-slate-600 tabular-nums whitespace-nowrap">
+                            {f.length}
+                            <span className="sm:sr-only font-sans text-slate-600"> {tx(lang, 'col.tokens')}</span>
+                          </span>{' '}
+                          <span className="fm-occ font-mono text-[0.75rem] text-right text-slate-600 tabular-nums whitespace-nowrap">
+                            <CellLabel text={tx(lang, 'col.occ')} />
                             {f.occurrencesA} / {f.occurrencesB}
+                          </span>{' '}
+                          <span className="fm-where font-mono text-[0.75rem] text-slate-600 truncate min-w-0">
+                            <span className="sr-only">{tx(lang, 'col.where')}: </span>
+                            {where}
                           </span>
-                          <span className="font-mono text-[0.75rem] text-slate-500 truncate">{where}</span>
                         </button>
                       );
                     })}

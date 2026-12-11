@@ -483,10 +483,11 @@ interface Hsp {
 
 /** Orthographic similarity of two lexicon strings in [0, 1] (graded above 60 % edit similarity). */
 class Kernel {
-  private cache = new Map<number, number>();
   private be = new BitEdit();
   private len = new Int32Array(0);
   private mask = new Int32Array(0);
+  /** first UTF-16 unit of each string, −1 for the empty string */
+  private first = new Int32Array(0);
   private known = 0;
   constructor(private lex: Lexicon) {}
   /** Lengths and 32-bucket letter masks (a lower bound on the edit distance comes for free). */
@@ -496,11 +497,14 @@ class Kernel {
     if (N > this.len.length) {
       const cap = Math.max(N, this.len.length * 2, 1024);
       const l = new Int32Array(cap),
-        mk = new Int32Array(cap);
+        mk = new Int32Array(cap),
+        fc = new Int32Array(cap);
       l.set(this.len.subarray(0, this.known));
       mk.set(this.mask.subarray(0, this.known));
+      fc.set(this.first.subarray(0, this.known));
       this.len = l;
       this.mask = mk;
+      this.first = fc;
     }
     for (let x = this.known; x < N; x++) {
       const s = this.lex.str[x];
@@ -508,8 +512,17 @@ class Kernel {
       for (let k = 0; k < s.length; k++) mk |= 1 << (Math.imul(s.charCodeAt(k), 2654435761) >>> 27);
       this.len[x] = s.length;
       this.mask[x] = mk;
+      this.first[x] = s.length ? s.charCodeAt(0) : -1;
     }
     this.known = N;
+  }
+  /**
+   * Lengths and first letters of every string of the lexicon as it is now, for the inner loop of
+   * the alignment (no word is added to the lexicon while one search runs).
+   */
+  tables(): { len: Int32Array; first: Int32Array } {
+    this.extend();
+    return { len: this.len, first: this.first };
   }
   /** Merge moves: a word and a run of words joined; they must at least begin alike. */
   joined(x: number, y: number): number {
@@ -522,6 +535,12 @@ class Kernel {
     if (x >= this.known) this.extend();
     return this.len[x];
   }
+  /**
+   * Computed afresh at every call. A memo keyed by the two classes was dropped in 3.11.1: its keys
+   * lie beyond the small-integer range, and looking them up cost more than the bit-parallel edit
+   * distance itself (the pattern is usually the one of the previous call). The value is the same:
+   * the distance is symmetric.
+   */
   pair(x: number, y: number): number {
     if (x === y) return 1;
     if (x >= this.known || y >= this.known) this.extend();
@@ -534,14 +553,11 @@ class Kernel {
       mb = this.mask[y];
     const miss = Math.max(popcount(ma & ~mb), popcount(mb & ~ma));
     if (miss > 0.4 * mx) return 0;
-    const key = x < y ? x * 16777216 + y : y * 16777216 + x;
-    let v = this.cache.get(key);
-    if (v === undefined) {
-      const sim = bitEditSimilarity(this.be, this.lex.str[x], this.lex.str[y], 60) / 100;
-      v = sim >= 0.6 ? (sim - 0.6) / 0.4 : 0;
-      if (this.cache.size < 6_000_000) this.cache.set(key, v);
-    }
-    return v;
+    return this.graded(x, y);
+  }
+  private graded(x: number, y: number): number {
+    const sim = bitEditSimilarity(this.be, this.lex.str[x], this.lex.str[y], 60) / 100;
+    return sim >= 0.6 ? (sim - 0.6) / 0.4 : 0;
   }
 }
 
@@ -554,6 +570,8 @@ class Neighbors {
   start: Int32Array;
   ys: Int32Array;
   ss: Float32Array;
+  /** One bit per neighbour (a hash of its class): a clear bit means "not a neighbour" without reading the list. */
+  bloom: Int32Array = new Int32Array(0);
   constructor(C: number, str: string[], kernel: Kernel, inA: Uint8Array, inB: Uint8Array) {
     const gram = new Map<string, number[]>();
     for (let c = 0; c < C; c++) {
@@ -603,9 +621,22 @@ class Neighbors {
     this.start[C] = ys.length;
     this.ys = Int32Array.from(ys);
     this.ss = Float32Array.from(ss);
+    this.bloom = Neighbors.bloomOf(this.start, this.ys);
+  }
+  private static bloomOf(start: Int32Array, ys: Int32Array): Int32Array {
+    const C = start.length - 1;
+    const bloom = new Int32Array(Math.max(0, C));
+    for (let x = 0; x < C; x++) {
+      let b = 0;
+      for (let k = start[x], e = start[x + 1]; k < e; k++) b |= 1 << (Math.imul(ys[k], 2654435761) >>> 27);
+      bloom[x] = b;
+    }
+    return bloom;
   }
   sim(x: number, y: number): number {
     if (x === y) return 1;
+    // most pairs met while extending a seed are not neighbours: settle them without the list
+    if ((this.bloom[x] & (1 << (Math.imul(y, 2654435761) >>> 27))) === 0) return 0;
     for (let k = this.start[x], e = this.start[x + 1]; k < e; k++) if (this.ys[k] === y) return this.ss[k];
     return 0;
   }
@@ -636,6 +667,7 @@ class Neighbors {
     out.start[C] = ys.length;
     out.ys = Int32Array.from(ys);
     out.ss = Float32Array.from(ss);
+    out.bloom = Neighbors.bloomOf(out.start, out.ys);
     return out;
   }
 }
@@ -807,15 +839,15 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
 
     // ── ungapped X-drop extension, skipping seeds inside an earlier extension ──
     const X = 10;
-    const covered = new Map<number, number>(); // diagonal → last α index covered
+    // diagonal d = j − i (−n < d < m) → last α index covered, −1 where none yet
+    const covered = new Int32Array(n + m).fill(-1);
     for (let k = 0; k < S; k++) {
       if ((k & 4095) === 0) ctl.cancel();
       const key = keysSeed[k];
       const i = Math.floor(key / (m + 1)),
         j = key - i * (m + 1);
       const d = j - i;
-      const cov = covered.get(d);
-      if (cov !== undefined && cov >= i) continue;
+      if (covered[d + n] >= i) continue;
       let best = 0,
         sc = 0,
         bestR = 0;
@@ -838,7 +870,7 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
       }
       const total = best + bestL;
       const i1 = i + bestR;
-      covered.set(d, Math.max(i1, i));
+      covered[d + n] = Math.max(i1, i);
       if (total <= 0) continue;
       segI0.push(i - lBest);
       segI1.push(i1);
@@ -915,35 +947,57 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
 
     // ── co-linear chaining of the extensions (a parallel = ungapped pieces on drifting diagonals) ──
     const G = segI0.length;
-    const segOrder = Array.from({ length: G }, (_, g) => g).sort((a, b) => segI0[a] - segI0[b] || segD[a] - segD[b]);
+    const segOrder = orderByStartDiagonal(segI0, segD);
     const f = new Float64Array(G);
     const prev = new Int32Array(G).fill(-1);
     const MAXGAP = P.chainGap,
       MAXDRIFT = P.chainDrift,
       LOOKBACK = 96;
+    // the pieces copied into that order, so that the look-back reads memory in sequence
+    const oI0 = new Int32Array(G),
+      oI1 = new Int32Array(G),
+      oD = new Int32Array(G),
+      oS = new Float64Array(G),
+      oF = new Float64Array(G);
     for (let x = 0; x < G; x++) {
       const g = segOrder[x];
-      let bestF = segS[g],
-        bestP = -1;
+      oI0[x] = segI0[g];
+      oI1[x] = segI1[g];
+      oD[x] = segD[g];
+      oS[x] = segS[g];
+    }
+    for (let x = 0; x < G; x++) {
+      const i0 = oI0[x],
+        i1 = oI1[x],
+        dg = oD[x],
+        sg = oS[x];
+      let bestF = sg,
+        bestY = -1;
       for (let y = x - 1; y >= 0 && x - y <= LOOKBACK; y--) {
-        const h = segOrder[y];
-        if (segI0[g] - segI0[h] > MAXGAP + 400) break;
-        if (segI1[h] >= segI1[g] || segI0[g] - segI1[h] > MAXGAP) continue;
-        const dd = Math.abs(segD[g] - segD[h]);
-        if (dd > MAXDRIFT || dd === 0 && segI1[h] >= segI0[g]) continue;
-        const cand = f[h] + segS[g] - 0.5 * dd - 0.1 * Math.max(0, segI0[g] - segI1[h]);
+        if (i0 - oI0[y] > MAXGAP + 400) break;
+        const e = oI1[y];
+        if (e >= i1 || i0 - e > MAXGAP) continue;
+        const dd = Math.abs(dg - oD[y]);
+        if (dd > MAXDRIFT || dd === 0 && e >= i0) continue;
+        const cand = oF[y] + sg - 0.5 * dd - 0.1 * Math.max(0, i0 - e);
         if (cand > bestF) {
           bestF = cand;
-          bestP = h;
+          bestY = y;
         }
       }
+      oF[x] = bestF;
+      const g = segOrder[x];
       f[g] = bestF;
-      prev[g] = bestP;
+      prev[g] = bestY < 0 ? -1 : segOrder[bestY];
     }
     const usedSeg = new Uint8Array(G);
-    const byF = Array.from({ length: G }, (_, g) => g).sort((a, b) => f[b] - f[a]);
+    // chains are read from their best end down; ends below the trigger never start one, so only
+    // the others are sorted (in the same order as before: by score, ties by index)
+    const byF: number[] = [];
+    for (let g = 0; g < G; g++) if (f[g] >= P.trigger) byF.push(g);
+    byF.sort((a, b) => f[b] - f[a]);
     for (const end of byF) {
-      if (usedSeg[end] || f[end] < P.trigger) continue;
+      if (usedSeg[end]) continue;
       const segs: number[] = [];
       let g = end,
         floor = 0;
@@ -1016,6 +1070,8 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
     ensure(rows * W);
     cells += rows * W;
     const best = new Map<number, Hsp & { ci: number }>();
+    // merge moves need lengths and first letters of joined words: read from arrays, not strings
+    const { len: KL, first: KF } = kernel.tables();
     for (let ii = 0; ii < rows; ii++) {
       const i = r0 + ii;
       const ca = A.c[i];
@@ -1102,12 +1158,12 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
           tb = 3;
         }
         if (K > 1) {
-          const lb = kernel.length(cb),
-            la = kernel.length(ca);
+          const lb = KL[cb],
+            la = KL[ca];
           for (let q = 2; q <= K; q++) {
             // α words i-q+1 … i ↔ β word j
             const xa = i - q + 1 >= iMin ? A.cat[q - 2][i] : -1;
-            if (xa >= 0 && Math.abs(kernel.length(xa) - lb) <= Math.max(2, lb >> 2)) {
+            if (xa >= 0 && KF[xa] === KF[cb] && Math.abs(KL[xa] - lb) <= Math.max(2, lb >> 2)) {
               const s = kernel.joined(xa, cb);
               if (s >= 0.5) {
                 const pr = ii - q,
@@ -1129,7 +1185,7 @@ function search(A: Side, B: Side, cls: Classes, kernel: Kernel, nb: Neighbors, P
             }
             // α word i ↔ β words j-q+1 … j
             const xb = j - q + 1 >= jMin ? B.cat[q - 2][j] : -1;
-            if (xb >= 0 && Math.abs(kernel.length(xb) - la) <= Math.max(2, la >> 2)) {
+            if (xb >= 0 && KF[ca] === KF[xb] && Math.abs(KL[xb] - la) <= Math.max(2, la >> 2)) {
               const s = kernel.joined(ca, xb);
               if (s >= 0.5) {
                 const pr = ii - 1,
@@ -1568,6 +1624,39 @@ class Tidy {
 }
 
 /** Removes alignments that repeat a stronger one (regions and chunks overlap). */
+/**
+ * Indices of the ungapped pieces ordered by α start, then diagonal, then index — the order of
+ * a stable sort on (start, diagonal). The three are packed into one number below 2⁵³ and sorted
+ * as a typed array, which is several times faster than a comparator; when they do not fit
+ * (witnesses of millions of words), the comparator is used.
+ */
+export function orderByStartDiagonal(i0: readonly number[], d: readonly number[]): Int32Array {
+  const G = i0.length;
+  const out = new Int32Array(G);
+  if (G === 0) return out;
+  let minI = Infinity,
+    maxI = -Infinity,
+    minD = Infinity,
+    maxD = -Infinity;
+  for (let g = 0; g < G; g++) {
+    if (i0[g] < minI) minI = i0[g];
+    if (i0[g] > maxI) maxI = i0[g];
+    if (d[g] < minD) minD = d[g];
+    if (d[g] > maxD) maxD = d[g];
+  }
+  const W = maxD - minD + 1;
+  if ((maxI - minI + 1) * W * G <= Number.MAX_SAFE_INTEGER) {
+    const keys = new Float64Array(G);
+    for (let g = 0; g < G; g++) keys[g] = ((i0[g] - minI) * W + (d[g] - minD)) * G + g;
+    keys.sort();
+    for (let g = 0; g < G; g++) out[g] = keys[g] % G;
+    return out;
+  }
+  const idx = Array.from({ length: G }, (_, g) => g).sort((a, b) => i0[a] - i0[b] || d[a] - d[b]);
+  for (let g = 0; g < G; g++) out[g] = idx[g];
+  return out;
+}
+
 function dedupe(list: Hsp[], cmp: (x: Hsp, y: Hsp) => number): Hsp[] {
   list.sort(cmp);
   const kept: Hsp[] = [];

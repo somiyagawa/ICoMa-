@@ -24,3 +24,10 @@ dist-ssr
 *.sw?
 .vercel
 .env*.local
+
+# benchmark inputs and builds (bench/sia/README.md: fetched or generated locally)
+bench/sia/cs/
+bench/sia/data/
+bench/sia/sets/
+bench/sia/engine*.cjs
+bench/sia/clean_*_in.json

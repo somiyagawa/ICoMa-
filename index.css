@@ -198,6 +198,17 @@ input[type="range"] {
   .idx-row { grid-template-columns: minmax(5.5rem, 10rem) minmax(0, 1fr) minmax(0, 1.15fr); }
   .idx-row > .idx-text { grid-column: auto; }
 }
+/* Transpositions and recurring phrases: on phones each row is a small card (the places and the
+   similarity on one line, the drift and the wording beneath; the header row is hidden and the
+   cells carry their own labels); the five or four columns of the table from the sm breakpoint */
+.tr-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'a b sim' 'drift drift drift' 'text text text'; }
+.fm-row { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: 'phrase phrase phrase' 'len occ where'; }
+.tr-a { grid-area: a; } .tr-b { grid-area: b; } .tr-drift { grid-area: drift; } .tr-sim { grid-area: sim; } .tr-text { grid-area: text; }
+.fm-phrase { grid-area: phrase; } .fm-len { grid-area: len; } .fm-occ { grid-area: occ; } .fm-where { grid-area: where; }
+@media (min-width: 640px) {
+  .tr-row { grid-template-columns: 92px 92px 150px 54px minmax(0, 1fr); grid-template-areas: 'a b drift sim text'; }
+  .fm-row { grid-template-columns: minmax(0, 1fr) 64px 84px 170px; grid-template-areas: 'phrase len occ where'; }
+}
 /* Concordance: the context before a keyword is cut at its far end, with a short fade */
 .conc-before { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.5rem); mask-image: linear-gradient(to right, transparent, #000 1.5rem); }
 [dir='rtl'] > .conc-before { -webkit-mask-image: linear-gradient(to left, transparent, #000 1.5rem); mask-image: linear-gradient(to left, transparent, #000 1.5rem); }

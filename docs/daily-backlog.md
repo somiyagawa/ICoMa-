@@ -43,7 +43,8 @@ work, not by ease.
   which sessions carry a review, and offer to export or import all reviews of the browser.
 
 ### Layout
-- The table of transpositions still scrolls sideways on phones; stack its rows as the index does.
+- Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
+  view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
 - The in-app changelog is in English only; at least its headings and the newest entry should
   follow the interface language.
 - Run the overflow scan (every view × seven languages × five sizes) as an `e2e/` test instead of
@@ -52,7 +53,18 @@ work, not by ease.
 ### Engine
 Every change to `services/sia.ts` is measured with `bench/sia` before and after (the nine test
 sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine checks in
-`e2e/unit_services.ts`.
+`e2e/unit_services.ts`. A change meant to leave the results as they are (speed) is checked with
+`bench/sia/compare.cjs` on the examples and the pairs of `gen_local.py`.
+- **Corpora for the scheduled runs**: on 2026-12-11 the corpora of Coptic SCRIPTORIUM were not
+  available (the run's GitHub access is limited to this repository), so a change that alters SIA's
+  results cannot be measured there. Until that is solved, take speed and other result-preserving
+  changes, or measure on the local pairs and say so.
+- **SIA, further exact speed-ups** (profile of 3.11.1): on ~1,000 words a run takes ~0.6 s, mostly
+  the gapped alignment with merge moves and the 8–40 null draws of the second pass; on long
+  witnesses the look-back of the chaining and `makeSide`, which joins and interns two- and
+  three-word strings again for every null replicate. Candidates: keep the lengths and first letters
+  of the joined words per side (one array read per merge test), reuse α's joined rows across
+  replicates when α is not subsampled.
 - **SIA: short stretches that do not correspond inside a match.** Cuts need ten steps in a row
   without a correspondence. A shorter stretch stays: "quod factum est" against "De vita" between
   two quotations, or a phrase of one verse set against a similar phrase of the next. Mark such
@@ -76,6 +88,10 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.11.1 (2026-12-11): SIA about a third faster with identical results (bookkeeping of the search
+  only; `compare.cjs`, `gen_local.py`); transpositions and recurring formulae as cards on phones,
+  column names for screen readers, `aria-pressed`; summary tiles wrap; contrast of the selected row
+  in the match table.
 - 3.11.0 (2026-12-11): SIA — cuts where ten steps match nothing, edges trimmed at cuts, no
   overlapping matches (nothing lost where regions meet), second pass between neighbouring
   parallels; the aligned path of every match (word by word in the match details, CSV, JSON;

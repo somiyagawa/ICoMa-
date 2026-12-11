@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.11.1] - 2026-12-11
+### Changed
+- **SIA is about a third faster, with identical results** (`services/sia.ts`). Only the bookkeeping of the search changed; what is aligned, scored and reported is not.
+  - The diagonals already covered by an ungapped extension are kept in an array instead of a `Map`.
+  - Pieces are ordered for chaining by one typed-array sort of packed keys (start, diagonal, index; `orderByStartDiagonal`), with the comparator kept for keys beyond 2⁵³; the look-back of the chaining reads the pieces in that order from contiguous arrays.
+  - Only chain ends that reach the trigger (18 bits) are sorted; the others never start a chain.
+  - The orthographic kernel no longer keeps a memo of word pairs: its keys lay beyond the small-integer range, and the lookup cost more than the bit-parallel edit distance it saved.
+  - Each class has a 32-bit filter of its neighbours, so that most word pairs met while extending a seed are known to be unrelated without reading the list.
+  - Merge moves read the lengths and first letters of joined words from arrays.
+  - Median of three runs on one core (Node 22), before → after: made-up test pairs of about 3,600 words a witness 0.72 → 0.55 s, 23,500 words 3.75 → 2.43 s, 111,000 words 16.9 → 11.3 s; an English pair of 29,000 × 27,000 words (Python docstrings, with quotations) 14.2 → 9.8 s.
+  - Identical output — matches, scores, E-values, paths, second-pass marks and the engine statistics — on the ten examples of the app (default, without the second pass, without learning), the four local pairs and the English pair: 43 of 43 runs.
+  - The benchmark of `docs/SIA.md` (Coptic SCRIPTORIUM) was not run again: the corpora were not available in this run (its GitHub access is limited to this repository). The change is meant to leave every result as it was, and did so on every pair compared.
+### Added
+- **`bench/sia/gen_local.py`**: four pairs in a made-up language (about 1,000 to 111,000 words a witness, quotations planted and changed) that need no corpus, and **`bench/sia/compare.cjs`**, which runs two builds of the engine on the examples and these pairs and reports whether their results are identical and how long each took. `results/speed_3.11.1.jsonl` holds the times above.
+- **Tests.** `e2e/ui_r15_findings_phone.py` (20 checks): the transpositions and recurring phrases on a phone and on a wide screen, the labels of the cells, the selected row, the keyboard, the summary tiles, the seven interface languages (German and Italian at 112 %), axe-core. `e2e/unit_services.ts`: 93 → 95 checks (the order of pieces for chaining against the comparator sort, packed and unpacked).
+### Fixed
+- **Findings on phones.**
+  - The lists of transpositions and of recurring formulae had fixed columns for a laptop screen (about 440 px); on a phone the drift and the similarity lay outside the window, cut off by the list's frame.
+  - Below 640 px each row is now a card: the places in α and β and the similarity on one line, the drift and the wording beneath (recurring formulae: the phrase, then its length, occurrences and places). The cells name their values there, since the header row is hidden.
+  - The summary tiles wrapped nothing and cut their labels off ("TRANSPOSED PAS…", Latin "LOCUS PARALLELUS LONG…"); labels and notes now wrap.
+- **Screen readers.** In these two lists every value is read with the name of its column, and the selected row is announced as pressed (`aria-pressed`), as the parallels of the index locorum already were.
+- **Contrast.** In the match table the number of the selected row was slate-500 on the red of the selection, 4.4 : 1; it is slate-600 now (7.0 : 1; WCAG AA asks for 4.5). The same applies to the places of a selected recurring formula.
+
 ## [3.11.0] - 2026-12-11
 ### Changed
 - **SIA: a match ends where the parallel ends** (`services/sia.ts`: `pieces`; parameters `bridge`, `trim`, `trimLen`).

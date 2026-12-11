@@ -45,3 +45,16 @@ Version 3.11.0 (cuts, no overlap, second pass): `sia_3.11.jsonl` holds SIA and i
 node run.cjs engine.cjs real-mark,syn-commentary sia 4 0 '{"opts":{"sia":{"anchored":false}}}'   # without the second pass
 node run.cjs engine.cjs real-mark,syn-commentary sia 4 0 '{"opts":{"sia":{"trim":0,"bridge":0}}}' # cuts as in 3.10
 ```
+
+## Checking a change that should not alter the results (3.11.1)
+
+`gen_local.py` writes four pairs in a made-up language (about 1,000 to 111,000 words a witness, with planted and changed quotations) that need no corpus; `compare.cjs` runs two builds of the engine on the examples of the app and on these pairs, with SIA's defaults, without the second pass and without learning, and says whether every result is identical (matches, scores, E-values, paths, engine statistics) and how long each build took.
+
+```bash
+python3 bench/sia/gen_local.py   # from the repository root, like the commands below
+git stash && npx esbuild bench/sia/entry.ts --bundle --platform=node --format=cjs --outfile=bench/sia/engine_before.cjs && git stash pop
+npx esbuild bench/sia/entry.ts --bundle --platform=node --format=cjs --outfile=bench/sia/engine.cjs
+node bench/sia/compare.cjs bench/sia/engine_before.cjs bench/sia/engine.cjs z800,z3k,z20k,z100k --rounds 3
+```
+
+`results/speed_3.11.1.jsonl` holds the times of 3.11.0 and 3.11.1 on these pairs (three runs each). The pairs test identity and speed, not quality: SIA finds nearly every planted pair in them.

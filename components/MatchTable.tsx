@@ -181,7 +181,7 @@ const MatchTable = forwardRef<HTMLDivElement, Props>(({ matches, selectedMatch, 
                     }`}
                     style={{ top: i * ROW_H, height: ROW_H, gridTemplateColumns: COLS, boxShadow: sel ? `inset 3px 0 0 ${SELECTION.fill}` : undefined }}
                   >
-                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-500 text-right tabular-nums flex items-center justify-end gap-1">
+                    <span role="gridcell" className="font-mono text-[0.75rem] text-slate-600 text-right tabular-nums flex items-center justify-end gap-1">
                       <VerdictBadge m={m} compact />
                       {mi + 1}
                     </span>

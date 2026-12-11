@@ -15,6 +15,7 @@ import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../servic
 import { buildRefIndex, dropLabelTokens, labelTokenMask } from '../services/refs';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
+import { orderByStartDiagonal } from '../services/sia';
 import type { AnalysisConfig, Match } from '../types';
 
 const ok: Record<string, unknown> = {};
@@ -400,6 +401,27 @@ const pseudo = (seed: number) => {
   ]);
   // without a path the places are estimated along the diagonal, and take in the lines between
   eq('index-places-estimated', entries(mk()).map(e => e[1] !== 'l. 1' && e[1] !== 'l. 3'), [true, true]);
+}
+
+// ── SIA: the order of the ungapped pieces for chaining (typed-array sort, 3.11.1) ──
+{
+  // the stable comparator sort it replaces: by α start, then diagonal, ties in index order
+  const byComparator = (i0: number[], d: number[]) => Array.from({ length: i0.length }, (_, g) => g).sort((a, b) => i0[a] - i0[b] || d[a] - d[b]);
+  let seed = 7;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  const same: boolean[] = [];
+  for (const [G, spanI, spanD, offD] of [[0, 1, 1, 0], [1, 5, 5, 0], [500, 40, 9, -4], [5000, 3000, 600, -300], [2000, 7, 3, 0]] as const) {
+    const i0 = Array.from({ length: G }, () => Math.floor(rnd() * spanI));
+    const d = Array.from({ length: G }, () => Math.floor(rnd() * spanD) + offD);
+    same.push(JSON.stringify(Array.from(orderByStartDiagonal(i0, d))) === JSON.stringify(byComparator(i0, d)));
+  }
+  eq('sia-chain-order-packed', same, [true, true, true, true, true]);
+  // keys too large to pack below 2^53: the comparator is used, with the same result
+  const big0 = Array.from({ length: 300 }, () => Math.floor(rnd() * 1e9));
+  const bigD = Array.from({ length: 300 }, () => Math.floor(rnd() * 2e9) - 1e9);
+  big0[5] = big0[9];
+  bigD[5] = bigD[9];
+  eq('sia-chain-order-fallback', Array.from(orderByStartDiagonal(big0, bigD)), byComparator(big0, bigD));
 }
 
 const fails = Object.entries(ok).filter(([, v]) => v !== true);

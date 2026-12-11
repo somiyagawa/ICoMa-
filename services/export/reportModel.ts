@@ -17,7 +17,7 @@ import type { RefIndex } from '../refs';
 import type { Reviews } from '../review';
 import { buildIndexLocorum, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.11.0';
+export const ICOMA_VERSION = '3.11.1';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
