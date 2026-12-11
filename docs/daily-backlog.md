@@ -24,6 +24,9 @@ work, not by ease.
 - **Labels on lines of their own** ("12" alone on a line, the verse below it): such a witness is
   cited by labels only when 60 % of its non-empty lines carry one, which this layout does not
   reach. Recognise it (a label line followed by text lines) and treat the labels as citations.
+- **Sparse line numbers** (a number on every fifth line of verse, at the start or the end of
+  the line): these are still collated as words. Recognise the pattern and treat them as labels
+  of the lines in between as well.
 - **Index locorum by plain lines**: witnesses without labels keep one entry per passage. Offer
   "line by line" as an option of the index (useful for verse, one line per verse).
 - **References and verdicts in the printed synopsis** and in the tables of the reports
@@ -47,6 +50,11 @@ work, not by ease.
   a scratch script.
 
 ### Engine
+- **SIA: alignment ends that hang on one frequent word.** In the verse-cited Latin example the
+  alignment of John 1:3 with § 2 begins a verse early, at "erat" of 1:2 ("Hoc erat …" ~ "sed
+  erat …"), so the index enters 1:2 as well. Trim an end that consists of a single frequent
+  word followed by a gap, at least where it crosses a verse or sentence boundary; check the
+  benchmark (`bench/sia`) before and after.
 - The network graph lays out afresh for every filter change; keep positions of nodes that stay.
 - `buildAlignments` for small inputs links every equal word pair of the two witnesses; restrict
   the hover cross-links to the words inside matched passages (less noise in long texts).
