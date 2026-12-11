@@ -2,7 +2,7 @@
 
 ICoMa offers two kinds of sample pairs under **Example** above the text boxes.
 
-- **Complete texts (long examples).** Four pairs of real texts of 9,600 to 25,600 words a witness, in which one text reuses or renders the other. They are not part of the page: each is fetched from `public/examples/<id>.json` when chosen (60 to 170 KB compressed). They show what the methods do at the scale of real work: significance, the correspondences SIA learns, transpositions, the index locorum, the charts.
+- **Complete texts (long examples).** Four pairs of real texts of 9,600 to 25,600 words a witness, in which one text reuses or renders the other. They are not part of the page: each is fetched from `public/examples/<id>.json` when chosen (about 70 to 220 KB as transferred, compressed). They show what the methods do at the scale of real work: significance, the correspondences SIA learns, transpositions, the index locorum, the charts.
 - **Short examples.** Ten pairs of a few lines each, in ten languages and scripts, part of the page. They load at once and are meant for a first look at the interface. They were written or excerpted for demonstration.
 
 ## The complete texts
