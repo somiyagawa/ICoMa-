@@ -14,6 +14,8 @@ type SiaStats = NonNullable<NonNullable<AnalysisStats['engine']>['sia']>;
 const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; kept: number }> = ({ lang, sia, elapsedMs, kept }) => {
   const [open, setOpen] = useState(false);
   const learned = sia.learned ?? [];
+  // the first sentence counts the search of everything against everything; the second pass is counted apart
+  const second = sia.anchored?.reported ?? 0;
   return (
     <div className="-mt-3 px-4 py-2.5 rounded-md border border-sky-200 bg-sky-50/70 text-[0.78125rem] leading-relaxed text-sky-950 font-sans" role="note" data-testid="sia-summary">
       <div className="flex gap-2.5">
@@ -23,13 +25,18 @@ const SiaSummary: React.FC<{ lang: Language; sia: SiaStats; elapsedMs: number; k
         <div className="min-w-0">
           <span>
             {tx(lang, 'sia.summary', {
-              n: fmtInt(lang, kept),
+              n: fmtInt(lang, Math.max(0, kept - second)),
               e: formatE(sia.eValue),
               s: sia.scoreAtE.toFixed(1),
               l: sia.lambda.toFixed(2),
               t: (elapsedMs / 1000).toFixed(1),
             })}
           </span>{' '}
+          {sia.anchored && second > 0 && (
+            <span data-testid="sia-anchored-note">
+              {tx(lang, 'sia.anchored', { n: fmtInt(lang, sia.anchored.reported), g: fmtInt(lang, sia.anchored.regions), s: sia.anchored.scoreAtE.toFixed(1) })}{' '}
+            </span>
+          )}
           {learned.length > 0 && (
             <button
               type="button"

@@ -80,6 +80,8 @@ const ExportCenter: React.FC<Props> = props => {
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
 
+  const hasWordAlignment = useMemo(() => result.matches.some(m => !!m.ops), [result.matches]);
+
   const groups: { title: string; items: Item[] }[] = [
     {
       title: tx(lang, 'xc.g.reports'),
@@ -99,6 +101,8 @@ const ExportCenter: React.FC<Props> = props => {
         { format: 'csv-passages', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvp'), desc: tx(lang, 'xc.csvp.d') },
         { format: 'csv-variants', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvv'), desc: tx(lang, 'xc.csvv.d') },
         { format: 'csv-index', ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csvi'), desc: tx(lang, 'xc.csvi.d') },
+        // only SIA records how the words of a match stand against each other
+        ...(hasWordAlignment ? [{ format: 'csv-alignment' as const, ext: 'CSV', color: '#5f6b7a', title: tx(lang, 'xc.csva'), desc: tx(lang, 'xc.csva.d') }] : []),
         { format: 'json', ext: 'JSON', color: '#7d6549', title: tx(lang, 'xc.json'), desc: tx(lang, 'xc.json.d') },
       ],
     },

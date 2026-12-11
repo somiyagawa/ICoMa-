@@ -11,7 +11,7 @@ import { ICOMA_REPO, ICOMA_URL, type ReportModel } from './reportModel';
 import { buildHtmlReport } from './reportHtml';
 import { buildMarkdownReport } from './reportMarkdown';
 import { buildLatexReport, figureFile } from './reportLatex';
-import { buildJSON, buildWorkbook, indexCSV, matchesCSV, passagesCSV, variantsCSV } from './dataExports';
+import { alignmentCSV, buildJSON, buildWorkbook, hasPaths, indexCSV, matchesCSV, passagesCSV, variantsCSV } from './dataExports';
 import { buildTEI } from './tei';
 
 export type ExportFormat =
@@ -25,6 +25,7 @@ export type ExportFormat =
   | 'csv-passages'
   | 'csv-variants'
   | 'csv-index'
+  | 'csv-alignment'
   | 'json'
   | 'tei'
   | 'figures'
@@ -108,6 +109,7 @@ function packageReadme(m: ReportModel, files: string[]): string {
     'data/matches.csv': 'every match (UTF-8 with BOM; 1-based token positions)',
     'data/passages.csv': 'parallel passages with agreement, order and drift',
     'data/variants.csv': 'variant list: every reading that differs inside a passage',
+    'data/word-alignment.csv': 'word alignment (SIA): every step of every match — the word of α, the word of β, and whether they are the same, similar, different, alone, or divided differently',
     'data/index-locorum.csv': 'index locorum: the passages by their place in α (line or label), with the corresponding places in β',
     'data/index-locorum-by-beta.csv': 'the same index arranged by the places in β',
     'data/apparatus.txt': 'negative critical apparatus (base text α) as plain text, keyed to α word numbers',
@@ -197,6 +199,8 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       return { name: `${stem}-variants.csv`, blob: textBlob(variantsCSV(m, diffs), MIME.csv) };
     case 'csv-index':
       return { name: `${stem}-index-locorum.csv`, blob: textBlob(indexCSV(m, 'alpha'), MIME.csv) };
+    case 'csv-alignment':
+      return { name: `${stem}-word-alignment.csv`, blob: textBlob(alignmentCSV(m), MIME.csv) };
     case 'json':
       return { name: `${stem}.json`, blob: textBlob(buildJSON(m, diffs), MIME.json) };
     case 'tei':
@@ -277,6 +281,7 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
       put('data/matches.csv', strToU8(matchesCSV(m)));
       put('data/passages.csv', strToU8(passagesCSV(m, diffs)));
       put('data/variants.csv', strToU8(variantsCSV(m, diffs)));
+      if (hasPaths(m)) put('data/word-alignment.csv', strToU8(alignmentCSV(m)));
       put('data/index-locorum.csv', strToU8(indexCSV(m, 'alpha')));
       put('data/index-locorum-by-beta.csv', strToU8(indexCSV(m, 'beta')));
       put(

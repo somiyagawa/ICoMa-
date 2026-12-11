@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.11.0] - 2026-12-11
+### Changed
+- **SIA: a match ends where the parallel ends** (`services/sia.ts`: `pieces`; parameters `bridge`, `trim`, `trimLen`).
+  - An alignment is now also cut where ten or more steps in a row match nothing. Until now only a stretch that one witness has alone (four words or more) cut it, so two parallels with unrelated text of similar length between them in both witnesses were reported as one match that included that text.
+  - At a cut, the edge of a piece is taken back over the words that match nothing, to the lowest point its running score reaches before 6 bits have been matched. This applies to an edge of four steps or more, or where α begins a new sentence or verse; a word or two beside a gap stay, because in a version or a dialect copy they usually belong to the parallel.
+  - Measured on a new test set, a commentary that quotes every third verse of Sahidic Mark between sentences of Shenoute and Besa (217 quotations): 93.1 % of the reported words belong to a quotation (3.10: 73.9 %), and 99.8 % of the quoted words are found (3.10: 99.2 %).
+  - In the example "Latin (Gospel & Commentary, cited by verse)" the quotation of John 1:3 is now the match "Omnia per ipsum facta sunt et sine ipso factum est nihil" on both sides (similarity 100 %). Before, the match began a verse earlier: "Hoc erat in principio apud Deum" was set against the commentator's "sed erat. Deinde de creatione subiungit" (similarity 68 %).
+- **SIA: no two matches overlap, and nothing is lost where search regions meet** (`Tidy`).
+  - Candidate regions overlap and long chains are aligned in chunks, so the same words could be reached twice with different limits. A piece was dropped whole when half of it was covered and kept whole otherwise.
+  - Now the pieces are taken in the order of their alignments' scores, and a piece that shares words on both sides with one already kept gives up the shared steps and keeps the rest.
+  - Sahidic against Bohairic Mark: 30 pairs of matches overlapped on both sides, now none; Mark 1:1, which fell at the border of two regions, is found.
+  - Verse correspondences found (recall / precision / F1): 1 Corinthians 0.918 / 0.984 / 0.950 → 0.937 / 0.985 / 0.960; Mark 0.841 / 0.970 / 0.901 → 0.845 / 0.971 / 0.903. The seven synthetic test sets are unchanged (mean of the nine sets 0.975 → 0.977).
+  - The cleaner limits cost something on Mark under the verse gold: without trimming and the bridge cut its F1 would be 0.911. That gold counts every word of a match that reaches the right verse, including the words it merely carries along (`docs/SIA.md`, section 7).
+- **Index locorum and word links follow the alignment.** For SIA matches the place of a verse in the other witness, and the words joined in the reader, are read from the aligned path. They were estimated along the diagonal of the match, which is off wherever one witness has words the other lacks.
+- **Reports**: the method section describes how alignments are cut and, when it ran, the second pass; the settings table says whether the second pass was on. TEI: `second-pass=` in the description of the collation.
+### Added
+- **The aligned path of every SIA match** (`Match.ops`, `services/alignPath.ts`). One character per step: the same word, a similar word (spelling, or a learned correspondence), different words set opposite each other, a word that one witness has alone, two or three words of one witness against one of the other.
+  - **Word by word in the match details** (`components/AlignedPath.tsx`): the words of α above those of β with the sign of their relation, counts of each kind, a legend; right-to-left witnesses run from the right. The other algorithms record no path, and the view is then absent.
+  - **Export → CSV · word alignment** (`…-word-alignment.csv`; `data/word-alignment.csv` in the research package): match, step, relation, token numbers and words of α and β, and the references when the witnesses carry them.
+  - JSON: `matches[].path`, with the meaning of the characters under `path`.
+- **Second pass between neighbouring parallels** (`runSia`: `gapRegions`, `fitAnchoredNull`; parameters `anchored`, `anchoredSide`).
+  - The gaps between matches that follow each other in both witnesses (2 to 120 words on both sides) are aligned in full, without seeds.
+  - The significance is that of this search: the same stretches of α are aligned with words drawn at random from β, and the E-value counts chance alignments in these gaps only.
+  - Such matches are marked "second pass" in the match details, `pass` = 2 in the CSV and Excel match tables (the column appears when there is such a match) and in the JSON. The summary under the statistics and the summary of the reports count the two passes apart and say how many the second added, in how many gaps and above which score (`stats.engine.sia.anchored`).
+  - On by default; "Search between neighbouring parallels" in Advanced settings turns it off (`anchored` in the settings, kept in the browser, in packages and in links).
+  - Its effect at the default level is small: three more matches in the two real pairs of the benchmark (two in Mark, one in 1 Corinthians), all in the right verse. At E ≤ 1 it adds 19 in Mark, all in the right verse, and 3 in 1 Corinthians, of which one lies in the next verse.
+- **Benchmark** (`bench/sia/`): the commentary set (`gen_commentary.py`), token-level measures, results and ablations of 3.11 (`results/sia_3.11.jsonl`) with 3.10 for reference; `docs/SIA.md` has a new section 5 on pieces, the aligned path and the second pass, an updated table and the ablations.
+- **Tests.**
+  - `e2e/ui_r14_aligned_path.py` (41 checks): the aligned view, the word-alignment table and its agreement with the match table, the package and the JSON, the second pass and its option, no overlap, right-to-left witnesses, the seven interface languages, accessibility and the phone layout.
+  - `e2e/unit_services.ts`: 75 → 93 checks. New: reading the path; what every SIA result must satisfy (a path that fits the match, ends that correspond, no overlap, no stretch of ten steps without a correspondence); the cut between parallels; the second pass on and off; index places from the path.
+### Fixed
+- **Match details**: the score beside the E-value was printed at 80 % opacity on the blue chip, a contrast of 4.4 : 1; it is 5.1 : 1 now (WCAG AA asks for 4.5).
+- **Match details on phones** (found with a scan of the dialog in the seven interface languages at four sizes).
+  - German, interface size 112 %: the three review buttons were wider than the dialog, and "Verworfen" was cut off at its edge.
+  - Italian, interface size 112 %: "Precedente" and "Successivo" pushed the close button out of the dialog.
+  - On narrow screens the step buttons now show their arrows only (the labels remain as tooltips and accessible names), the dialog and the review buttons have smaller side paddings, and the footer wraps.
+- **Advanced settings**: the selector of the significance level was squeezed to a few characters beside the options when the card was narrow; the options now move below it.
+### Notes
+- Run time is unchanged within the variation between runs: about 3 s for the benchmark pairs and 12 s for two witnesses of 100,000 words.
+- The numbers of matches of a pair collated with 3.10 change slightly with 3.11 (limits move, overlapping matches are merged, a few are added). Reviews are keyed by token positions; a verdict stays with a match that is found again with the same limits.
+
 ## [3.10.0] - 2026-12-11
 ### Added
 - **Find in the texts** (`services/concordance.ts`, `components/ReaderFind.tsx`). A search box above the parallel reader looks for a word or a phrase in both witnesses.

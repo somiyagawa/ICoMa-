@@ -28,6 +28,7 @@ import { hasNormalization, normalizeKey, type NormalizeOptions } from './normali
 import { BitEdit, bitEditSimilarity } from './bitEdit';
 import { runSia, SIA_DEFAULTS as SIA_LEVEL, type SiaParams, type SiaStats } from './sia';
 import { dropLabelTokens } from './refs';
+import { matchPath, pathLinks } from './alignPath';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -51,6 +52,8 @@ export interface EngineConfig {
   significance?: number;
   /** SIA: substitution learning. */
   learn?: boolean;
+  /** SIA: second pass between neighbouring parallels. */
+  anchored?: boolean;
   /** Collate line-initial reference labels as text (default: citations, left out). */
   labelsAsText?: boolean;
 }
@@ -1106,6 +1109,19 @@ function buildAlignments(tokensA: Token[], tokensB: Token[], matches: Match[], I
   const ordered = [...matches].sort((a, b) => b.similarity - a.similarity);
   for (const mt of ordered) {
     if (alignments.length >= MAX_ALIGNMENTS) break;
+    // SIA says how it aligned the words: link exactly those
+    const path = matchPath(mt);
+    if (path) {
+      for (const l of pathLinks(path)) {
+        if (l.a >= tokensA.length || l.b >= TB) continue;
+        const key = l.a * TB + l.b;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const similarity = l.kind === 'same' ? 100 : l.kind === 'division' ? 90 : Math.max(70, fastEditSimilarity(tokensA[l.a].normalized, tokensB[l.b].normalized, 70));
+        alignments.push({ sourceIndex: l.a, targetIndex: l.b, similarity, sourceText: tokensA[l.a].text, targetText: tokensB[l.b].text });
+      }
+      continue;
+    }
     const len = Math.max(1, mt.length || 1);
     const lenB = Math.max(1, mt.targetLength || len);
     for (let k = 0; k < len; k++) {
@@ -1190,6 +1206,7 @@ export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: En
     const params: Partial<SiaParams> = { ...(opts.sia || {}) };
     if (cfg.significance && cfg.significance > 0) params.eValue = cfg.significance;
     if (cfg.learn === false) params.learn = false;
+    if (cfg.anchored === false) params.anchored = false;
     const res = runSia(tokensA, tokensB, {
       params,
       breaksA: prep.breaksA,
@@ -1215,6 +1232,8 @@ export function findMatches(prep: PreparedCollation, cfg: EngineConfig, opts: En
         targetLength: h.eb - h.sb + 1,
         score: Math.round(h.score * 10) / 10,
         evalue: h.evalue,
+        ...(h.ops ? { ops: h.ops } : {}),
+        ...(h.anchored ? { anchored: true } : {}),
       });
     return { matches: collector.result(), found: collector.found, mode: 'indexed', sia: { ...res.stats, eValue: { ...SIA_LEVEL, ...params }.eValue } };
   }

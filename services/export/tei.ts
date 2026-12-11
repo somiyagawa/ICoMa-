@@ -93,7 +93,7 @@ export function buildTEI(input: TeiInput): string {
   o.push(`        <application ident="ICoMa" version="${ICOMA_VERSION}">`);
   o.push('          <label>ICoMa</label>');
   o.push(
-    `          <desc>algorithm=${xml(config.algorithm)}; ${config.algorithm === 'sia' ? `significance=E≤${config.significance ?? 0.01}; learn=${config.learn !== false}` : `window=${config.windowSize}; threshold=${config.threshold}%`}; script=${xml(config.scriptMode)}${input.scopeNote ? '; scope=' + xml(input.scopeNote) : ''}</desc>`
+    `          <desc>algorithm=${xml(config.algorithm)}; ${config.algorithm === 'sia' ? `significance=E≤${config.significance ?? 0.01}; learn=${config.learn !== false}; second-pass=${config.anchored !== false}` : `window=${config.windowSize}; threshold=${config.threshold}%`}; script=${xml(config.scriptMode)}${input.scopeNote ? '; scope=' + xml(input.scopeNote) : ''}</desc>`
   );
   o.push('        </application>');
   o.push('      </appInfo>');

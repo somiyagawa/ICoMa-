@@ -17,7 +17,7 @@ import type { RefIndex } from '../refs';
 import type { Reviews } from '../review';
 import { buildIndexLocorum, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.10.0';
+export const ICOMA_VERSION = '3.11.0';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -155,6 +155,7 @@ export function buildReportModel(input: ReportInput): ReportModel {
       ? [
           { label: t('lbl.evalueLevel'), value: `E ≤ ${formatE(config.significance ?? 0.01)}` },
           { label: t('lbl.learn'), value: config.learn === false ? '—' : '✓' },
+          { label: t('lbl.anchored'), value: config.anchored === false ? '—' : '✓' },
         ]
       : [
           { label: t('lbl.window'), value: String(config.windowSize) },
@@ -240,7 +241,12 @@ export function buildReportModel(input: ReportInput): ReportModel {
   }
   const sia = engine?.sia;
   if (engine && !sia && (engine.mode === 'indexed' || engine.truncated)) summary.push(t('sum.6', { found: fmtInt(engine.totalFound), kept: fmtInt(engine.kept) }));
-  if (sia) summary.push(t('sum.sia', { n: fmtInt(engine!.kept), e: formatE(sia.eValue), s: sia.scoreAtE.toFixed(1) }));
+  if (sia) {
+    // the second pass is counted apart: its matches need not reach the score of the first
+    const second = sia.anchored?.reported ?? 0;
+    summary.push(t('sum.sia', { n: fmtInt(Math.max(0, engine!.kept - second)), e: formatE(sia.eValue), s: sia.scoreAtE.toFixed(1) }));
+    if (second > 0) summary.push(t('sum.sia2', { n: fmtInt(second), g: fmtInt(sia.anchored!.regions), s: sia.anchored!.scoreAtE.toFixed(1) }));
+  }
 
   const method = sia
     ? [
@@ -248,6 +254,10 @@ export function buildReportModel(input: ReportInput): ReportModel {
         t('meth.sia.2', { e: formatE(sia.eValue), s: sia.scoreAtE.toFixed(1), l: sia.lambda.toFixed(2), k: fmtInt(sia.nullHsps) }),
         ...(sia.learned?.length
           ? [t('meth.sia.3', { n: fmtInt(sia.learned.length), ex: sia.learned.slice(0, 12).map(p => `${p.a} ~ ${p.b}`).join('; ') })]
+          : []),
+        t('meth.sia.4'),
+        ...(sia.anchored && sia.anchored.regions > 0
+          ? [t('meth.sia.5', { g: fmtInt(sia.anchored.regions), k: fmtInt(sia.anchored.nulls), n: fmtInt(sia.anchored.reported), s: sia.anchored.scoreAtE.toFixed(1) })]
           : []),
         t('meth.2'),
         t('meth.4'),

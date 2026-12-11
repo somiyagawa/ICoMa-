@@ -50,16 +50,38 @@ work, not by ease.
   a scratch script.
 
 ### Engine
-- **SIA: alignment ends that hang on one frequent word.** In the verse-cited Latin example the
-  alignment of John 1:3 with § 2 begins a verse early, at "erat" of 1:2 ("Hoc erat …" ~ "sed
-  erat …"), so the index enters 1:2 as well. Trim an end that consists of a single frequent
-  word followed by a gap, at least where it crosses a verse or sentence boundary; check the
-  benchmark (`bench/sia`) before and after.
+Every change to `services/sia.ts` is measured with `bench/sia` before and after (the nine test
+sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine checks in
+`e2e/unit_services.ts`.
+- **SIA: short stretches that do not correspond inside a match.** Cuts need ten steps in a row
+  without a correspondence. A shorter stretch stays: "quod factum est" against "De vita" between
+  two quotations, or a phrase of one verse set against a similar phrase of the next. Mark such
+  steps in the aligned view (they are `x`, `a`, `b` in the path) and consider cutting at α's
+  verse ends when the steps on both sides of the boundary are of this kind.
+- **SIA: second pass at its own level.** At E ≤ 0.01 it adds three matches in the two real pairs,
+  at E ≤ 1 nineteen in Mark, all correct. A looser level for this pass alone, or a false
+  discovery rate over its candidates, would use what it finds; it needs a gold with more than
+  verse numbers to be judged.
+- **SIA: weak pairs.** The planted pairs still missed are missed for want of significance (found
+  at E ≤ 1). Try evidence beyond the single alignment: a second weak alignment nearby in both
+  witnesses, or the order of the parallels.
+- **Aligned path, further uses**: an Excel sheet with the word alignment (now CSV and JSON
+  only); the kinds of step as colours in the parallel reader; the apparatus built from the
+  path instead of a second alignment of the passage; TEI `<link>`s for the pairs of the path.
+- **Small witnesses**: for a few hundred words the fitted decay of the chance scores is steep
+  (λ above 1 per bit) and the level is reached at about 16 bits. Check the calibration of the
+  null for short texts against planted pairs of that size.
 - The network graph lays out afresh for every filter change; keep positions of nodes that stay.
 - `buildAlignments` for small inputs links every equal word pair of the two witnesses; restrict
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.11.0 (2026-12-11): SIA — cuts where ten steps match nothing, edges trimmed at cuts, no
+  overlapping matches (nothing lost where regions meet), second pass between neighbouring
+  parallels; the aligned path of every match (word by word in the match details, CSV, JSON;
+  index and word links read from it); commentary test set and ablations. This settles the
+  earlier item "alignment ends that hang on one frequent word": the quotation of John 1:3 in
+  the Latin example no longer begins a verse early.
 - 3.10.0 (2026-12-11): find in the texts and concordance; index locorum (verse by verse);
   link to a comparison; reference labels as citations, not text; right-to-left reader; notice
   after an update; overflow fixes found by the scan.

@@ -1,4 +1,5 @@
 import type { Match, Token } from '../types';
+import { matchPath, pathMaps } from './alignPath';
 import type { Passage } from './insights';
 import type { RefIndex } from './refs';
 import { joinWords } from './export/textDiff';
@@ -112,16 +113,31 @@ function splitByUnits(p: Passage, alpha: boolean, keyRef: RefIndex, keyLength: n
   const span = (m: Match) => {
     const la = Math.max(1, m.length || 1);
     const lb = Math.max(1, m.targetLength ?? la);
-    return alpha ? { s: m.sourcePosition, t: m.targetPosition, L: la, Lo: lb } : { s: m.targetPosition, t: m.sourcePosition, L: lb, Lo: la };
+    return alpha ? { s: m.sourcePosition, t: m.targetPosition, L: la, Lo: lb, m } : { s: m.targetPosition, t: m.sourcePosition, L: lb, Lo: la, m };
   };
-  /** Place in the other witness that a match gives its k-th word. */
-  const placeOf = (t: number, k: number, L: number, Lo: number) => t + Math.min(Lo - 1, Math.floor((k * Lo) / L));
+  /**
+   * Place in the other witness that a match gives its k-th word: read from its aligned path
+   * where it has one (SIA), otherwise along its diagonal.
+   */
+  const places = new Map<Match, Int32Array | null>();
+  const placeOf = (t: number, k: number, L: number, Lo: number, m?: Match) => {
+    if (m) {
+      let map = places.get(m);
+      if (map === undefined) {
+        const path = matchPath(m);
+        map = path ? (alpha ? pathMaps(m, path).aToB : pathMaps(m, path).bToA) : null;
+        places.set(m, map);
+      }
+      if (map && k < map.length) return map[k];
+    }
+    return t + Math.min(Lo - 1, Math.floor((k * Lo) / L));
+  };
 
   // 1. which units are entered, and the offset most proposals of a unit agree on
   const valid = new Uint8Array(U);
   const offsets: Map<number, number>[] = Array.from({ length: U }, () => new Map());
   for (const m of members) {
-    const { s, t, L, Lo } = span(m);
+    const { s, t, L, Lo, m: own } = span(m);
     let u = -1;
     let inUnit = 0;
     const close = () => {
@@ -136,7 +152,7 @@ function splitByUnits(p: Passage, alpha: boolean, keyRef: RefIndex, keyLength: n
         inUnit = 0;
       }
       inUnit++;
-      const off = placeOf(t, k, L, Lo) - (s + k);
+      const off = placeOf(t, k, L, Lo, own) - (s + k);
       offsets[u].set(off, (offsets[u].get(off) ?? 0) + m.similarity);
     }
     close();
@@ -164,11 +180,11 @@ function splitByUnits(p: Passage, alpha: boolean, keyRef: RefIndex, keyLength: n
   const bestBy = new Int32Array(n).fill(-1);
   for (let mi = 0; mi < members.length; mi++) {
     const m = members[mi];
-    const { s, t, L, Lo } = span(m);
+    const { s, t, L, Lo, m: own } = span(m);
     for (let k = 0; k < L; k++) {
       const x = s + k - ks;
       if (x < 0 || x >= n || !valid[unitOf[x]]) continue;
-      const at = placeOf(t, k, L, Lo);
+      const at = placeOf(t, k, L, Lo, own);
       const d = Math.abs(at - (s + k) - median[unitOf[x]]);
       if (d < dist[x] || (d === dist[x] && m.similarity > bestSim[x])) {
         dist[x] = d;

@@ -30,6 +30,16 @@ export interface Match {
   /** SIA: alignment score in bits and its E-value (chance alignments this strong expected). */
   score?: number;
   evalue?: number;
+  /**
+   * SIA: the aligned path from the first words of the match, one character per step —
+   * `=` same word, `~` similar word (spelling, learned correspondence), `x` different words set
+   * opposite each other, `a` a word of α alone, `b` a word of β alone, `2`/`3` two/three words
+   * of α written as one in β, `B`/`C` one word of α written as two/three in β.
+   */
+  ops?: string;
+  /** SIA: found in the second pass, between two neighbouring parallels; its E-value counts that
+   *  search only (the gaps between parallels), not the whole comparison. */
+  anchored?: boolean;
 }
 
 // Renamed 'passim' -> 'char-ngram', 'tracer' -> 'word-ngram'
@@ -47,6 +57,8 @@ export interface AnalysisConfig {
   significance?: number;
   /** SIA: learn word correspondences from the alignments and search again (default on). */
   learn?: boolean;
+  /** SIA: align the gaps between neighbouring parallels in a second pass (default on). */
+  anchored?: boolean;
   /** Collate line-initial reference labels ("1:3", "§ 5") as text. Default (absent): they are
    *  citations — shown as verse numbers, left out of the collation and of the token count. */
   labelsAsText?: boolean;
@@ -86,6 +98,8 @@ export interface AnalysisStats {
       rateU: number;
       passes?: number;
       learned?: { a: string; b: string; n: number; s: number }[];
+      /** Second pass between neighbouring parallels: gaps aligned, chance draws, alignments added, score needed. */
+      anchored?: { regions: number; cells: number; candidates: number; reported: number; nulls: number; scoreAtE: number };
     };
   };
 }

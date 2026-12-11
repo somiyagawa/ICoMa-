@@ -305,6 +305,7 @@ function sanitizeConfig(prev: AnalysisConfig, c: Partial<AnalysisConfig>): Analy
     scriptMode: SCRIPT_MODES.includes(c.scriptMode as AnalysisConfig['scriptMode']) ? (c.scriptMode as AnalysisConfig['scriptMode']) : prev.scriptMode,
     significance: (SIA_LEVELS as readonly number[]).includes(c.significance as number) ? (c.significance as number) : prev.significance,
     learn: typeof c.learn === 'boolean' ? c.learn : prev.learn,
+    anchored: typeof c.anchored === 'boolean' ? c.anchored : prev.anchored,
     // absent: line-initial reference labels are citations (the default)
     labelsAsText: c.labelsAsText === true ? true : undefined,
     // a package without a profile was collated without one
@@ -391,7 +392,7 @@ const App: React.FC = () => {
   const [sourceText, setSourceText] = useState(() => INITIAL_SHARE.state?.a ?? '');
   const [targetText, setTargetText] = useState(() => INITIAL_SHARE.state?.b ?? '');
   const [config, setConfig] = useState<AnalysisConfig>(() => {
-    let base: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01, learn: true };
+    let base: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01, learn: true, anchored: true };
     // the last settings used in this browser
     try {
       const saved = localStorage.getItem('icoma-config');
@@ -1984,8 +1985,9 @@ const App: React.FC = () => {
                   </div>
                   {config.algorithm === 'sia' ? (
                     <div data-testid="sia-controls">
-                      <div className="flex items-center gap-4">
-                        <div className="flex-1">
+                      {/* the two options move below the level when the card is too narrow for both */}
+                      <div className="flex flex-wrap items-end gap-x-4 gap-y-2.5">
+                        <div className="flex-1 min-w-[10.5rem]">
                           <label className="block text-[0.75rem] font-bold text-academic-blue uppercase mb-1.5" htmlFor="sia-level">
                             {tx(lang, 'sia.level')}
                           </label>
@@ -2004,10 +2006,22 @@ const App: React.FC = () => {
                             ))}
                           </select>
                         </div>
-                        <label className="flex items-center gap-1.5 text-[0.75rem] text-gray-600 pt-5 cursor-pointer select-none" title={tx(lang, 'sia.learn.title')}>
-                          <input type="checkbox" data-testid="sia-learn" checked={config.learn !== false} onChange={e => setConfig({ ...config, learn: e.target.checked })} className="accent-academic-gold" />
-                          {tx(lang, 'sia.learn')}
-                        </label>
+                        <div className="flex flex-col gap-1.5 min-w-0 pb-0.5">
+                          <label className="flex items-center gap-1.5 text-[0.75rem] text-gray-600 cursor-pointer select-none" title={tx(lang, 'sia.learn.title')}>
+                            <input type="checkbox" data-testid="sia-learn" checked={config.learn !== false} onChange={e => setConfig({ ...config, learn: e.target.checked })} className="accent-academic-gold shrink-0" />
+                            {tx(lang, 'sia.learn')}
+                          </label>
+                          <label className="flex items-center gap-1.5 text-[0.75rem] text-gray-600 cursor-pointer select-none" title={tx(lang, 'sia.anchored.title')}>
+                            <input
+                              type="checkbox"
+                              data-testid="sia-anchored"
+                              checked={config.anchored !== false}
+                              onChange={e => setConfig({ ...config, anchored: e.target.checked })}
+                              className="accent-academic-gold shrink-0"
+                            />
+                            {tx(lang, 'sia.anchored.opt')}
+                          </label>
+                        </div>
                       </div>
                       <p className="text-[0.6875rem] leading-snug text-gray-500 mt-1">{tx(lang, 'sia.level.note')}</p>
                     </div>
@@ -2698,6 +2712,17 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.11.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>A stronger SIA — matches that end where the parallel ends</strong>: a match no longer carries words that merely stand beside the parallel. An alignment is cut where ten or more words in a row match nothing, and words without a counterpart at a cut are left out. In a test of a commentary that quotes Mark (217 quotations among other text), 93 % of the reported words belong to a quotation (before: 74 %), with 99.8 % of the quoted words found.</li>
+                  <li><strong>No overlapping matches, no lost words</strong>: where two search regions met, the same words could be reported twice with different limits, or a short piece could be dropped. Of two matches that share words, the stronger now stands whole and the other keeps what lies outside it (Sahidic against Bohairic Mark: 30 pairs of overlapping matches before, none now). More of the parallel text is found as a result: in 1 Corinthians, Sahidic against Bohairic, 91.8 → 93.7 % of the verse correspondences (F1 0.950 → 0.960; Mark 0.901 → 0.903).</li>
+                  <li><strong>Second pass between neighbouring parallels</strong>: the gaps between parallels that follow each other in both witnesses are aligned in full and tested with a significance of their own, so that a parallel too weak for the search of everything against everything can still be found. At the default level it adds little (Mark and 1 Corinthians: three alignments, all in the right verse). Such matches are marked “second pass”; the pass can be turned off under <strong>Advanced</strong>.</li>
+                  <li><strong>Word by word</strong>: the match details show how SIA set the words against each other — the same word, a similar one (spelling or a learned correspondence), different words, a word only one witness has, words divided differently. The same table can be exported (Export → <strong>CSV · word alignment</strong>, also in the research package; the path is in the JSON). The index locorum and the word links of the reader follow this alignment exactly instead of estimating places along the diagonal.</li>
+                  <li>Reports describe how alignments are cut and the second pass; CSV and Excel add a <code>pass</code> column when the second pass found something. Run time is unchanged within measurement noise (the benchmark pairs about 3 s, 100,000 × 100,000 words about 12 s).</li>
+                  <li>On phones the match details keep the review buttons and the close button inside the window in every interface language (German and Italian at a larger interface size did not); the score on the E-value chip has more contrast.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.10.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

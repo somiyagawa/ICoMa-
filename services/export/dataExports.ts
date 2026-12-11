@@ -3,10 +3,11 @@
  * finding, CSV files and a complete JSON document. These always carry every row
  * in scope (the printed reports show only the top of each list).
  */
-import type { Match } from '../../types';
+import type { Match, Token } from '../../types';
 import type { DiffUnit } from './textDiff';
 import { agreement, joinWords } from './textDiff';
 import { aiCategory, tokenText, type ReportModel } from './reportModel';
+import { matchPath, type StepKind } from '../alignPath';
 import { buildXlsx, type SheetSpec } from './xlsx';
 import { matchRefs } from '../refs';
 import { matchKey } from '../review';
@@ -60,10 +61,13 @@ export function matchesCSV(model: ReportModel): string {
   const pid = passageOf(model);
   const sig = hasSig(model);
   const x = extras(model);
+  // SIA's second pass (between neighbouring parallels) has a significance of its own
+  const passes = model.matches.some(m => m.anchored);
   return toCSV(
     [
       'rank', 'similarity', 'alpha_start', 'alpha_end', 'beta_start', 'beta_end', 'length_tokens', 'passage', 'alpha_text', 'beta_text',
       ...(sig ? ['e_value', 'score_bits'] : []),
+      ...(passes ? ['pass'] : []),
       ...(x.refs ? ['alpha_ref', 'beta_ref'] : []),
       ...(x.reviewed ? ['verdict', 'note'] : []),
     ],
@@ -79,10 +83,49 @@ export function matchesCSV(model: ReportModel): string {
       m.sourcePhrase,
       m.targetPhrase,
       ...(sig ? [m.evalue !== undefined ? m.evalue.toExponential(2) : '', m.score ?? ''] : []),
+      ...(passes ? [m.anchored ? 2 : 1] : []),
       ...(x.refs ? [x.ref(m).a ?? '', x.ref(m).b ?? ''] : []),
       ...(x.reviewed ? [x.verdict(m), x.note(m)] : []),
     ])
   );
+}
+
+/** The matches that carry an aligned path (SIA). */
+export const hasPaths = (model: ReportModel) => model.matches.some(m => !!m.ops);
+
+const RELATION: Record<StepKind, string> = { same: 'same', similar: 'similar', different: 'different', alphaOnly: 'alpha_only', betaOnly: 'beta_only', division: 'division' };
+
+/**
+ * Word alignment: one row for every step of every match's aligned path — which word of α
+ * stands against which word of β, and how they relate. `match` is the rank in the match table.
+ */
+export function alignmentCSV(model: ReportModel): string {
+  const { tokensA, tokensB } = model.result;
+  const refs = !!(model.refA || model.refB);
+  const rows: (string | number)[][] = [];
+  const span = (from: number, to: number) => (to < from ? '' : to === from ? String(from + 1) : `${from + 1}–${to + 1}`);
+  const words = (tokens: readonly Token[], from: number, to: number) => {
+    const out: string[] = [];
+    for (let k = from; k <= to && k < tokens.length; k++) out.push(tokens[k].text);
+    return out.join(' ');
+  };
+  model.matches.forEach((m, i) => {
+    const path = matchPath(m);
+    if (!path) return;
+    path.forEach((st, k) => {
+      rows.push([
+        i + 1,
+        k + 1,
+        RELATION[st.kind],
+        span(st.a0, st.a1),
+        words(tokensA, st.a0, st.a1),
+        span(st.b0, st.b1),
+        words(tokensB, st.b0, st.b1),
+        ...(refs ? [st.a1 >= st.a0 ? model.refA?.of(st.a0) ?? '' : '', st.b1 >= st.b0 ? model.refB?.of(st.b0) ?? '' : ''] : []),
+      ]);
+    });
+  });
+  return toCSV(['match', 'step', 'relation', 'alpha_token', 'alpha_word', 'beta_token', 'beta_word', ...(refs ? ['alpha_ref', 'beta_ref'] : [])], rows);
 }
 
 export function passagesCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
@@ -185,6 +228,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
   const pid = passageOf(model);
   const sig = hasSig(model);
   const x = extras(model);
+  const passes = model.matches.some(m => m.anchored);
   const sheets: SheetSpec[] = [];
 
   // 1 · Summary (key–value, not a table)
@@ -218,6 +262,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: `α · ${model.witnessA}`, width: 48 },
       { header: `β · ${model.witnessB}`, width: 48 },
       ...(sig ? [{ header: t('lbl.evalue'), width: 11 }, { header: t('lbl.score'), width: 11, kind: 'dec' as const }] : []),
+      ...(passes ? [{ header: t('lbl.pass'), width: 8, kind: 'int' as const }] : []),
       ...(x.refs ? [{ header: 'α ref.', width: 12 }, { header: 'β ref.', width: 12 }] : []),
       ...(x.reviewed ? [{ header: t('lbl.verdict'), width: 11 }, { header: t('lbl.note'), width: 40, kind: 'wrap' as const }] : []),
     ],
@@ -233,6 +278,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       m.sourcePhrase,
       m.targetPhrase,
       ...(sig ? [m.evalue, m.score] : []),
+      ...(passes ? [m.anchored ? 2 : 1] : []),
       ...(x.refs ? [x.ref(m).a ?? '', x.ref(m).b ?? ''] : []),
       ...(x.reviewed ? [x.verdict(m) ? t(`lbl.v.${x.verdict(m)}`) : '', x.note(m)] : []),
     ]),
@@ -420,6 +466,12 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
     generator: { name: 'ICoMa — Intertextuality Collation Machine', version: model.version, url: 'https://i-co-ma.vercel.app' },
     generated: model.generated.toISOString(),
     positions: '1-based token indices; end inclusive',
+    ...(hasPaths(model)
+      ? {
+          path:
+            "matches[].path: the aligned path, one character per step from the first word of the match — '=' same word, '~' similar word (spelling or learned correspondence), 'x' different words set opposite each other, 'a' word of α alone, 'b' word of β alone, '2'/'3' two/three words of α against one of β, 'B'/'C' one word of α against two/three of β",
+        }
+      : {}),
     witnesses: model.witnessRows.map(w => ({ siglum: w.tag, name: w.name, tokens: w.tokens, characters: w.chars })),
     settings: model.config,
     engine: model.result.stats.engine ?? null,
@@ -442,6 +494,8 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
       alpha: { start: m.sourcePosition + 1, end: m.sourcePosition + L(m), text: m.sourcePhrase },
       beta: { start: m.targetPosition + 1, end: m.targetPosition + LB(m), text: m.targetPhrase },
       ...(m.evalue !== undefined ? { eValue: m.evalue, scoreBits: m.score } : {}),
+      ...(m.anchored ? { pass: 2 } : {}),
+      ...(m.ops ? { path: m.ops } : {}),
       ...(x.refs ? { refs: { alpha: x.ref(m).a ?? null, beta: x.ref(m).b ?? null } } : {}),
       ...(x.reviewed && (x.verdict(m) || x.note(m)) ? { review: { verdict: x.verdict(m) || null, note: x.note(m) || null } } : {}),
     })),

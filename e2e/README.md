@@ -11,6 +11,7 @@ python3 e2e/ui_r10_readability.py     /tmp/e2e-r10 http://127.0.0.1:3000/
 python3 e2e/ui_r11_review_refs.py     /tmp/e2e-r11 http://127.0.0.1:3000/
 python3 e2e/ui_r12_menus_in_window.py  /tmp/e2e-r12 http://127.0.0.1:3000/
 python3 e2e/ui_r13_find_index_share.py /tmp/e2e-r13 http://127.0.0.1:3000/
+python3 e2e/ui_r14_aligned_path.py     /tmp/e2e-r14 http://127.0.0.1:3000/
 ```
 
 Each script prints a JSON object; `FAILS` lists the checks that did not pass (empty when
@@ -24,12 +25,16 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 | `ui_r11_review_refs.py` | review workflow (verdicts, notes, filter, keys, persistence, exports, package round-trip), line/verse references, undo for Clear, network label collisions |
 | `ui_r12_menus_in_window.py` | menus and panels (Display, Examples, palette, History, Export, inspector, selection bar) stay inside the window at laptop, tablet and phone sizes and at 125 % interface size; result views visible on phones; axe-core on the phone layout |
 | `ui_r13_find_index_share.py` | find in the texts (words, phrases, wildcards, marks, keys, blocks not yet drawn), concordance (rows, references, jump, CSV), index locorum (view, by α / by β, copy, CSV, reports, workbook, package), link to a comparison (copy, open on a first visit, settings and review, way back to one's own texts, damaged, too long, pasted into the open app), notice after an update, axe-core, phone layout; reference labels as citations (verse numbers in the reader, the option and the switch, search by reference, report, TEI milestones, verdicts carried over, package and link); index verse by verse; right-to-left witnesses |
+| `ui_r14_aligned_path.py` | SIA's aligned path word by word in the match inspector (kinds of step, ends, legend, words alone), the word-alignment table (CSV, agreement with the match table, references, package, JSON path), no path for the other methods, the second pass (summary, `pass` column, mark on the match, option, reports, remembered setting), matches that do not overlap, right-to-left witnesses, the six other interface languages, axe-core on the inspector, phone layout |
 
 ## Unit checks (no browser)
 
 `e2e/unit_services.ts` checks the services behind the search, the references and their labels
 (left out of the collation by every engine), the index locorum (also verse by verse), the review
-(positions with and without labels) and the link to a comparison. It is bundled with esbuild
+(positions with and without labels), the link to a comparison, and the aligned path of SIA's
+matches: reading the path, what every SIA result must satisfy (a path that fits the match, ends
+that correspond, no overlap, no long stretch without a correspondence), the cut between two
+parallels, the second pass, and index places taken from the path. It is bundled with esbuild
 (installed with Vite) and run with Node:
 
 ```bash

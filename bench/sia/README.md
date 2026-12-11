@@ -27,12 +27,21 @@ python3 prepare_clean.py && node clean.cjs clean_cop_in.json clean_cop_out.json 
 
 # 5. sets (test: syn-*, grc-*, real-*; development: dev-*, gdev-*)
 pip install regex && python3 gen_benchmark.py
+#    commentary sets (added in 3.11): α = Sahidic Mark, β quotes every third verse between sentences of Shenoute and Besa
+python3 gen_commentary.py 11 syn-commentary && python3 gen_commentary.py 7 dev-commentary
 
 # 6. run: node run.cjs <engine> <sets> <algorithms> <windows> <thresholds> [JSON options]
 node run.cjs engine.cjs syn-medium,real-mark sia 4 0
 node run.cjs engine.cjs syn-medium,real-mark levenshtein,coptic-aware 4,6 50,60,70
 ```
 
-Each line of output is one run, giving recall, precision, F1, the number of passages and the time.
+Each line of output is one run, giving recall, precision, F1, the number of passages and the time. For the synthetic and commentary sets `tR`, `tP` and `tF1` are the same measures counted in words: the share of the planted words that lie in a passage on their pair, and the share of the reported words that belong to a planted pair.
 
 `results/`: `base_*.jsonl` are the existing measures (all windows and thresholds); `sia_final*.jsonl` are SIA as released (with and without learned correspondences and merge moves); `sia.jsonl` holds further ablations (E-value levels, nomina sacra, bigram null, one null replicate) run with the release candidate; `grid.jsonl` is the parameter search on the development sets; `summary.json` collects the table in `docs/SIA.md`.
+
+Version 3.11.0 (cuts, no overlap, second pass): `sia_3.11.jsonl` holds SIA and its ablations on the nine test sets and the commentary set (`variant`: full, no-second-pass, no-trimming, no-bridge-cut, no-trimming-no-bridge-cut, no-learning, no-merge, no-nomina-sacra, bigram-null, one-null, E0.1, E0.001); `sia_3.10_reference.jsonl` is version 3.10.0 on the commentary set and the two real pairs, for comparison. The ablations are run with the options of `run.cjs`, for example
+
+```bash
+node run.cjs engine.cjs real-mark,syn-commentary sia 4 0 '{"opts":{"sia":{"anchored":false}}}'   # without the second pass
+node run.cjs engine.cjs real-mark,syn-commentary sia 4 0 '{"opts":{"sia":{"trim":0,"bridge":0}}}' # cuts as in 3.10
+```

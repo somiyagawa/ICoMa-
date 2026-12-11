@@ -1,12 +1,13 @@
 /**
- * Unit checks of the services behind the reader's search, the references, the index locorum
- * and the link to a comparison. No browser needed:
+ * Unit checks of the services behind the reader's search, the references, the index locorum,
+ * the link to a comparison, and the aligned path of SIA's matches. No browser needed:
  *
  *   npx esbuild e2e/unit_services.ts --bundle --format=esm --platform=node --outfile=/tmp/icoma-unit.mjs && node /tmp/icoma-unit.mjs
  *
  * Prints a JSON object; FAILS is empty when every check passed (exit code 1 otherwise).
  */
 import { deflateSync } from 'fflate';
+import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPath';
 import { collate, tokenize } from '../services/collationEngine';
 import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import { buildPassages } from '../services/insights';
@@ -241,6 +242,165 @@ eq('reviews-collision', remapReviews({ '0+6:3+4': { v: 'no', t: 1 }, '2+4:3+4': 
 eq('reviews-store-key', [reviewStoreKey('a', 'b', true) === reviewStoreKey('a', 'b', false) + '~L', reviewStoreKey('a', 'b', false) === reviewStoreKey('a', 'c', false)], [true, false]);
 // the link says which way its review counts
 eq('link-label-free', [decodeShare(encodeShare({ ...st, x: 1 }))!.x, decodeShare(enc)!.x, decodeShare(encodeShare({ ...st, x: 2 as never }))!.x], [1, undefined, undefined]);
+
+// ── the aligned path of a match (SIA) ──
+// one character per step: = same, ~ similar, x different, a/b a word one witness has alone,
+// 2 two words of α against one of β, B one word of α against two of β
+const pm = { ops: '=~xab2B', sourcePosition: 10, targetPosition: 20, length: 7, targetLength: 7 };
+const pathSteps = matchPath(pm)!;
+eq('path-steps', pathSteps.map(st => `${st.kind}:${st.a0}-${st.a1}/${st.b0}-${st.b1}`), [
+  'same:10-10/20-20',
+  'similar:11-11/21-21',
+  'different:12-12/22-22',
+  'alphaOnly:13-13/23-22',
+  'betaOnly:14-13/23-23',
+  'division:14-15/24-24',
+  'division:16-16/25-26',
+]);
+eq('path-kinds', countKinds(pathSteps), { same: 1, similar: 1, different: 1, alphaOnly: 1, betaOnly: 1, division: 2 });
+// words that merely stand opposite each other are not linked unless asked for
+eq('path-links', pathLinks(pathSteps).map(l => `${l.a}-${l.b}`), ['10-20', '11-21', '14-24', '15-24', '16-25', '16-26']);
+eq('path-links-with-different', pathLinks(pathSteps, true).map(l => `${l.a}-${l.b}`).includes('12-22'), true);
+// every word has a place in the other witness; a word alone takes the place of its neighbour
+eq('path-maps', [Array.from(pathMaps(pm, pathSteps).aToB), Array.from(pathMaps(pm, pathSteps).bToA)], [
+  [20, 21, 22, 22, 24, 24, 25],
+  [10, 11, 12, 12, 14, 16, 16],
+]);
+const lead = { ops: 'a=', sourcePosition: 0, targetPosition: 5, length: 2, targetLength: 1 };
+eq('path-maps-leading-word', Array.from(pathMaps(lead, matchPath(lead)!).aToB), [5, 5]);
+// a path that does not end where the match ends, or that cannot be read, is no path
+eq('path-misfit', [matchPath({ ...pm, length: 8 }), matchPath({ ...pm, targetLength: 6 }), matchPath({ ...pm, ops: '=?=' }), matchPath({ ...pm, ops: undefined })], [null, null, null, null]);
+
+// what every SIA result must satisfy
+const overlapping = (ms: Match[]) => {
+  let n = 0;
+  for (let i = 0; i < ms.length; i++)
+    for (let j = i + 1; j < ms.length; j++) {
+      const x = ms[i];
+      const y = ms[j];
+      const a = x.sourcePosition < y.sourcePosition + y.length && y.sourcePosition < x.sourcePosition + x.length;
+      const b = x.targetPosition < y.targetPosition + (y.targetLength ?? y.length) && y.targetPosition < x.targetPosition + (x.targetLength ?? x.length);
+      if (a && b) n++;
+    }
+  return n;
+};
+const sound = (ms: Match[]) => ({
+  matches: ms.length > 0,
+  // the path of every match fits its spans
+  paths: ms.every(mt => matchPath(mt) !== null),
+  // a match begins and ends with words that correspond
+  ends: ms.every(mt => !/^[ab]|[ab]$/.test(mt.ops ?? '')),
+  // no two matches share words on both sides
+  overlapping: overlapping(ms),
+  // no stretch of ten or more steps without a correspondence inside a match
+  bridges: ms.filter(mt => /[xab]{10,}/.test(mt.ops ?? '')).length,
+});
+const SOUND = { matches: true, paths: true, ends: true, overlapping: 0, bridges: 0 };
+const sia: AnalysisConfig = { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto', significance: 0.01 };
+const quoted = collate(verses, commentary, sia);
+eq('sia-sound-quotations', sound(quoted.matches), SOUND);
+eq('sia-sound-versions', sound(collate(verses, version, sia).matches), SOUND);
+// a quotation ends where the quotation ends: the commentator's own words around it are not in the match
+// ("et" after "deum" stands in both; "quod factum est" against "De vita" is a variant inside one parallel)
+eq(
+  'sia-quotations-clean',
+  quoted.matches.map(mt => `${mt.sourcePhrase} | ${mt.targetPhrase}`.toLowerCase()).sort(),
+  [
+    'et lux in tenebris lucet | et lux in tenebris lucet',
+    'in principio erat verbum et verbum erat apud deum et | in principio erat verbum et verbum erat apud deum et',
+    'omnia per ipsum facta sunt et sine ipso factum est nihil quod factum est in ipso vita erat et vita erat lux hominum | omnia per ipsum facta sunt et sine ipso factum est nihil de vita in ipso vita erat et vita erat lux hominum',
+  ]
+);
+// the other algorithms record no path
+eq('path-only-sia', collate(verses, commentary, lev).matches.some(mt => mt.ops !== undefined), false);
+
+// pseudo-text for the engine: verses of twelve words, repeatable
+const pseudo = (seed: number) => {
+  let st = seed >>> 0;
+  const rnd = () => (st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const syl = ['ka', 'to', 'mi', 'ne', 'su', 'ra', 'po', 'li', 've', 'du', 'gho', 'shi', 'ban', 'tor', 'mel', 'quin', 'zar', 'ost', 'ith', 'ump'];
+  const word = () => syl[Math.floor(rnd() * 20)] + syl[Math.floor(rnd() * 20)] + (rnd() < 0.5 ? syl[Math.floor(rnd() * 20)] : '');
+  const vocab = Array.from({ length: 300 }, word);
+  const pick = () => vocab[Math.min(299, Math.floor(Math.pow(rnd(), 2.2) * 300))];
+  return { rnd, word, pick };
+};
+// (1) unrelated text between two parallels belongs to neither: six sentences, fourteen other words between them
+{
+  const g = pseudo(5);
+  const sentences = Array.from({ length: 6 }, () => Array.from({ length: 12 }, g.pick));
+  const side = () => sentences.map(snt => [...snt, ...Array.from({ length: 14 }, g.word)].join(' ')).join('\n');
+  const a = side();
+  const b = side();
+  const r = collate(a, b, sia);
+  const lineA = buildRefIndex(a, r.tokensA)!;
+  const lineB = buildRefIndex(b, r.tokensB)!;
+  eq('sia-bridge-sound', sound(r.matches), SOUND);
+  eq(
+    'sia-bridge-cut',
+    r.matches.map(mt => [lineA.span(mt.sourcePosition, mt.length), lineB.span(mt.targetPosition, mt.targetLength ?? mt.length), mt.length, mt.similarity]).sort(),
+    Array.from({ length: 6 }, (_, k) => [`l. ${k + 1}`, `l. ${k + 1}`, 12, 100]).sort()
+  );
+}
+// (2) the second pass: verses of which every third is heavily reworded in β
+{
+  const g = pseudo(7);
+  const A: string[] = [];
+  const B: string[] = [];
+  for (let v = 0; v < 60; v++) {
+    const verse = Array.from({ length: 12 }, g.pick);
+    const share = v % 3 === 2 ? 0.55 : 0.06;
+    A.push(verse.join(' '));
+    B.push(verse.map(w => (g.rnd() < share ? g.pick() : w)).join(' '));
+  }
+  const a = A.join('\n');
+  const b = B.join('\n');
+  const both = collate(a, b, sia);
+  const first = collate(a, b, { ...sia, anchored: false });
+  const second = both.matches.filter(mt => mt.anchored);
+  const stats = both.stats.engine!.sia!.anchored!;
+  const verseOf = (pos: number) => Math.floor(pos / 12);
+  eq('sia-second-pass-sound', sound(both.matches), SOUND);
+  eq(
+    'sia-second-pass',
+    [second.length > 0, second.length === stats.reported, stats.regions > 0, second.every(mt => verseOf(mt.sourcePosition) === verseOf(mt.targetPosition))],
+    [true, true, true, true]
+  );
+  // switched off: nothing is marked, nothing is counted, and the first pass is what it was
+  const key = (mt: Match) => `${mt.sourcePosition}+${mt.length}:${mt.targetPosition}+${mt.targetLength ?? mt.length}`;
+  eq(
+    'sia-second-pass-off',
+    [first.matches.some(mt => mt.anchored), first.stats.engine!.sia!.anchored, first.matches.map(key).sort().join(' ') === both.matches.filter(mt => !mt.anchored).map(key).sort().join(' ')],
+    [false, undefined, true]
+  );
+}
+
+// the index reads the places from the path: words that β has alone are not counted to a verse of α
+{
+  const a = '1:1 alpha beta gamma delta\n1:2 epsilon zeta eta theta';
+  const b = 'alpha beta gamma delta\nunus duo tres quattuor\nepsilon zeta eta theta';
+  const ta = dropLabelTokens(a, tokenize(a)).tokens;
+  const tb = tokenize(b);
+  const mk = (ops?: string): Match => ({
+    sourceIndex: 0,
+    targetIndex: 0,
+    sourcePhrase: ta.map(t => t.text).join(' '),
+    targetPhrase: tb.map(t => t.text).join(' '),
+    sourcePosition: 0,
+    targetPosition: 0,
+    similarity: 80,
+    length: 8,
+    targetLength: 12,
+    ...(ops ? { ops } : {}),
+  });
+  const entries = (mt: Match) =>
+    buildIndexLocorum(buildPassages([mt]), ta, tb, buildRefIndex(a, ta), buildRefIndex(b, tb), 'alpha', 14, [mt]).map(e => [e.ref, e.parallels.map(x => x.ref).join('; ')]);
+  eq('index-places-from-path', entries(mk('====bbbb====')), [
+    ['1:1', 'l. 1'],
+    ['1:2', 'l. 3'],
+  ]);
+  // without a path the places are estimated along the diagonal, and take in the lines between
+  eq('index-places-estimated', entries(mk()).map(e => e[1] !== 'l. 1' && e[1] !== 'l. 3'), [true, true]);
+}
 
 const fails = Object.entries(ok).filter(([, v]) => v !== true);
 console.log(JSON.stringify({ checks: Object.keys(ok).length, FAILS: fails }, null, 1));

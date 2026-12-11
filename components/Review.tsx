@@ -60,7 +60,7 @@ export const ReviewControls: React.FC<{ m: Match; onVerdict?: (v: Verdict | unde
     <div className="flex flex-col gap-2" data-testid="review-controls">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[0.75rem] font-bold uppercase tracking-wider text-slate-600 mr-1">{L('rv.title')}</span>
-        <div role="radiogroup" aria-label={L('rv.title')} className="inline-flex rounded-md border border-gray-200 overflow-hidden">
+        <div role="radiogroup" aria-label={L('rv.title')} className="inline-flex max-w-full rounded-md border border-gray-200 overflow-hidden">
           {VERDICTS.map(v => {
             const on = r?.v === v;
             const s = VERDICT_STYLE[v];
@@ -77,7 +77,7 @@ export const ReviewControls: React.FC<{ m: Match; onVerdict?: (v: Verdict | unde
                   onVerdict?.(next);
                 }}
                 title={`${L(`rv.${v}`)} (${KEYS[v]})`}
-                className="px-3 py-1.5 text-[0.8125rem] font-semibold border-r last:border-r-0 border-gray-200 transition-colors flex items-center gap-1.5"
+                className="px-2 sm:px-3 py-1.5 text-[0.8125rem] font-semibold border-r last:border-r-0 border-gray-200 transition-colors flex items-center gap-1.5 whitespace-nowrap"
                 style={on ? { color: s.fg, background: s.bg } : { color: '#475569', background: '#fff' }}
               >
                 <span aria-hidden="true">{s.icon}</span>

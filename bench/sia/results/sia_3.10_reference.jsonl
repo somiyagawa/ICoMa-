@@ -1,0 +1,3 @@
+{"variant":"3.10.0","set":"syn-commentary","algo":"sia","w":4,"t":0,"ms":2925,"matches":261,"R":1,"P":0.824,"F1":0.903,"tR":0.992,"tP":0.739,"tF1":0.847,"passages":261}
+{"variant":"3.10.0","set":"real-mark","algo":"sia","w":4,"t":0,"ms":2780,"matches":371,"R":0.841,"P":0.97,"F1":0.901,"passages":341}
+{"variant":"3.10.0","set":"real-1cor","algo":"sia","w":4,"t":0,"ms":2685,"matches":209,"R":0.918,"P":0.984,"F1":0.95,"passages":192}

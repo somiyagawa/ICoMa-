@@ -51,7 +51,32 @@
   "grc-light": 1,
   "grc-medium": 1,
   "grc-heavy": 0.983,
+  "real-mark": 0.903,
+  "real-1cor": 0.96
+ },
+ "sia_3.6-3.10": {
+  "syn-light": 0.994,
+  "syn-medium": 0.994,
+  "syn-heavy": 0.981,
+  "syn-reseg": 0.974,
+  "grc-light": 1,
+  "grc-medium": 1,
+  "grc-heavy": 0.983,
   "real-mark": 0.901,
   "real-1cor": 0.95
+ },
+ "commentary": {
+  "3.10": {
+   "P": 0.824,
+   "tR": 0.992,
+   "tP": 0.739,
+   "tF1": 0.847
+  },
+  "3.11": {
+   "P": 0.818,
+   "tR": 0.998,
+   "tP": 0.931,
+   "tF1": 0.964
+  }
  }
 }

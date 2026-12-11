@@ -178,6 +178,11 @@ const en: Dict = {
   "lbl.labels": "References at line start",
   "labels.cited": "citations, left out of the collation (α: {a} tokens, β: {b} tokens)",
   "labels.text": "collated as text",
+  "meth.sia.4": "Reporting: an alignment is given in pieces. It is cut where one witness has four or more words the other lacks, or where ten or more words in a row match nothing; words beside such a cut that match nothing are left out. Of two pieces that share words, the stronger stands whole and the other keeps what lies outside it.",
+  "meth.sia.5": "Second pass: the {g} gaps between neighbouring parallels were aligned in full. The same stretches of α were also aligned with words drawn at random from β ({k} times), which gives this pass a significance of its own. It added {n} alignments (score ≥ {s} bits); their E-values count chance alignments in these gaps only.",
+  "lbl.anchored": "Second pass between neighbouring parallels",
+  "lbl.pass": "Pass",
+  "sum.sia2": "A second pass between neighbouring parallels added {n} more (in {g} gaps; a score of at least {s} bits there).",
 };
 
 const ja: Dict = {
@@ -349,6 +354,11 @@ const ja: Dict = {
   "lbl.labels": "行頭の章節番号など",
   "labels.cited": "箇所の表示として扱い、照合から除外（α: {a} トークン、β: {b} トークン）",
   "labels.text": "語として照合",
+  "meth.sia.4": "報告の単位：アラインメントは断片に分けて報告する。一方の証本に他方にない語が 4 語以上続く箇所、および対応する語のない語が 10 語以上続く箇所で分割し、分割点に接する対応のない語は断片に含めない。語を共有する 2 つの断片については、強い方をそのまま残し、他方はその外側の部分だけを残す。",
+  "meth.sia.5": "第 2 パス：隣り合う並行箇所のあいだの {g} か所を全面的に整列した。同じ α の範囲を β から無作為に取った語とも整列し（{k} 回）、このパス固有の有意性を定めた。これにより {n} 件のアラインメントが加わった（スコア {s} ビット以上）。これらの E 値は、この隙間の中で偶然に生じるアラインメントの期待数である。",
+  "lbl.anchored": "隣り合う並行箇所のあいだの第 2 パス",
+  "lbl.pass": "パス",
+  "sum.sia2": "隣り合う並行箇所のあいだを探索する第 2 パスにより、さらに {n} 件が加わった（隙間 {g} か所、そこではスコア {s} ビット以上）。",
 };
 
 const zh: Dict = {
@@ -515,6 +525,11 @@ const zh: Dict = {
   "lbl.labels": "行首的章节标号",
   "labels.cited": "作为定位标记，不参与校勘（α：{a} 个词元，β：{b} 个词元）",
   "labels.text": "作为正文校勘",
+  "meth.sia.4": "报告方式：比对分段报告。当一方有四个以上的词为另一方所无，或连续十个以上的词无一对应时，在该处切分；切分处两侧不对应的词不计入片段。两个片段有共同词语时，较强者完整保留，另一个只保留其外侧部分。",
+  "meth.sia.5": "第二遍：对相邻平行段落之间的 {g} 处空隙作完整比对。同样的 α 片段还与从 β 随机抽取的词比对（{k} 次），由此为这一遍确定其自身的显著性；新增 {n} 处比对（得分不低于 {s} 比特）。其 E 值仅指这些空隙内偶然比对的期望数。",
+  "lbl.anchored": "相邻平行段落之间的第二遍",
+  "lbl.pass": "遍次",
+  "sum.sia2": "在相邻平行段落之间进行的第二遍搜索另得 {n} 处（空隙 {g} 处，其中得分不低于 {s} 比特）。",
 };
 
 const ko: Dict = {
@@ -681,6 +696,11 @@ const ko: Dict = {
   "lbl.labels": "행 첫머리의 장절 번호 등",
   "labels.cited": "위치 표시로 다루어 대조에서 제외(α: 토큰 {a}개, β: 토큰 {b}개)",
   "labels.text": "낱말로 대조",
+  "meth.sia.4": "보고 방식: 정렬은 조각으로 나누어 보고한다. 한쪽 증거 텍스트에 다른 쪽에 없는 낱말이 네 개 이상 이어지는 곳, 또는 대응하는 낱말이 없는 낱말이 열 개 이상 이어지는 곳에서 나누며, 그 자리에 접한 대응 없는 낱말은 조각에 넣지 않는다. 낱말을 함께 가진 두 조각 가운데 강한 쪽은 그대로 두고, 다른 쪽은 그 바깥 부분만 남긴다.",
+  "meth.sia.5": "두 번째 단계: 이웃한 병행 구절 사이의 틈 {g}곳을 전부 정렬하였다. 같은 α 구간을 β에서 무작위로 뽑은 낱말과도 정렬하여({k}회) 이 단계 고유의 유의성을 정하였다. 이로써 정렬 {n}건이 더해졌다(점수 {s}비트 이상). 이들의 E 값은 이 틈 안에서 우연히 생기는 정렬의 기대 수이다.",
+  "lbl.anchored": "이웃한 병행 구절 사이의 두 번째 단계",
+  "lbl.pass": "단계",
+  "sum.sia2": "이웃한 병행 구절 사이를 탐색하는 두 번째 단계에서 {n}건이 더해졌다(틈 {g}곳, 그 안에서 점수 {s}비트 이상).",
 };
 
 const de: Dict = {
@@ -847,6 +867,11 @@ const de: Dict = {
   "lbl.labels": "Stellenangaben am Zeilenanfang",
   "labels.cited": "dienen dem Zitieren, nicht kollationiert (α: {a} Token, β: {b} Token)",
   "labels.text": "als Text kollationiert",
+  "meth.sia.4": "Darstellung: Ein Alignment wird in Stücken berichtet. Es wird geteilt, wo ein Textzeuge vier oder mehr Wörter hat, die dem anderen fehlen, oder wo zehn oder mehr Wörter in Folge keine Entsprechung haben; Wörter ohne Entsprechung unmittelbar an einer solchen Schnittstelle bleiben außerhalb der Stücke. Von zwei Stücken, die Wörter gemeinsam haben, bleibt das stärkere ganz, vom anderen nur, was außerhalb liegt.",
+  "meth.sia.5": "Zweiter Durchgang: Die {g} Lücken zwischen benachbarten Parallelen wurden vollständig aligniert. Dieselben Abschnitte von α wurden außerdem mit zufällig aus β gezogenen Wörtern aligniert ({k}-mal); daraus ergibt sich eine eigene Signifikanz für diesen Durchgang. Hinzu kamen {n} Alignments (Score ≥ {s} Bit); ihre E-Werte zählen nur Zufallsalignments in diesen Lücken.",
+  "lbl.anchored": "Zweiter Durchgang zwischen benachbarten Parallelen",
+  "lbl.pass": "Durchgang",
+  "sum.sia2": "Ein zweiter Durchgang zwischen benachbarten Parallelen ergab {n} weitere (in {g} Lücken; dort ein Score von mindestens {s} Bit).",
 };
 
 const la: Dict = {
@@ -1013,6 +1038,11 @@ const la: Dict = {
   "lbl.labels": "Numeri versibus praefixi",
   "labels.cited": "locos indicant, non collati (α: {a} vocabula, β: {b} vocabula)",
   "labels.text": "ut textus collati",
+  "meth.sia.4": "De relatione: congruentia per partes refertur. Dividitur ubi alter testis quattuor vel plura verba habet quae alteri desunt, vel ubi decem vel plura verba continua nihil congruum habent; verba incongrua iuxta talem divisionem posita partibus non adnumerantur. Duarum partium quae verba communia habent fortior integra manet, alterius id tantum quod extra illam est.",
+  "meth.sia.5": "Transitus secundus: {g} intervalla inter locos parallelos vicinos tota collata sunt. Eadem spatia testis α cum verbis ex β forte sumptis etiam collata sunt ({k} vicibus), unde huic transitui sua significatio constat. Accesserunt {n} congruentiae (aestimatio ≥ {s} bit); earum valores E congruentias fortuitas in his intervallis tantum numerant.",
+  "lbl.anchored": "Transitus secundus inter locos parallelos vicinos",
+  "lbl.pass": "Transitus",
+  "sum.sia2": "Transitus secundus inter locos parallelos vicinos {n} praeterea addidit ({g} intervalla; ibi aestimatio saltem {s} bit).",
 };
 
 const it: Dict = {
@@ -1179,6 +1209,11 @@ const it: Dict = {
   "lbl.labels": "Numerazioni a inizio riga",
   "labels.cited": "servono a citare, escluse dalla collazione (α: {a} token, β: {b} token)",
   "labels.text": "collazionate come testo",
+  "meth.sia.4": "Presentazione: un allineamento è riportato a pezzi. Viene diviso dove un testimone ha quattro o più parole che mancano all'altro, o dove dieci o più parole di seguito non trovano corrispondenza; le parole senza corrispondenza accanto a un taglio restano fuori dai pezzi. Di due pezzi che hanno parole in comune, il più forte resta intero e dell'altro resta solo ciò che ne sta fuori.",
+  "meth.sia.5": "Secondo passaggio: i {g} intervalli tra paralleli vicini sono stati allineati per intero. Gli stessi tratti di α sono stati allineati anche con parole estratte a caso da β ({k} volte), il che dà a questo passaggio una significatività propria. Si sono aggiunti {n} allineamenti (punteggio ≥ {s} bit); i loro valori E contano solo gli allineamenti casuali in questi intervalli.",
+  "lbl.anchored": "Secondo passaggio tra paralleli vicini",
+  "lbl.pass": "Passaggio",
+  "sum.sia2": "Un secondo passaggio tra paralleli vicini ne ha aggiunti altri {n} (in {g} intervalli; lì un punteggio di almeno {s} bit).",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };
