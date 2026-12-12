@@ -20,7 +20,7 @@ import { getHelpContent, getAlgorithmHelp, getIntertextualityCategoryHelp } from
 import DiffView from './components/DiffView';
 import MatchGalleryList from './components/MatchGalleryList';
 import HistoryPanel from './components/HistoryPanel';
-import { HistorySession, saveSession } from './services/historyDB';
+import { HistorySession, pruneResults, saveSessionBounded } from './services/historyDB';
 import { runOnnxAnalysis, simpleTokenize, OnnxAnalysisProgress } from './services/onnxAnalysis';
 import OnboardingGuide from './components/OnboardingGuide';
 import MatchDetailModal from './components/MatchDetailModal';
@@ -604,7 +604,8 @@ const App: React.FC = () => {
         ? { summary: { matches: res.matches.length, meanSimilarity: res.stats.meanSimilarity, tokensA: res.tokensA.length, tokensB: res.tokensB.length } }
         : { result: compactForHistory(res) }),
     };
-    const write = () => saveSession(session).catch(e => console.warn('Auto-save failed:', e));
+    // the history keeps the newest results only (historyDB: RESULT_BUDGET); older sessions keep their texts
+    const write = () => saveSessionBounded(session).catch(e => console.warn('Auto-save failed:', e));
     const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     if (ric) ric(write, { timeout: 4000 });
     else setTimeout(write, 1500);
@@ -719,9 +720,10 @@ const App: React.FC = () => {
     if (!result) return;
     const label = `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`;
     try {
-      await saveSession({
+      await saveSessionBounded({
         timestamp: Date.now(),
         label,
+        kept: true, // saved by the reader: its result is never given up
         witnessAlphaName,
         witnessBetaName,
         sourceText,
@@ -735,6 +737,7 @@ const App: React.FC = () => {
       notify(t(lang, 'Session saved to history'), { label: t(lang, 'History'), run: () => setIsHistoryOpen(true) });
     } catch (err) {
       console.error('Failed to save session:', err);
+      notify(tx(lang, 'hist.saveFailed'), undefined, 9000, 'history-error');
     }
   }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, lang, reviews]);
 
@@ -1052,6 +1055,18 @@ const App: React.FC = () => {
     },
     [lang]
   );
+
+  // ── The history stays light: results beyond the budget are given up once the page is idle (3.13.1) ──
+  useEffect(() => {
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const prune = () => void pruneResults().catch(e => console.warn('[ICoMa] history: could not give up old results', e));
+    const id = ric ? ric(prune, { timeout: 10000 }) : window.setTimeout(prune, 4000);
+    return () => {
+      const cic = (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback;
+      if (ric && cic) cic(id);
+      else window.clearTimeout(id);
+    };
+  }, []);
 
   // ── A newer version than the one last seen in this browser: say so once, with the changelog a click away ──
   useEffect(() => {
@@ -2824,6 +2839,15 @@ const App: React.FC = () => {
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.1 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>A History that stays light</strong>: every collation is added to the History with its texts and its result, and the result of a comparison of two complete texts takes 3.5 to 5.5 MB. Until now the History kept every result for good and read all of them whenever it was opened: with thirty stored results the size of the Coptic Psalter’s (46,500 tokens each) it took about 2 s to open and held some 250 MB in the page for the rest of the visit. Now the newest results are kept (up to 200,000 tokens: four to six comparisons of complete texts, or hundreds of short ones); older sessions keep their texts, names, settings and reviews and are <strong>collated again when loaded</strong>, as very long witnesses already were. Sessions kept with <strong>Save</strong> and sessions with a review keep their results. In the same test the History opens in about 0.7 s and gives its memory back when it is closed (about 11 MB in the page instead of 250 MB).</li>
+                  <li>The History lists what it shows of each session and reads a session only when it is loaded; it marks sessions kept with Save, sessions with a review (“2 reviewed”) and sessions that will be collated again.</li>
+                  <li><strong>When the browser cannot store data</strong> (a private window, storage blocked for the site), the History says so instead of showing an empty list, and <strong>Save</strong> says that the session could not be kept and how to keep it (export a package). When the storage is full, the results of older sessions are given up and the session is saved.</li>
+                  <li>The History is now in the seven interface languages, names the witnesses α and β, and is a dialog for assistive technology: Esc closes it and the keyboard focus returns to where it was.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>SIA is faster, with the same results</strong>: on one core the complete examples take a fifth to a third less time — the Bohairic Gospels 2.9 s instead of 3.7 s, John in Tyndale and the King James 3.8 s instead of 5.5 s, the Coptic Psalter 5.1 s instead of 6.7 s, two texts of 111,000 words 6.7 s instead of 11.2 s (on the test machine; yours will differ). The alignment stores less for every cell, the shuffled comparisons keep no path that is never read, word divisions are tried only where first letters can agree, and similar words are looked up in a table instead of a list.</li>
@@ -3091,6 +3115,7 @@ const App: React.FC = () => {
 
       {/* History Panel */}
       <HistoryPanel
+        lang={lang}
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
         onLoadSession={handleLoadSession}

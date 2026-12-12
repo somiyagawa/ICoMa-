@@ -39,8 +39,11 @@ work, not by ease.
   shared source), in filters, statistics and exports.
 - **Parallels added by hand**: mark a stretch in α and one in β that the engine did not find;
   kept with the review, shown in the index and the exports as added by the reader.
-- **Review store**: one entry per way of counting tokens since 3.10.0; show in the History
-  which sessions carry a review, and offer to export or import all reviews of the browser.
+- **Review store**: one entry per way of counting tokens since 3.10.0. The History shows since 3.13.1 how
+  many matches a saved session has reviewed; still to do: export or import all reviews of the browser.
+- **Reviews that cannot be stored** (`services/review.ts`, `saveReviews`): when localStorage is full or
+  blocked, verdicts stay in memory for the visit without a word. Say so once (as the History does since
+  3.13.1) and point to a package export.
 
 ### Examples
 The complete texts are built by `scripts/examples/build_long_examples.py` from openly licensed
@@ -57,6 +60,16 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - **Learned pairs display**: in the English pair the list shows "sayde ~ sayd", although the King
   James text writes "said" (a class's first spelling may come from the other witness). Show the
   spelling each witness actually uses.
+
+### Robustness
+- **Collation failures** are shown with the browser's `alert()` (`App.tsx`, `performAnalysis`): an English
+  message from the worker in a blocking box. Show an in-app notice (`role="alert"`) in the interface
+  language, with "Try again" and, for very long texts, what to try (a smaller window, another method).
+- **History, a lighter list**: since 3.13.1 the list reads every session's texts (not results beyond the
+  budget). Entries in a store of their own would spare even that, but need a new database version; a tab
+  still open with an older version would block the upgrade (handle `blocked`/`blocking` first).
+- `e2e/__pycache__/icoma_helpers.cpython-313.pyc` is tracked by git and changes whenever the tests run;
+  run the tests with `PYTHONDONTWRITEBYTECODE=1`, or remove it from the repository and ignore `__pycache__/`.
 
 ### Layout
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
@@ -111,6 +124,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.1 (2026-12-12): the History stays light — results kept for the newest sessions only (200,000
+  tokens; Save and reviewed sessions keep theirs), older ones collated again when loaded; the list reads
+  what it shows (30 Psalter-size results: 2.3 s / 249 MB held → 0.7 s / 11 MB after closing); storage
+  that cannot be used or is full is handled and reported; the panel in seven languages and a dialog
+  (`e2e/ui_r18_history.py`, 39 checks).
 - 3.13.0 (2026-12-12): SIA faster on one core with identical results (origins as one key per
   cell, no traceback in null searches, a letter mask before merge moves, a hash table for
   neighbours, typed arrays for the ungapped pieces, chaining by diagonal, the neighbour table from

@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.1] - 2026-12-12
+### Fixed
+- **The History grew without bound and read everything it held whenever it was opened** (`services/historyDB.ts`, `components/HistoryPanel.tsx`).
+  - Every collation is saved to the History (IndexedDB) with its texts and its result, and every result was kept for good: with the engine's own output, one comparison of two complete texts takes 3.5 to 5.5 MB (Greek Gospels, John, Coptic Psalter; structured-clone size), so a few weeks of work with long texts reach hundreds of megabytes.
+  - Opening the History read every session, texts and results, into the page at once, and the panel kept them in memory for the rest of the visit, also when closed.
+  - Measured with thirty stored sessions whose results have the size of the Coptic Psalter's (46,500 tokens each), Chromium on the test machine, one run each: 3.13.0 took 2.3 s to open the list, and the page held 249 MB while it was open and 246 MB after it was closed; 3.13.1 takes 0.7 s, holds 61 MB while reading and 11 MB after closing.
+### Changed
+- **The newest results are kept, older sessions are collated again when loaded.**
+  - Walking from the newest session to the oldest, results are kept up to 200,000 tokens of both witnesses together (`RESULT_BUDGET`: four to six comparisons of the complete examples, or hundreds of short ones); older sessions give up their results and keep their texts, names, settings, AI analysis, review and a summary (matches, mean similarity, tokens).
+  - Loading such a session collates its texts again, as very long witnesses (more than 120,000 tokens) already were.
+  - Sessions kept with **Save** (marked `kept` from now on) and sessions that carry a review keep their results and are not counted.
+  - The walk runs once the page is idle after it opens and after every save; it stops where an earlier walk left off.
+- **The list reads what it shows.** Sessions are read sixteen at a time and reduced to their entries at once (`listSessions`); a session is read whole only when it is loaded (`getSession`), and renaming changes the record in the database without reading it into the page (`renameSession`). The list is emptied when the panel closes.
+- Each entry marks sessions kept with Save (“saved”), sessions with a review (“2 reviewed”) and sessions that will be collated again; a note under the list says how results are kept.
+- **The History in the seven interface languages**, with α and β for the witnesses (before: English only, S and T), dates in the interface language, and as a dialog (`role="dialog"`, `aria-modal`, named by its heading; Esc closes it and the focus returns to where it was; the buttons that show icons only are named).
+### Added
+- **When the browser cannot store data** (a private window, storage blocked for the site), the History says so (`role="alert"`) instead of “No sessions yet”, and **Save** says that the session could not be kept and how to keep it (Export → Everything in one file). A failed rename, deletion or clearing is reported in the panel.
+- **When the storage is full**, saving gives up the results of the other sessions (but those kept with Save or reviewed) and tries again, and if need be saves the session without its own result (`saveSessionBounded`).
+- **Tests.** `e2e/ui_r18_history.py` (39 checks): a history written by 3.13.0 (twelve sessions, results of 46,500 tokens) given up beyond the budget when the page is idle, newest first, with texts, settings and a summary kept; sessions kept with Save and reviewed sessions untouched; the list (entries, marks, counts from the summary, note), the dialog, axe-core, Esc and the focus, the memory given back after closing; rename and delete kept; a session without its result collated again when loaded, a stored one shown without collating; Save on top and marked; the six other interface languages; the phone (390 px); storage that cannot be used (the list and Save say so, the collation works); a full storage (the session saved, the other results given up).
+### Notes
+- Records written by earlier versions are read as they are; nothing is added to the database's structure (`icoma-history`, version 1), so a tab still open with an earlier version keeps working with it.
+
 ## [3.13.0] - 2026-12-12
 ### Changed
 - **SIA is faster on one core, with identical results** (`services/sia.ts`). What is aligned, scored and reported is unchanged; the work behind it is less.
