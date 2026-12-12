@@ -652,6 +652,14 @@ const en: Dict = {
   "hist.note": "The newest results are stored with their sessions. Older sessions keep their texts, settings and reviews and are collated again when loaded; sessions kept with Save keep their results.",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "The browser ran out of memory for these texts. Collate a smaller part at a time (a book, a few chapters), close other tabs, or choose “Very long texts, quick look” under “What are you comparing?”. Your texts are still here.",
+  "run.err.load": "A part of ICoMa could not be loaded — usually after an update of the site, or without a connection. Reload the page: your texts are kept as a draft and come back.",
+  "run.err.network": "Something the collation needs could not be downloaded (for the semantic method: the language model). Check the connection and try again.",
+  "run.err.generic": "Something went wrong in the collation. Try again; if it fails again, the details below help to report it (GitHub Issues).",
+  "run.retry": "Try again",
+  "run.reload": "Reload the page",
+  "run.details": "Details",
+  "rv.storeFailed": "Your verdicts cannot be kept in this browser (its storage is full or blocked): they last only until the page is closed. To keep them, export a package (Export → Everything in one file).",
 };
 
 const ja: Dict = {
@@ -1284,6 +1292,14 @@ const ja: Dict = {
   "hist.note": "新しい結果はセッションとともに保管されます。古いセッションはテクスト・設定・判定を残し、開くと照合し直します。「保存」したセッションは結果も残ります。",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "このテクストを処理するにはブラウザーのメモリが足りませんでした。一度に照合する範囲を小さくする（1 巻、数章など）、ほかのタブを閉じる、または「何を比べますか？」で「長大なテクストの概観」を選んでください。テクストはそのまま残っています。",
+  "run.err.load": "ICoMa の一部を読み込めませんでした。多くはサイトの更新の直後か、接続がないときです。ページを再読み込みしてください。テクストは下書きとして保存されており、元に戻ります。",
+  "run.err.network": "照合に必要なものをダウンロードできませんでした（意味ベースの手法では言語モデル）。接続を確かめて、もう一度お試しください。",
+  "run.err.generic": "照合の途中で問題が起きました。もう一度お試しください。再び失敗する場合は、下の詳細を添えて報告していただけると助かります（GitHub Issues）。",
+  "run.retry": "もう一度",
+  "run.reload": "ページを再読み込み",
+  "run.details": "詳細",
+  "rv.storeFailed": "このブラウザーでは判定を保管できません（保存領域がいっぱいか、ブロックされています）。判定はページを閉じるまでしか残りません。残すには、パッケージを書き出してください（出力 → すべてを 1 つのファイルに）。",
 };
 
 const zh: Dict = {
@@ -1915,6 +1931,14 @@ const zh: Dict = {
   "hist.note": "最新的结果随会话一起保存。较早的会话保留文本、设置和判定，打开时重新校勘；用“保存”保留的会话会保存其结果。",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "浏览器处理这些文本时内存不足。请一次校勘较小的部分（一卷、几章），关闭其他标签页，或在“您要比较什么？”中选择“超长文本速览”。您的文本仍在。",
+  "run.err.load": "ICoMa 的一部分无法加载——通常是在网站更新之后，或没有网络连接时。请重新加载页面：文本已作为草稿保存，会恢复。",
+  "run.err.network": "无法下载校勘所需的内容（语义方法所需的语言模型）。请检查网络连接后重试。",
+  "run.err.generic": "校勘过程中出现问题。请重试；如果再次失败，下方的详细信息有助于报告问题（GitHub Issues）。",
+  "run.retry": "重试",
+  "run.reload": "重新加载页面",
+  "run.details": "详细信息",
+  "rv.storeFailed": "此浏览器无法保存您的判定（存储已满或被阻止）：判定只保留到页面关闭为止。若要保留，请导出数据包（导出 → 全部内容合为一个文件）。",
 };
 
 const ko: Dict = {
@@ -2546,6 +2570,14 @@ const ko: Dict = {
   "hist.note": "최근 결과는 세션과 함께 보관됩니다. 오래된 세션은 텍스트, 설정, 판정을 남기고 열 때 다시 대조합니다. '저장'으로 남긴 세션은 결과도 보관됩니다.",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "이 텍스트를 처리하기에 브라우저의 메모리가 부족했습니다. 한 번에 더 작은 부분을 대조하거나(한 권, 몇 장), 다른 탭을 닫거나, '무엇을 비교합니까?'에서 '매우 긴 텍스트 개관'을 선택하세요. 텍스트는 그대로 남아 있습니다.",
+  "run.err.load": "ICoMa의 일부를 불러올 수 없습니다. 대개 사이트가 업데이트된 직후이거나 연결이 없을 때입니다. 페이지를 새로 고치세요. 텍스트는 초안으로 저장되어 돌아옵니다.",
+  "run.err.network": "대조에 필요한 것을 내려받을 수 없습니다(의미 기반 방법의 언어 모델). 연결을 확인하고 다시 시도하세요.",
+  "run.err.generic": "대조 중에 문제가 생겼습니다. 다시 시도하세요. 다시 실패하면 아래의 세부 정보가 보고에 도움이 됩니다(GitHub Issues).",
+  "run.retry": "다시 시도",
+  "run.reload": "페이지 새로 고침",
+  "run.details": "세부 정보",
+  "rv.storeFailed": "이 브라우저에서는 판정을 보관할 수 없습니다(저장소가 가득 찼거나 차단됨). 판정은 페이지를 닫을 때까지만 남습니다. 남기려면 패키지를 내보내세요(내보내기 → 모두 하나의 파일로).",
 };
 
 const de: Dict = {
@@ -3179,6 +3211,14 @@ const de: Dict = {
   "hist.note": "Die neuesten Ergebnisse werden mit ihren Sitzungen gespeichert. Ältere Sitzungen behalten Texte, Einstellungen und Prüfungen und werden beim Öffnen neu kollationiert; mit „Speichern“ behaltene Sitzungen behalten ihre Ergebnisse.",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "Dem Browser ist bei diesen Texten der Speicher ausgegangen. Kollationieren Sie jeweils einen kleineren Teil (ein Buch, einige Kapitel), schließen Sie andere Tabs, oder wählen Sie unter „Was vergleichen Sie?“ „Sehr lange Texte, Überblick“. Ihre Texte sind noch da.",
+  "run.err.load": "Ein Teil von ICoMa konnte nicht geladen werden – meist nach einer Aktualisierung der Website oder ohne Verbindung. Laden Sie die Seite neu: Ihre Texte sind als Entwurf gesichert und kommen wieder.",
+  "run.err.network": "Etwas, das die Kollation braucht, konnte nicht heruntergeladen werden (für die semantische Methode: das Sprachmodell). Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+  "run.err.generic": "Bei der Kollation ist ein Fehler aufgetreten. Versuchen Sie es erneut; schlägt es wieder fehl, helfen die Details unten bei einer Meldung (GitHub Issues).",
+  "run.retry": "Erneut versuchen",
+  "run.reload": "Seite neu laden",
+  "run.details": "Details",
+  "rv.storeFailed": "Ihre Prüfungen können in diesem Browser nicht gespeichert werden (Speicher voll oder gesperrt): Sie bleiben nur erhalten, bis die Seite geschlossen wird. Um sie zu behalten, exportieren Sie ein Paket (Export → Alles in einer Datei).",
 };
 
 const la: Dict = {
@@ -3811,6 +3851,14 @@ const la: Dict = {
   "hist.note": "Effectus recentissimi cum sessionibus suis servantur. Sessiones antiquiores textus, optiones et iudicia retinent et apertae denuo conferuntur; sessiones per „Servare“ retentae effectus suos servant.",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "Navigatori memoria ad hos textus defecit. Partem minorem simul confer (librum, pauca capitula), alias tabulas claude, aut sub „Quid comparas?“ elige „Textus longissimi, conspectus“. Textus tui adhuc adsunt.",
+  "run.err.load": "Pars ICoMa onerari non potuit — plerumque post renovationem situs aut sine conexione. Paginam denuo onera: textus tui ut adumbratio servati redeunt.",
+  "run.err.network": "Quod collationi opus est demitti non potuit (methodo semanticae: exemplar linguae). Conexionem inspice et iterum tenta.",
+  "run.err.generic": "In collatione aliquid erravit. Iterum tenta; si iterum deficit, singula infra ad errorem nuntiandum iuvant (GitHub Issues).",
+  "run.retry": "Iterum tenta",
+  "run.reload": "Paginam denuo onera",
+  "run.details": "Singula",
+  "rv.storeFailed": "Iudicia tua in hoc navigatore servari non possunt (repositorium plenum aut interclusum): tantum manent donec pagina clauditur. Ut ea retineas, fasciculum exporta (Exportatio → Omnia in uno fasciculo).",
 };
 
 const it: Dict = {
@@ -4443,6 +4491,14 @@ const it: Dict = {
   "hist.note": "I risultati più recenti sono memorizzati con le loro sessioni. Le sessioni più vecchie conservano testi, impostazioni e valutazioni e vengono collazionate di nuovo all'apertura; quelle conservate con «Salva» mantengono i risultati.",
   "hist.alpha": "α",
   "hist.beta": "β",
+  "run.err.memory": "Il browser ha esaurito la memoria per questi testi. Collaziona una parte più piccola alla volta (un libro, alcuni capitoli), chiudi altre schede, oppure scegli «Testi molto lunghi, panoramica» in «Che cosa confronti?». I tuoi testi sono ancora qui.",
+  "run.err.load": "Non è stato possibile caricare una parte di ICoMa — di solito dopo un aggiornamento del sito o senza connessione. Ricarica la pagina: i tuoi testi sono salvati come bozza e ritornano.",
+  "run.err.network": "Non è stato possibile scaricare qualcosa che serve alla collazione (per il metodo semantico: il modello linguistico). Controlla la connessione e riprova.",
+  "run.err.generic": "Qualcosa è andato storto nella collazione. Riprova; se non riesce di nuovo, i dettagli qui sotto aiutano a segnalarlo (GitHub Issues).",
+  "run.retry": "Riprova",
+  "run.reload": "Ricarica la pagina",
+  "run.details": "Dettagli",
+  "rv.storeFailed": "Le tue valutazioni non possono essere conservate in questo browser (archiviazione piena o bloccata): restano solo finché la pagina è aperta. Per conservarle, esporta un pacchetto (Esporta → Tutto in un unico file).",
 };
 
 const DICTS: Record<Language, Dict> = { en, ja, zh, ko, de, la, it };

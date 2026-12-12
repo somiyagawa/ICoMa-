@@ -31,6 +31,25 @@ export class CollationAbortedError extends Error {
   }
 }
 
+/**
+ * Why a collation failed, as far as the message tells (3.13.2): the reader is told what to do
+ * instead of being shown the engine's message alone.
+ *
+ *   memory  — the browser ran out of memory or of array/string length (very long texts)
+ *   load    — a part of the program could not be loaded (after an update, offline): reload
+ *   network — something to download (the ONNX model) could not be fetched
+ *   generic — anything else
+ */
+export type RunErrorKind = 'memory' | 'load' | 'network' | 'generic';
+
+export function classifyRunError(message: string): RunErrorKind {
+  const m = message || '';
+  if (/out of memory|allocation failed|invalid (typed )?array length|invalid string length|maximum call stack|too much recursion|array buffer allocation/i.test(m)) return 'memory';
+  if (/dynamically imported module|importing a module script|failed to load module script|loading chunk|collation worker failed|worker script/i.test(m)) return 'load';
+  if (/failed to fetch|networkerror|network error|load failed|err_internet|err_network|http (4|5)\d\d/i.test(m)) return 'network';
+  return 'generic';
+}
+
 let seq = 0;
 
 const makeWorker = () => new Worker(new URL('./collation.worker.ts', import.meta.url), { type: 'module' });

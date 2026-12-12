@@ -41,9 +41,6 @@ work, not by ease.
   kept with the review, shown in the index and the exports as added by the reader.
 - **Review store**: one entry per way of counting tokens since 3.10.0. The History shows since 3.13.1 how
   many matches a saved session has reviewed; still to do: export or import all reviews of the browser.
-- **Reviews that cannot be stored** (`services/review.ts`, `saveReviews`): when localStorage is full or
-  blocked, verdicts stay in memory for the visit without a word. Say so once (as the History does since
-  3.13.1) and point to a package export.
 
 ### Examples
 The complete texts are built by `scripts/examples/build_long_examples.py` from openly licensed
@@ -62,9 +59,8 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   spelling each witness actually uses.
 
 ### Robustness
-- **Collation failures** are shown with the browser's `alert()` (`App.tsx`, `performAnalysis`): an English
-  message from the worker in a blocking box. Show an in-app notice (`role="alert"`) in the interface
-  language, with "Try again" and, for very long texts, what to try (a smaller window, another method).
+- **Before a collation runs out of memory**: estimate the memory a comparison will need from the sizes of
+  the texts and the method, and say so before running (with the same advice as the failure notice).
 - **History, a lighter list**: since 3.13.1 the list reads every session's texts (not results beyond the
   budget). Entries in a store of their own would spare even that, but need a new database version; a tab
   still open with an older version would block the upgrade (handle `blocked`/`blocking` first).
@@ -124,6 +120,10 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.2 (2026-12-12): a failed collation is a notice above the texts in the interface language, with
+  advice by kind (memory, a part not loaded → reload, a download), Try again and Details, instead of the
+  alert box; a failed quick export likewise; verdicts that cannot be stored are said once
+  (`e2e/ui_r19_failures.py`, 25 checks; unit 105).
 - 3.13.1 (2026-12-12): the History stays light — results kept for the newest sessions only (200,000
   tokens; Save and reviewed sessions keep theirs), older ones collated again when loaded; the list reads
   what it shows (30 Psalter-size results: 2.3 s / 249 MB held → 0.7 s / 11 MB after closing); storage

@@ -9,6 +9,7 @@
 import { deflateSync } from 'fflate';
 import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPath';
 import { collate, collateParallel, tokenize } from '../services/collationEngine';
+import { classifyRunError } from '../services/collationClient';
 import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import { buildPassages } from '../services/insights';
@@ -508,6 +509,27 @@ const pseudo = (seed: number) => {
   }
   eq('sia-neighbour-lookup', [same, total > 1000], [total, true]);
 }
+
+// ── why a collation failed: what the reader is told to do (3.13.2) ──
+eq(
+  'run-error-kinds',
+  [
+    'Array buffer allocation failed', // Chrome, very long texts
+    'RangeError: Invalid array length',
+    'Invalid string length',
+    'out of memory', // Firefox
+    'Maximum call stack size exceeded',
+    'Collation worker failed', // the worker script did not load (after an update, offline)
+    'Failed to fetch dynamically imported module: https://i-co-ma.vercel.app/assets/collation.worker-x.js',
+    'Importing a module script failed.', // Safari
+    'Failed to fetch', // the ONNX model
+    'NetworkError when attempting to fetch resource.',
+    'HTTP 503 while loading the model',
+    'Cannot read properties of undefined (reading \'length\')',
+    '',
+  ].map(classifyRunError),
+  ['memory', 'memory', 'memory', 'memory', 'memory', 'load', 'load', 'load', 'network', 'network', 'network', 'generic', 'generic']
+);
 
 const fails = Object.entries(ok).filter(([, v]) => v !== true);
 console.log(JSON.stringify({ checks: Object.keys(ok).length, FAILS: fails }, null, 1));

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { AnalysisConfig, AnalysisResult, Match } from './types';
-import { runCollation, CollationProgress } from './services/collationClient';
+import { runCollation, CollationProgress, classifyRunError, type RunErrorKind } from './services/collationClient';
 import { tokenize } from './services/collationEngine';
 import { Language, LANGUAGES, t } from './services/i18n';
 import Heatmap from './components/Heatmap';
@@ -641,12 +641,20 @@ const App: React.FC = () => {
     abortRef.current?.abort();
   }, []);
 
+  /** Why the last collation failed (shown above the texts until the next run or until closed). */
+  const [runError, setRunError] = useState<{ kind: RunErrorKind; message: string } | null>(null);
+  const runErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (runError) runErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [runError]);
+
   const performAnalysis = useCallback(async () => {
     if (!sourceText || !targetText) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setIsProcessing(true);
+    setRunError(null);
     setOnnxProgress(null);
     setCollationProgress({ fraction: 0, phase: 'Starting' });
 
@@ -699,7 +707,8 @@ const App: React.FC = () => {
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
         console.error('Collation failed:', err);
-        alert(`${tx(lang, 'run.failed')}: ${(err as Error)?.message || err}`);
+        const message = String((err as Error)?.message || err || '');
+        setRunError({ kind: classifyRunError(message), message });
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -881,11 +890,19 @@ const App: React.FC = () => {
       setReviews(prev => (Object.keys(prev).length === 0 && Object.keys(loaded).length === 0 ? prev : loaded));
     }
   }, [result]);
+  const reviewStoreWarned = useRef(false);
   useEffect(() => {
     const h = reviewHashRef.current;
     if (!h) return;
-    const id = window.setTimeout(() => saveReviews(h, reviews), 300);
+    const id = window.setTimeout(() => {
+      // storage full or blocked: the verdicts last only as long as the page; say so once
+      if (!saveReviews(h, reviews) && Object.keys(reviews).length > 0 && !reviewStoreWarned.current) {
+        reviewStoreWarned.current = true;
+        notify(tx(lang, 'rv.storeFailed'), { label: tx(lang, 'xc.title'), run: () => setShowExport(true) }, 16000, 'review-store');
+      }
+    }, 300);
     return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviews]);
   const refA = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.a, result.tokensA) : null), [result]);
   const refB = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.b, result.tokensB) : null), [result]);
@@ -975,7 +992,8 @@ const App: React.FC = () => {
         const diffs = format === 'csv-matches' ? new Map() : passageDiffs(ins.passages, result.tokensA, result.tokensB);
         saveBlob(await produce(format, { model, diffs, stem: safeStem(witnessAlphaName, witnessBetaName) }));
       } catch (e) {
-        alert(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }));
+        console.error('Export failed:', e);
+        notify(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }), undefined, 12000, 'export-error');
       }
     },
     [result, insights, lang, witnessAlphaName, witnessBetaName, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults, dropRejected, reviewNote, refA, refB, reviews]
@@ -1820,6 +1838,37 @@ const App: React.FC = () => {
       </header>
 
       <main className="w-full px-4 sm:px-6 py-6 flex-1 flex flex-col gap-6 max-w-[1920px] mx-auto">
+        {/* Why the last collation failed, and what to do (3.13.2) */}
+        {runError && (
+          <div ref={runErrorRef} role="alert" data-testid="run-error" data-kind={runError.kind} className="scroll-mt-4 bg-red-50 border border-red-200 rounded-md px-5 py-4 flex items-start gap-3 shadow-sm">
+            <svg className="w-5 h-5 text-red-700 shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
+            </svg>
+            <div className="min-w-0 flex-1">
+              <p className="text-[0.875rem] font-bold text-red-800">{tx(lang, 'run.failed')}</p>
+              <p className="text-[0.8125rem] leading-snug text-red-900 mt-1">{tx(lang, `run.err.${runError.kind}`)}</p>
+              {runError.message && (
+                <details className="mt-1.5 text-[0.75rem] text-red-900">
+                  <summary className="cursor-pointer select-none font-semibold">{tx(lang, 'run.details')}</summary>
+                  <code className="block mt-1 whitespace-pre-wrap break-words font-mono text-[0.75rem]">{runError.message}</code>
+                </details>
+              )}
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button type="button" onClick={runByUser} disabled={isProcessing || !sourceText || !targetText} className="px-3 py-1.5 rounded bg-academic-blue text-white text-[0.75rem] font-semibold hover:bg-academic-lightBlue disabled:opacity-60 transition-colors" data-testid="run-error-retry">
+                  {tx(lang, 'run.retry')}
+                </button>
+                {runError.kind === 'load' && (
+                  <button type="button" onClick={() => window.location.reload()} className="px-3 py-1.5 rounded border border-red-300 bg-white text-red-800 text-[0.75rem] font-semibold hover:bg-red-100 transition-colors" data-testid="run-error-reload">
+                    {tx(lang, 'run.reload')}
+                  </button>
+                )}
+              </div>
+            </div>
+            <button type="button" onClick={() => setRunError(null)} className="w-7 h-7 shrink-0 rounded-full text-red-800 hover:bg-red-100 text-lg leading-none" aria-label={tx(lang, 'hist.close')} title={tx(lang, 'hist.close')} data-testid="run-error-close">
+              ×
+            </button>
+          </div>
+        )}
         {/* Collapsible Input & Parameters Bar (when collapsed) */}
         {result && inputCollapsed ? (
           <div className="bg-white px-5 py-3 border border-gray-200 rounded-md shadow-sm flex flex-wrap items-center justify-between gap-4 animate-fade-in">
@@ -2838,6 +2887,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.2 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>When a collation fails, ICoMa says why and what to do</strong>: until now the browser’s alert box showed the engine’s message in English (“Collation failed: Array buffer allocation failed”). Now a notice above the texts, in the interface language, says what happened and what helps: when the browser runs out of memory, to collate a smaller part at a time or to choose “Very long texts, quick look”; when a part of the program could not be loaded (usually right after an update of the site), to reload the page — with a button, and the texts come back as a draft; when a download fails (the model of the semantic method), to check the connection. <strong>Try again</strong> runs the collation once more, the engine’s message is under <strong>Details</strong> for a report, and the results of the last successful run stay where they were.</li>
+                  <li><strong>Verdicts that cannot be kept</strong>: when the browser’s storage is full or blocked, verdicts and notes last only as long as the page. ICoMa now says so once, with a button to the export (a package keeps the review).</li>
+                  <li>A quick export that fails (CSV, Excel, TEI under the match table) is reported in a notice instead of the alert box.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.1 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

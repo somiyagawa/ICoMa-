@@ -16,6 +16,7 @@ python3 e2e/ui_r15_findings_phone.py   /tmp/e2e-r15 http://127.0.0.1:3000/
 python3 e2e/ui_r16_long_examples.py    /tmp/e2e-r16 http://127.0.0.1:3000/
 python3 e2e/ui_r17_parallel_sia.py     /tmp/e2e-r17 http://127.0.0.1:3000/
 python3 e2e/ui_r18_history.py          /tmp/e2e-r18 http://127.0.0.1:3000/
+python3 e2e/ui_r19_failures.py         /tmp/e2e-r19 http://127.0.0.1:3000/
 ```
 
 Each script prints a JSON object; `FAILS` lists the checks that did not pass (empty when
@@ -33,6 +34,7 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 | `ui_r16_long_examples.py` | the complete texts: the Example menu (complete texts first, two columns, sizes and licences, axe-core), fetching each (texts, names, references, sources and licence above the text boxes), collating the Coptic Psalter (alignments, learned dialect pairs, references, index locorum) and the Bohairic Gospels (second pass), a short link that names the example and opens elsewhere, editing (the note goes), a failed fetch and trying again, the command palette, the six other interface languages, the phone layout |
 | `ui_r17_parallel_sia.py` | SIA shared among helper workers: one worker with two cores, three helpers with four cores and six with sixteen (workers started, progress bar, summary); the same summary and the same exported passages in all three; a short example in one worker; cancelling while helpers work, then a complete run; the same result in one worker as with helpers; no errors |
 | `ui_r18_history.py` | the History that stays light: a history written by 3.13.0 (results of complete texts) given up beyond the budget when the page is idle, newest first, texts, settings and a summary kept; sessions kept with Save and reviewed sessions untouched; the list (entries, marks, counts, note), the dialog (role, name, Esc, focus), axe-core, the memory given back after closing; rename and delete kept; a session without its result collated again when loaded, a stored one shown without collating; Save; the six other interface languages; the phone; storage that cannot be used (the list and Save say so); a full storage (the session saved, other results given up) |
+| `ui_r19_failures.py` | failures the reader is told about: a collation that runs out of memory (notice above the texts in the interface language, advice, details, Try again), a worker whose script does not load (Reload, the texts back from the draft), closing the notice, the notice in view above the folded input, the six other interface languages, the phone, axe-core; verdicts that cannot be stored (said once, with the way to the export); a quick export that fails; no alert box |
 | `ui_r14_aligned_path.py` | SIA's aligned path word by word in the match inspector (kinds of step, ends, legend, words alone), the word-alignment table (CSV, agreement with the match table, references, package, JSON path), no path for the other methods, the second pass (summary, `pass` column, mark on the match, option, reports, remembered setting), matches that do not overlap, right-to-left witnesses, the six other interface languages, axe-core on the inspector, phone layout |
 
 ## Unit checks (no browser)
@@ -45,7 +47,8 @@ that correspond, no overlap, no long stretch without a correspondence), the cut 
 parallels, the second pass, and index places taken from the path; and the order in which SIA
 chains its ungapped pieces (the typed-array sort against the comparator it replaced); and SIA shared
 among simulated helper workers (the same result as in one worker, also when the helpers refuse
-every job), the context sent to a helper as data, and the lookup of similar words. It is bundled with esbuild
+every job), the context sent to a helper as data, and the lookup of similar words; and the kind of a
+failed collation read from the browser's message (memory, a part not loaded, a download). It is bundled with esbuild
 (installed with Vite) and run with Node:
 
 ```bash

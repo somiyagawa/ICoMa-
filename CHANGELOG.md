@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.2] - 2026-12-12
+### Fixed
+- **A failed collation was reported with the browser's alert box** (`App.tsx`, `performAnalysis`): a blocking dialog with the engine's message in English (“Collation failed: Array buffer allocation failed”), with nothing on what to do.
+  - Now a notice above the texts (`role="alert"`, `data-testid="run-error"`), in the interface language, says what happened and what helps, by the kind of failure (`classifyRunError` in `services/collationClient.ts`):
+    - **memory** (“Array buffer allocation failed”, “Invalid array length”, “out of memory”, a stack overflow): collate a smaller part at a time, close other tabs, or choose the preset “Very long texts, quick look”;
+    - **load** (the worker's script did not load: “Collation worker failed”, a dynamically imported module): reload the page — a button does it, and the texts come back from the draft;
+    - **network** (a download, e.g. the model of the semantic method): check the connection;
+    - anything else: try again, and report it with the details.
+  - **Try again** runs the collation once more; the engine's message is under **Details**; the notice closes with × and is cleared when a run starts. It stands at the top of the page, above the folded input when results are shown, and is scrolled into view; the results of the last successful run stay.
+- **A quick export that failed** (CSV, Excel, TEI under the match table) was reported with an alert box; it is a notice now (`xc.failed`).
+- No `alert()`, `confirm()` or `prompt()` is left in the interface.
+### Added
+- **Verdicts that cannot be stored are said once.** `saveReviews` (`services/review.ts`) returns whether the browser kept the review; when it did not (storage full or blocked) and there are verdicts or notes, a notice says that they last only until the page is closed, with a button to the export centre (a package keeps the review). Once a visit.
+- **Tests.** `e2e/ui_r19_failures.py` (25 checks): a collation that runs out of memory (the notice, its advice and details, no reload button, the texts kept, axe-core, Try again collates and clears it), a worker whose script does not load (the notice, the earlier results kept, Reload brings the texts back), closing the notice, the notice in view above the folded input, the six other interface languages, the phone (390 px, axe-core), verdicts that cannot be stored (said once, with the way to the export), a quick export that fails, no alert box anywhere. `e2e/unit_services.ts`: 104 → 105 checks (the kinds of failure from the messages of Chrome, Firefox and Safari).
+
 ## [3.13.1] - 2026-12-12
 ### Fixed
 - **The History grew without bound and read everything it held whenever it was opened** (`services/historyDB.ts`, `components/HistoryPanel.tsx`).

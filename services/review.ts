@@ -105,8 +105,9 @@ export function loadReviews(hash: string): Reviews {
   return readStore()[hash]?.r ?? {};
 }
 
-/** Keeps the reviews of the last 30 pairs of witnesses. */
-export function saveReviews(hash: string, reviews: Reviews): void {
+/** Keeps the reviews of the last 30 pairs of witnesses. False when the browser's storage is full
+ *  or unavailable: the reviews then stay in memory for this visit only (the caller says so). */
+export function saveReviews(hash: string, reviews: Reviews): boolean {
   try {
     const store = readStore();
     if (Object.keys(reviews).length === 0) delete store[hash];
@@ -114,8 +115,9 @@ export function saveReviews(hash: string, reviews: Reviews): void {
     const keys = Object.keys(store).sort((x, y) => store[y].t - store[x].t);
     for (const k of keys.slice(KEEP)) delete store[k];
     localStorage.setItem(STORE, JSON.stringify(store));
+    return true;
   } catch {
-    /* storage full or unavailable: reviews stay in memory for this visit */
+    return false;
   }
 }
 
