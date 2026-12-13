@@ -13,9 +13,11 @@ work, not by ease.
 - **Search**: prepare the folded word forms of long texts in idle time, so the first query on
   a 100,000-word witness does not wait; an option for exact case and diacritics; search limited
   to one witness.
-- **Help and tour**: the find box, the concordance, the index locorum, the link and the
-  treatment of reference labels are described in the changelog only. Add help topics, one
-  step of the tour, and a line in the empty state of the reader.
+- **Help and tour**: the reader (find, concordance, verse numbers) has a help topic since 3.13.3.
+  Still to do: `SynopsisPanel`, `FindingsPanel` and `MatchTable` take a `help` prop that `App.tsx`
+  never fills — topics for the synopsis and apparatus (the key), the Findings (tiles: order
+  preserved and Kendall τ, unique material; the four views) and the match table; the link to a
+  comparison; one step of the tour after the first collation.
 - **Right-to-left**: the reader runs right to left since 3.10.0; check the match cards, the
   diff view, the synopsis and the printed reports with Hebrew, Arabic and Syriac witnesses
   (base direction of each quotation, alignment of the columns).
@@ -66,6 +68,17 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   still open with an older version would block the upgrade (handle `blocked`/`blocking` first).
 - `e2e/__pycache__/icoma_helpers.cpython-313.pyc` is tracked by git and changes whenever the tests run;
   run the tests with `PYTHONDONTWRITEBYTECODE=1`, or remove it from the repository and ignore `__pycache__/`.
+
+### Help texts written before SIA
+- The older topics still speak of “Source Text / Target Text”, S and T, and n-gram windows: *Alignments*
+  (“reused 10 times … 10 alignments”), *Total token count*, the heatmap axes, *Witness α/β* (“mostly for
+  visualization”). Bring them in line with SIA and α/β; the token pills of the figures and the reader's
+  status bar also show “S:” / “T:” (the bar gives 0-based token numbers where there are no labels).
+- The AI help says keys are “never persisted”: they are mirrored to sessionStorage when the user opts in,
+  and OpenRouter is not named (`services/apiKeyStore.ts`). Correct the tip in seven languages.
+- The changelog dialog has no role, name or Esc (as the help had before 3.13.3); the “?” of the AI panel and
+  of the heatmap axes are still named “Help” only.
+- Latin `stat.learned` reads “Correspondentiae didicitae” (not Latin; “… ex textibus cognitae”).
 
 ### Layout
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
@@ -120,6 +133,10 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.3 (2026-12-13): help for SIA's figures (the “?” of Significance level and Learned correspondences
+  opened the topic on alignments) and for the parallel reader, in seven languages; the help is an
+  accessible dialog (name, Esc, focus in and back, Tab kept inside), every “?” named by its topic
+  (`e2e/ui_r20_help.py`, 29 checks).
 - 3.13.2 (2026-12-12): a failed collation is a notice above the texts in the interface language, with
   advice by kind (memory, a part not loaded → reload, a download), Try again and Details, instead of the
   alert box; a failed quick export likewise; verdicts that cannot be stored are said once

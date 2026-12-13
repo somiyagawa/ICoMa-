@@ -1285,6 +1285,254 @@ export function getIntertextualityCategoryHelp(lang: Language): IntertextualityC
   return intertextualityHelpData[lang];
 }
 
+/**
+ * Topics for SIA's own figures (the significance level, the learned correspondences) and for
+ * the parallel reader, added in 3.13.3. Before, the "?" beside the significance level and the
+ * learned correspondences opened the topic on alignments, and the reader had no help at all.
+ */
+const guideTopics: Record<Language, Record<string, HelpTopic>> = {
+  en: {
+    significance: {
+      title: 'Significance level (E-value)',
+      body: 'SIA reports a parallel only if it is unlikely to be due to chance. Each alignment receives a score in bits: shared words count by their rarity, similar spellings by their similarity, and differences and gaps count against it. To learn what chance produces, the same search is run three times against β with its words in random order. The E-value of an alignment is the number of alignments at least as strong that chance would be expected to produce in a comparison of this size; an alignment is reported if its E-value is at most the level chosen (Advanced settings → Significance; E ≤ 0.01 by default).',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: 'The E-value of one parallel, given in the synopsis, the match details and the exports. The smaller it is, the less chance can explain it. The same passage receives a larger E-value in longer texts, which give chance more opportunities.', colorClass: 'blue' },
+        { label: 'Stricter: E ≤ 10⁻³ or 10⁻⁶', text: 'Fewer parallels, only the strongest: long stretches, or stretches with rare words. Useful for long texts full of common formulae.', colorClass: 'green' },
+        { label: 'Looser: E ≤ 0.1 or 1', text: 'More and weaker parallels, short phrases among them. At E ≤ 1 up to about one alignment of the whole comparison may be due to chance; judge them one by one with the verdicts.', colorClass: 'amber' },
+      ],
+      tip: 'A short phrase of common words (et dixit, ⲁⲩⲱ ⲡⲉϫⲁϥ) is rarely significant on its own. The second pass, between neighbouring parallels, tests the gaps with a significance of its own; its parallels are marked “second pass”. Similarity (%) says how close a parallel is; the E-value decides whether it is reported.',
+    },
+    learned: {
+      title: 'Learned correspondences',
+      body: 'Pairs of words that SIA treats as similar although they are spelled differently, learned from the two texts themselves. After a first search, the word pairs inside the strongest alignments (E ≤ 10⁻³) are counted. Two different words set opposite each other at least three times, and in at least a quarter of the aligned occurrences of either, count as similar from then on, and the search and its calibration are repeated. Dialect forms, synonyms and the spelling habits of a scribe or an edition thus come to count as agreement.',
+      items: [
+        { label: 'Where to find them', text: 'In the SIA note under the figures, “… word correspondences learned from the texts” opens the list (at most 60 pairs, the most frequent first); hover a pair for the number of times it was aligned and its similarity. The list is also in the Excel workbook and in the JSON.', colorClass: 'blue' },
+        { label: 'Example', text: 'Sahidic against Bohairic Mark: ⲁⲩⲱ ~ ⲟⲩⲟϩ (aligned some 270 times), ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ.', colorClass: 'green' },
+        { label: 'Without learning', text: 'Advanced settings → Learn correspondences. Unticked, only identical words and similar spellings count: the stricter test of verbal agreement.', colorClass: 'amber' },
+      ],
+      tip: 'The pairs hold for this comparison only: they record how these two texts correspond, not a lexicon. Look through the list before you rely on a parallel that rests on them.',
+    },
+    reader: {
+      title: 'Parallel text reader',
+      body: 'The two witnesses side by side, α on the left and β on the right (one above the other on a narrow screen). Words that belong to a parallel among the matches shown are underlined and shaded; the closer the agreement, the darker the shade. The filter above the views (similarity, phrase, verdict) applies here too.',
+      items: [
+        { label: 'Shades', text: 'Dark: 95 % and above · medium: 80–94 % · light with a dotted line: below 80 %. Unshaded words belong to no parallel shown.', colorClass: 'green' },
+        { label: 'Select, cite, inspect', text: 'Click a shaded word to select its parallel: it turns red in both columns, and the bar below gives its places, Copy (a citation) and Inspect diff (the passage word by word). ← and → step through the parallels and Esc clears the selection; Y, U and N record a verdict (Accepted, Uncertain, Rejected) and move on.', colorClass: 'blue' },
+        { label: 'Cross-links and the strip', text: 'Hover a word to see the words it is aligned with in the other column. The narrow strip beside each column shows the whole witness: bands are parallels (click one to go there), red is the selection, violet ticks are the occurrences of a search.', colorClass: 'blue' },
+        { label: 'Find and concordance', text: 'The search box (key F) looks in both texts at once, by whole words, without regard to case and diacritics. Several words are looked for as a phrase; * stands for any letters (princip*) and, alone, for any one word (in * erat); a reference such as 1:3 goes to the lines that bear it. Enter and Shift+Enter go to the next and the previous occurrence, Esc clears the box. Concordance lists every occurrence in its context with its place; a row goes there, and the list can be saved as CSV.', colorClass: 'amber' },
+        { label: 'Sync scroll, Focus matches, verse numbers', text: 'Sync scroll keeps the other column at the same relative place; Focus matches dims the words outside parallels. Where most lines of a witness open with a reference (1:3, § 5, [12]), it is shown as a small verse number, used for citing and left out of the collation (option below the normalisation, in the collation parameters).', colorClass: 'gray' },
+      ],
+      tip: 'Keys outside a text box: F find · ← → step · Esc clear · Y U N verdicts · 1–4 views · E export · ? all commands.',
+    },
+  },
+  ja: {
+    significance: {
+      title: '有意水準（E 値）',
+      body: 'SIA は、偶然では生じにくい並行箇所だけを報告します。各アラインメントにはビット単位のスコアが付きます。共有する語はその稀さに応じて、似た綴りは類似度に応じて加点され、異なる語と欠落は減点されます。偶然がどの程度のスコアを生むかを知るため、β の語の順序を無作為に入れ替えて同じ探索を 3 回行います。あるアラインメントの E 値とは、この大きさの比較で、それと同等以上に強いアラインメントが偶然に生じると期待される数です。E 値が選んだ水準以下のアラインメントを報告します（詳細設定 → 有意水準。既定は E ≤ 0.01）。',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: '一つの並行箇所の E 値で、シノプシス、一致の詳細、書き出しに示されます。小さいほど偶然では説明できません。同じ箇所でも、テクストが長いほど偶然の機会が増えるため、E 値は大きくなります。', colorClass: 'blue' },
+        { label: '厳しく：E ≤ 10⁻³ または 10⁻⁶', text: '並行箇所は減り、最も強いもの（長い範囲や稀な語を含む範囲）だけが残ります。ありふれた定型句の多い長いテクストに向きます。', colorClass: 'green' },
+        { label: '緩く：E ≤ 0.1 または 1', text: '短い句を含む、より多くの弱い並行箇所が報告されます。E ≤ 1 では、比較全体で 1 件程度が偶然によるものである可能性があります。判定を付けながら一件ずつ確かめてください。', colorClass: 'amber' },
+      ],
+      tip: 'ありふれた語だけから成る短い句（et dixit、ⲁⲩⲱ ⲡⲉϫⲁϥ など）は、それだけではほとんど有意になりません。隣り合う並行箇所のあいだを調べる第 2 パスは、その隙間を独自の有意性で判定し、見つけた並行箇所に「第 2 パス」と記します。類似度（%）は並行箇所の近さを表し、報告するかどうかは E 値で決まります。',
+    },
+    learned: {
+      title: '学習した対応',
+      body: '綴りが異なっていても SIA が似た語として扱う語の組で、二つのテクスト自体から学習したものです。1 回目の探索の後、最も強いアラインメント（E ≤ 10⁻³）の中で向かい合う語の組を数えます。異なる二語が 3 回以上、しかもどちらかの語の整列された出現の 4 分の 1 以上で向かい合っていれば、以後は似た語とみなし、探索と較正をやり直します。これにより、方言形、同義語、写字生や版の綴りの癖も一致として数えられます。',
+      items: [
+        { label: '一覧の場所', text: '数値の下の SIA の注記にある「テクストから学習した語の対応 … 組」を押すと一覧が開きます（最大 60 組、多いものから）。組にポインターを重ねると、整列された回数と類似度が表示されます。一覧は Excel ブックと JSON にも含まれます。', colorClass: 'blue' },
+        { label: '例', text: 'サイード方言とボハイラ方言のマルコ福音書：ⲁⲩⲱ ~ ⲟⲩⲟϩ（約 270 回整列）、ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ、ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ。', colorClass: 'green' },
+        { label: '学習しない場合', text: '詳細設定 →「対応語を学習」。チェックを外すと、同一の語と似た綴りだけが数えられ、語句の一致をより厳しく調べることになります。', colorClass: 'amber' },
+      ],
+      tip: 'これらの組はこの比較にだけ当てはまります。二つのテクストの対応のしかたを記録したものであって、辞書ではありません。それに依拠する並行箇所を用いる前に、一覧に目を通してください。',
+    },
+    reader: {
+      title: '対照テクスト・リーダー',
+      body: '二つの証拠文本を、α を左、β を右に並べて示します（幅の狭い画面では上下に並びます）。表示中の一致に含まれる並行箇所の語には下線と色が付き、一致の度合いが高いほど色が濃くなります。表示の上にある絞り込み（類似度・語句・判定）はここにも適用されます。',
+      items: [
+        { label: '色の濃さ', text: '濃い：95 % 以上 · 中間：80〜94 % · 淡い点線：80 % 未満。色の付いていない語は、表示中のどの並行箇所にも属しません。', colorClass: 'green' },
+        { label: '選択・引用・詳細', text: '色の付いた語をクリックすると、その並行箇所が選ばれて両方の欄で赤く示され、下の帯にその箇所、「コピー」（引用の形）、「差分を見る」（語ごとの対照）が表示されます。← と → で並行箇所を順に移動し、Esc で選択を解除します。Y・U・N で判定（採用・保留・却下）を付けて次へ進みます。', colorClass: 'blue' },
+        { label: '対応の表示と縮小図', text: '語にポインターを重ねると、他方の欄で整列された語が示されます。各欄の横の細い帯は証拠文本の全体を表し、色の帯は並行箇所（クリックでそこへ移動）、赤は選択中の箇所、紫の刻みは検索語の出現位置です。', colorClass: 'blue' },
+        { label: '検索と用例一覧', text: '検索欄（F キー）は両方のテクストを同時に、語の単位で、大文字・小文字と補助記号を区別せずに検索します。複数の語は連続する句として検索し、* は任意の文字列（princip*）、単独の * は任意の 1 語（in * erat）を表します。1:3 のような箇所番号を入れると、その番号の行へ移動します。Enter と Shift+Enter で次・前の用例へ、Esc で検索欄を消去します。「用例一覧」はすべての用例を前後の文脈と箇所とともに示し、行をクリックするとその位置へ移動します。一覧は CSV に保存できます。', colorClass: 'amber' },
+        { label: '同期スクロール・一致箇所を強調・節番号', text: '「同期スクロール」は他方の欄を同じ相対位置に保ち、「一致箇所を強調」は並行箇所以外の語を薄くします。証拠文本の大半の行が箇所番号（1:3、§ 5、[12]）で始まる場合、その番号は小さな節番号として示され、典拠の表示に用いられ、照合には含まれません（照合パラメータの正規化の下にある設定）。', colorClass: 'gray' },
+      ],
+      tip: '入力欄の外でのキー操作：F 検索 · ← → 移動 · Esc 解除 · Y U N 判定 · 1〜4 表示の切り替え · E 出力 · ? すべてのコマンド。',
+    },
+  },
+  zh: {
+    significance: {
+      title: '显著性水平（E 值）',
+      body: 'SIA 只报告不太可能出于偶然的平行段落。每个比对都有一个以比特计的得分：共有的词按其罕见程度加分，相似的拼写按相似度加分，不同的词和空缺则减分。为了解偶然能产生怎样的得分，把 β 的词随机打乱后重复同样的搜索三次。一个比对的 E 值，是在这样规模的比较中，偶然产生至少同样强的比对的期望次数；E 值不超过所选水平的比对才被报告（高级设置 → 显著性；默认 E ≤ 0.01）。',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: '某一平行段落的 E 值，见于对观表、匹配详情和导出文件。值越小，越难以用偶然解释。同一段落在较长的文本中 E 值较大，因为长文本给偶然更多机会。', colorClass: 'blue' },
+        { label: '更严：E ≤ 10⁻³ 或 10⁻⁶', text: '平行段落更少，只保留最强的：较长的片段或含有罕见词的片段。适用于充满常见套语的长文本。', colorClass: 'green' },
+        { label: '更宽：E ≤ 0.1 或 1', text: '报告更多、更弱的平行段落，其中包括短语。在 E ≤ 1 时，整个比较中可能有约一处出于偶然；请借助评判逐一核查。', colorClass: 'amber' },
+      ],
+      tip: '仅由常见词构成的短语（et dixit、ⲁⲩⲱ ⲡⲉϫⲁϥ 等）单独很少达到显著。在相邻平行段落之间进行的第二遍以其自身的显著性检验这些空隙，其平行段落标为“第二遍”。相似度（%）表示平行段落有多接近；是否报告由 E 值决定。',
+    },
+    learned: {
+      title: '习得的对应',
+      body: 'SIA 视为相似、但拼写不同的词对，从两篇文本本身学得。第一次搜索之后，统计最强比对（E ≤ 10⁻³）中相对排列的词对。两个不同的词若至少三次相对排列，并且占其中任一词被对齐出现次数的四分之一以上，此后即视为相似，并重新进行搜索和校准。这样，方言形式、同义词以及抄写者或版本的拼写习惯都能计为一致。',
+      items: [
+        { label: '在哪里查看', text: '在统计数字下方的 SIA 说明中，点击“从文本中学到的词语对应 … 组”即可打开列表（最多 60 组，按频次排列）；把指针停在词对上，可看到其被对齐的次数和相似度。列表也包含在 Excel 工作簿和 JSON 中。', colorClass: 'blue' },
+        { label: '示例', text: '萨希德方言与波海拉方言的《马可福音》：ⲁⲩⲱ ~ ⲟⲩⲟϩ（约对齐 270 次）、ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ、ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ。', colorClass: 'green' },
+        { label: '不学习时', text: '高级设置 →“学习对应词”。取消勾选后，只有相同的词和相似的拼写计为一致，即对字面一致更严格的检验。', colorClass: 'amber' },
+      ],
+      tip: '这些词对只适用于本次比较：它们记录的是这两篇文本如何对应，而不是一部词典。在依赖以它们为基础的平行段落之前，请先浏览列表。',
+    },
+    reader: {
+      title: '平行文本阅读器',
+      body: '两个证据文本并排显示，α 在左，β 在右（窄屏上上下排列）。属于当前所示匹配中平行段落的词加下划线并着色；一致程度越高，颜色越深。视图上方的筛选（相似度、短语、评判）在此同样适用。',
+      items: [
+        { label: '颜色深浅', text: '深：95 % 及以上 · 中：80–94 % · 浅色虚线：80 % 以下。未着色的词不属于任何所示的平行段落。', colorClass: 'green' },
+        { label: '选择、引用、查看', text: '点击着色的词即选中其平行段落：它在两栏中都显示为红色，下方的栏条给出其位置、“复制”（引文格式）和“查看差异”（逐词对照）。用 ← 和 → 逐一移动，Esc 取消选择；Y、U、N 记录评判（采纳、存疑、否决）并前往下一处。', colorClass: 'blue' },
+        { label: '交叉链接与缩略条', text: '把指针停在一个词上，可看到另一栏中与之对齐的词。每栏旁边的细条显示整个证据文本：色带是平行段落（点击即前往），红色是所选段落，紫色刻度是搜索结果的位置。', colorClass: 'blue' },
+        { label: '查找与语词索引', text: '搜索框（F 键）同时在两篇文本中按整词查找，不区分大小写和附加符号。多个词按连续短语查找；* 代表任意字母（princip*），单独的 * 代表任意一个词（in * erat）；输入 1:3 这样的标号即前往带有该标号的行。Enter 和 Shift+Enter 前往下一处和上一处，Esc 清除搜索框。“语词索引”连同上下文和位置列出每一处；点击某行即前往该处，列表可保存为 CSV。', colorClass: 'amber' },
+        { label: '同步滚动、突出匹配、节号', text: '“同步滚动”使另一栏保持在相同的相对位置；“突出匹配”使平行段落以外的词变淡。若某证据文本的大多数行以标号（1:3、§ 5、[12]）开头，标号显示为小号节号，用于引用，不参与校勘（校勘参数中规范化下方的选项）。', colorClass: 'gray' },
+      ],
+      tip: '在输入框之外的按键：F 查找 · ← → 移动 · Esc 取消 · Y U N 评判 · 1–4 切换视图 · E 导出 · ? 全部命令。',
+    },
+  },
+  ko: {
+    significance: {
+      title: '유의 수준(E 값)',
+      body: 'SIA는 우연으로는 생기기 어려운 평행 구절만 보고합니다. 각 정렬에는 비트 단위의 점수가 매겨집니다. 공유하는 단어는 그 희귀도에 따라, 비슷한 철자는 유사도에 따라 점수를 얻고, 다른 단어와 빈자리는 점수를 잃습니다. 우연이 어느 정도의 점수를 만들어 내는지 알기 위해, β의 단어 순서를 무작위로 섞어 같은 탐색을 세 번 반복합니다. 어떤 정렬의 E 값은 이 크기의 비교에서 그와 같거나 더 강한 정렬이 우연히 생길 것으로 기대되는 개수입니다. E 값이 선택한 수준 이하인 정렬만 보고합니다(고급 설정 → 유의 수준, 기본값 E ≤ 0.01).',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: '한 평행 구절의 E 값으로, 시놉시스, 일치 상세, 내보내기에 표시됩니다. 작을수록 우연으로 설명하기 어렵습니다. 같은 구절이라도 텍스트가 길수록 우연의 기회가 많아지므로 E 값이 커집니다.', colorClass: 'blue' },
+        { label: '더 엄격하게: E ≤ 10⁻³ 또는 10⁻⁶', text: '평행 구절이 줄고 가장 강한 것(긴 구간이나 희귀어를 포함한 구간)만 남습니다. 흔한 정형구가 많은 긴 텍스트에 알맞습니다.', colorClass: 'green' },
+        { label: '더 느슨하게: E ≤ 0.1 또는 1', text: '짧은 구를 포함해 더 많고 약한 평행 구절이 보고됩니다. E ≤ 1에서는 비교 전체에서 한 건 정도가 우연일 수 있으니, 판정을 붙이며 하나씩 확인하십시오.', colorClass: 'amber' },
+      ],
+      tip: '흔한 단어로만 이루어진 짧은 구(et dixit, ⲁⲩⲱ ⲡⲉϫⲁϥ 등)는 그것만으로는 거의 유의하지 않습니다. 이웃한 평행 구절 사이를 살피는 두 번째 단계는 그 틈을 독자적인 유의성으로 검정하며, 찾은 평행 구절에 "두 번째 단계"라고 표시합니다. 유사도(%)는 평행 구절이 얼마나 가까운지를 나타내고, 보고 여부는 E 값이 결정합니다.',
+    },
+    learned: {
+      title: '학습한 대응',
+      body: '철자가 달라도 SIA가 비슷한 단어로 다루는 단어 쌍으로, 두 텍스트 자체에서 학습한 것입니다. 첫 번째 탐색 뒤에 가장 강한 정렬(E ≤ 10⁻³) 안에서 마주 놓인 단어 쌍을 셉니다. 서로 다른 두 단어가 세 번 이상, 그리고 어느 한 단어의 정렬된 출현 가운데 4분의 1 이상에서 마주 놓이면 그때부터 비슷한 단어로 보고, 탐색과 보정을 다시 합니다. 이렇게 하여 방언형, 동의어, 필사자나 판본의 철자 습관도 일치로 셈합니다.',
+      items: [
+        { label: '목록 위치', text: '수치 아래 SIA 주석의 "텍스트에서 학습한 단어 대응 …쌍"을 누르면 목록이 열립니다(최대 60쌍, 빈도순). 쌍에 포인터를 올리면 정렬된 횟수와 유사도가 표시됩니다. 목록은 Excel 통합 문서와 JSON에도 들어 있습니다.', colorClass: 'blue' },
+        { label: '예', text: '사히드 방언과 보하이르 방언의 마르코 복음: ⲁⲩⲱ ~ ⲟⲩⲟϩ(약 270회 정렬), ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ.', colorClass: 'green' },
+        { label: '학습하지 않을 때', text: '고급 설정 → "대응어 학습". 선택을 해제하면 같은 단어와 비슷한 철자만 일치로 세며, 자구 일치를 더 엄격하게 검사하게 됩니다.', colorClass: 'amber' },
+      ],
+      tip: '이 쌍들은 이번 비교에만 해당합니다. 두 텍스트가 어떻게 대응하는지를 기록한 것이지 사전이 아닙니다. 이에 근거한 평행 구절을 쓰기 전에 목록을 살펴보십시오.',
+    },
+    reader: {
+      title: '대조 텍스트 리더',
+      body: '두 증거 텍스트를 α는 왼쪽, β는 오른쪽에 나란히 보여 줍니다(좁은 화면에서는 위아래로 놓입니다). 표시 중인 일치에 속한 평행 구절의 단어에는 밑줄과 색이 붙고, 일치 정도가 높을수록 색이 진합니다. 보기 위쪽의 필터(유사도, 구, 판정)가 여기에도 적용됩니다.',
+      items: [
+        { label: '색의 농도', text: '진함: 95 % 이상 · 중간: 80–94 % · 옅은 점선: 80 % 미만. 색이 없는 단어는 표시 중인 어떤 평행 구절에도 속하지 않습니다.', colorClass: 'green' },
+        { label: '선택·인용·상세', text: '색이 있는 단어를 클릭하면 그 평행 구절이 선택되어 두 칸 모두에서 빨갛게 표시되고, 아래 막대에 그 위치, "복사"(인용 형식), "차이 보기"(단어별 대조)가 나타납니다. ←와 →로 평행 구절을 차례로 이동하고 Esc로 선택을 해제합니다. Y·U·N으로 판정(채택·보류·기각)을 붙이고 다음으로 넘어갑니다.', colorClass: 'blue' },
+        { label: '교차 연결과 축소 띠', text: '단어에 포인터를 올리면 다른 칸에서 그와 정렬된 단어가 표시됩니다. 각 칸 옆의 가는 띠는 증거 텍스트 전체를 나타내며, 색 띠는 평행 구절(클릭하면 그곳으로 이동), 빨강은 선택한 구절, 보라색 눈금은 검색어가 나온 위치입니다.', colorClass: 'blue' },
+        { label: '찾기와 용례 색인', text: '검색 상자(F 키)는 두 텍스트를 동시에 단어 단위로, 대소문자와 보조 기호를 구별하지 않고 찾습니다. 여러 단어는 이어지는 구로 찾고, *는 임의의 문자열(princip*), 단독의 *는 임의의 한 단어(in * erat)를 나타냅니다. 1:3 같은 위치 번호를 넣으면 그 번호의 행으로 갑니다. Enter와 Shift+Enter로 다음·이전 용례로, Esc로 검색 상자를 지웁니다. "용례 색인"은 모든 용례를 앞뒤 문맥과 위치와 함께 보여 주며, 행을 클릭하면 그 위치로 갑니다. 목록은 CSV로 저장할 수 있습니다.', colorClass: 'amber' },
+        { label: '동기 스크롤·일치 강조·절 번호', text: '"동기 스크롤"은 다른 칸을 같은 상대 위치에 맞추고, "일치 강조"는 평행 구절 밖의 단어를 흐리게 합니다. 증거 텍스트의 대부분의 행이 위치 번호(1:3, § 5, [12])로 시작하면, 그 번호는 작은 절 번호로 표시되어 인용에 쓰이고 대조에는 포함되지 않습니다(대조 매개변수의 정규화 아래에 있는 설정).', colorClass: 'gray' },
+      ],
+      tip: '입력 칸 밖에서의 키: F 찾기 · ← → 이동 · Esc 해제 · Y U N 판정 · 1–4 보기 전환 · E 내보내기 · ? 모든 명령.',
+    },
+  },
+  de: {
+    significance: {
+      title: 'Signifikanzniveau (E-Wert)',
+      body: 'SIA meldet eine Parallele nur, wenn sie kaum auf Zufall beruhen kann. Jedes Alignment erhält eine Punktzahl in Bit: Gemeinsame Wörter zählen nach ihrer Seltenheit, ähnliche Schreibungen nach ihrer Ähnlichkeit, abweichende Wörter und Lücken zählen dagegen. Um zu erfahren, was der Zufall hervorbringt, wird dieselbe Suche dreimal gegen β mit zufällig vertauschten Wörtern wiederholt. Der E-Wert eines Alignments ist die Zahl der mindestens ebenso starken Alignments, die in einem Vergleich dieses Umfangs zufällig zu erwarten sind; gemeldet wird ein Alignment, dessen E-Wert höchstens das gewählte Niveau erreicht (Erweiterte Einstellungen → Signifikanz; voreingestellt E ≤ 0.01).',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: 'Der E-Wert einer Parallele, angegeben in der Synopse, in den Details eines Treffers und in den Exporten. Je kleiner er ist, desto weniger kann der Zufall sie erklären. Dieselbe Stelle erhält in längeren Texten einen größeren E-Wert, weil sie dem Zufall mehr Gelegenheiten bieten.', colorClass: 'blue' },
+        { label: 'Strenger: E ≤ 10⁻³ oder 10⁻⁶', text: 'Weniger Parallelen, nur die stärksten: lange Abschnitte oder solche mit seltenen Wörtern. Nützlich bei langen Texten voller geläufiger Formeln.', colorClass: 'green' },
+        { label: 'Lockerer: E ≤ 0.1 oder 1', text: 'Mehr und schwächere Parallelen, darunter kurze Wendungen. Bei E ≤ 1 kann bis zu etwa ein Alignment des ganzen Vergleichs auf Zufall beruhen; prüfen Sie sie einzeln mit den Urteilen.', colorClass: 'amber' },
+      ],
+      tip: 'Eine kurze Wendung aus geläufigen Wörtern (et dixit, ⲁⲩⲱ ⲡⲉϫⲁϥ) ist für sich allein selten signifikant. Der zweite Durchgang zwischen benachbarten Parallelen prüft die Lücken mit einer eigenen Signifikanz; seine Parallelen sind als „zweiter Durchgang“ gekennzeichnet. Die Ähnlichkeit (%) sagt, wie nahe eine Parallele ist; ob sie gemeldet wird, entscheidet der E-Wert.',
+    },
+    learned: {
+      title: 'Gelernte Entsprechungen',
+      body: 'Wortpaare, die SIA trotz verschiedener Schreibung als ähnlich behandelt, gelernt aus den beiden Texten selbst. Nach einer ersten Suche werden die Wortpaare in den stärksten Alignments (E ≤ 10⁻³) gezählt. Zwei verschiedene Wörter, die mindestens dreimal und in mindestens einem Viertel der alignierten Vorkommen eines von beiden einander gegenüberstehen, gelten fortan als ähnlich, und Suche und Kalibrierung werden wiederholt. So zählen Dialektformen, Synonyme und die Schreibgewohnheiten eines Schreibers oder einer Edition als Übereinstimmung.',
+      items: [
+        { label: 'Wo man sie findet', text: 'Im SIA-Hinweis unter den Kennzahlen öffnet „… aus den Texten gelernte Wortentsprechungen“ die Liste (höchstens 60 Paare, die häufigsten zuerst); über einem Paar erscheinen die Zahl seiner Alignierungen und seine Ähnlichkeit. Die Liste steht auch in der Excel-Arbeitsmappe und im JSON.', colorClass: 'blue' },
+        { label: 'Beispiel', text: 'Sahidisches gegen bohairisches Markusevangelium: ⲁⲩⲱ ~ ⲟⲩⲟϩ (etwa 270-mal aligniert), ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ.', colorClass: 'green' },
+        { label: 'Ohne Lernen', text: 'Erweiterte Einstellungen → Entsprechungen lernen. Ohne Häkchen zählen nur gleiche Wörter und ähnliche Schreibungen: die strengere Prüfung wörtlicher Übereinstimmung.', colorClass: 'amber' },
+      ],
+      tip: 'Die Paare gelten nur für diesen Vergleich: Sie halten fest, wie diese beiden Texte einander entsprechen, und sind kein Wörterbuch. Sehen Sie die Liste durch, bevor Sie sich auf eine Parallele stützen, die auf ihnen beruht.',
+    },
+    reader: {
+      title: 'Paralleler Textleser',
+      body: 'Die beiden Textzeugen nebeneinander, α links und β rechts (auf schmalen Bildschirmen untereinander). Wörter, die zu einer Parallele unter den gezeigten Treffern gehören, sind unterstrichen und getönt; je enger die Übereinstimmung, desto dunkler der Ton. Der Filter über den Ansichten (Ähnlichkeit, Wendung, Urteil) gilt auch hier.',
+      items: [
+        { label: 'Tönungen', text: 'Dunkel: 95 % und mehr · mittel: 80–94 % · hell mit gepunkteter Linie: unter 80 %. Ungetönte Wörter gehören zu keiner gezeigten Parallele.', colorClass: 'green' },
+        { label: 'Auswählen, zitieren, prüfen', text: 'Ein Klick auf ein getöntes Wort wählt seine Parallele: Sie erscheint in beiden Spalten rot, und die Leiste darunter nennt ihre Stellen, „Kopieren“ (ein Zitat) und „Unterschiede ansehen“ (die Stelle Wort für Wort). ← und → gehen die Parallelen durch, Esc hebt die Auswahl auf; Y, U und N vergeben ein Urteil (Angenommen, Unsicher, Verworfen) und gehen weiter.', colorClass: 'blue' },
+        { label: 'Querverweise und Leiste', text: 'Über einem Wort erscheinen die Wörter, mit denen es in der anderen Spalte aligniert ist. Die schmale Leiste neben jeder Spalte zeigt den ganzen Textzeugen: Bänder sind Parallelen (ein Klick führt hin), Rot ist die Auswahl, violette Striche sind die Fundstellen einer Suche.', colorClass: 'blue' },
+        { label: 'Suche und Konkordanz', text: 'Das Suchfeld (Taste F) sucht in beiden Texten zugleich, nach ganzen Wörtern, ohne Rücksicht auf Groß- und Kleinschreibung und diakritische Zeichen. Mehrere Wörter werden als Wendung gesucht; * steht für beliebige Buchstaben (princip*) und allein für ein beliebiges Wort (in * erat); eine Stellenangabe wie 1:3 führt zu den Zeilen, die sie tragen. Enter und Umschalt+Enter gehen zur nächsten und vorigen Fundstelle, Esc leert das Feld. „Konkordanz“ listet jede Fundstelle in ihrem Kontext mit ihrer Stelle; eine Zeile führt dorthin, und die Liste lässt sich als CSV speichern.', colorClass: 'amber' },
+        { label: 'Synchron scrollen, Treffer hervorheben, Versnummern', text: '„Synchron scrollen“ hält die andere Spalte an derselben relativen Stelle; „Treffer hervorheben“ blendet die Wörter außerhalb der Parallelen ab. Beginnen die meisten Zeilen eines Textzeugen mit einer Stellenangabe (1:3, § 5, [12]), erscheint sie als kleine Versnummer, dient dem Zitieren und wird nicht kollationiert (Option unter der Normalisierung in den Kollationsparametern).', colorClass: 'gray' },
+      ],
+      tip: 'Tasten außerhalb eines Eingabefelds: F Suche · ← → weiter · Esc aufheben · Y U N Urteile · 1–4 Ansichten · E Export · ? alle Befehle.',
+    },
+  },
+  la: {
+    significance: {
+      title: 'Gradus significantiae (valor E)',
+      body: 'SIA locum parallelum ita demum refert, si casu ortus esse vix potest. Unaquaeque alignatio numerum in bitis accipit: verba communia pro raritate sua, scripturae similes pro similitudine numerantur, verba diversa et lacunae detrahunt. Ut cognoscatur quid casus efficiat, eadem quaestio ter contra β repetitur verbis temere permutatis. Valor E alignationis est numerus alignationum saltem aeque fortium quas casus in comparatione huius magnitudinis effecturus esse exspectatur; refertur alignatio cuius valor E gradum electum non excedit (Optiones subtiliores → Significantia; nisi aliter statuitur, E ≤ 0.01).',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: 'Valor E unius loci paralleli, qui in synopsi, in singulis congruentiis inspiciendis et in exportationibus datur. Quo minor est, eo minus casu explicari potest. Idem locus in textibus longioribus maiorem valorem E accipit, quia casui plures occasiones praebent.', colorClass: 'blue' },
+        { label: 'Severius: E ≤ 10⁻³ vel 10⁻⁶', text: 'Pauciores loci paralleli, fortissimi tantum: tractus longi vel verbis raris instructi. Utile in textibus longis formulis vulgaribus refertis.', colorClass: 'green' },
+        { label: 'Laxius: E ≤ 0.1 vel 1', text: 'Plures et debiliores loci paralleli, inter quos breves locutiones. Ubi E ≤ 1, fieri potest ut una fere totius comparationis alignatio casu orta sit; singulas iudiciis adhibitis examina.', colorClass: 'amber' },
+      ],
+      tip: 'Brevis locutio verbis vulgaribus constans (et dixit, ⲁⲩⲱ ⲡⲉϫⲁϥ) per se raro significans est. Transitus secundus, inter locos parallelos vicinos, lacunas significantia sua probat; loci eius « transitus secundus » notantur. Similitudo (%) indicat quam propinquus sit locus parallelus; utrum referatur, valor E decernit.',
+    },
+    learned: {
+      title: 'Correspondentiae ex textibus cognitae',
+      body: 'Paria verborum quae SIA, quamvis diverse scripta, ut similia tractat, ex ipsis duobus textibus cognita. Post primam quaestionem paria verborum in alignationibus fortissimis (E ≤ 10⁻³) numerantur. Duo verba diversa quae ter saltem, et in quarta saltem parte occurrentium alterutrius alignatorum, inter se opponuntur, deinde ut similia habentur, et quaestio cum calibratione repetitur. Ita formae dialecticae, synonyma et consuetudines scribendi librarii vel editionis pro consensu numerantur.',
+      items: [
+        { label: 'Ubi inveniantur', text: 'In nota SIA sub numeris posita « … verborum correspondentiae ex textibus didicimus » indicem aperit (sexaginta paria ad summum, frequentissima primum); cursore super par posito apparet quotiens alignatum sit et quanta sit similitudo. Index etiam in libro Excel et in JSON continetur.', colorClass: 'blue' },
+        { label: 'Exemplum', text: 'Marcus Sahidicus cum Bohairico comparatus: ⲁⲩⲱ ~ ⲟⲩⲟϩ (circiter ducenties septuagies alignatum), ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ.', colorClass: 'green' },
+        { label: 'Sine discendo', text: 'Optiones subtiliores → Correspondentias discere. Signo remoto sola verba eadem et scripturae similes numerantur: probatio consensus verbalis severior.', colorClass: 'amber' },
+      ],
+      tip: 'Paria ad hanc solam comparationem pertinent: quomodo hi duo textus inter se respondeant testantur, non sunt lexicon. Indicem perlege antequam loco parallelo qui iis nititur confidas.',
+    },
+    reader: {
+      title: 'Lector textuum parallelorum',
+      body: 'Duo testes iuxta positi, α a sinistra, β a dextra (in angusta fenestra alter super alterum). Verba quae ad locum parallelum inter congruentias ostensas pertinent subducta et colorata sunt; quo artior consensus, eo obscurior color. Filtrum supra conspectus positum (similitudo, locutio, iudicium) hic quoque valet.',
+      items: [
+        { label: 'Colores', text: 'Obscurus: 95 % et supra · medius: 80–94 % · dilutus cum linea punctata: infra 80 %. Verba non colorata ad nullum locum parallelum ostensum pertinent.', colorClass: 'green' },
+        { label: 'Eligere, citare, inspicere', text: 'Verbo colorato pulsato locus eius parallelus eligitur: in utraque columna ruber fit, et taenia infra posita loca eius, « Exscribe » (citationem) et « Differentias inspice » (locum verbum pro verbo) praebet. ← et → per locos parallelos procedunt, Esc electionem tollit; Y, U, N iudicium (Probata, Dubia, Reiecta) tribuunt et ad sequentem transeunt.', colorClass: 'blue' },
+        { label: 'Nexus et taenia', text: 'Cursore super verbum posito verba quibus in altera columna alignatum est apparent. Angusta taenia iuxta utramque columnam totum testem ostendit: fasciae sunt loci paralleli (pulsata eo ducit), rubrum electio, notae violaceae loca quaesita.', colorClass: 'blue' },
+        { label: 'Quaerere et index verborum', text: 'Capsa quaerendi (clavis F) in utroque textu simul quaerit, verbis integris, litteris maiusculis et signis diacriticis neglectis. Plura verba ut locutio quaeruntur; * pro quibuslibet litteris stat (princip*) et solum pro quolibet uno verbo (in * erat); locus ut 1:3 ad versus eum ferentes ducit. Enter et Shift+Enter ad sequentem et priorem locum ducunt, Esc capsam purgat. « Index verborum » omnia loca cum contextu et loco suo enumerat; versus pulsatus eo ducit, et index ut CSV servari potest.', colorClass: 'amber' },
+        { label: 'Volutio coniuncta, congruentiae elatae, numeri versuum', text: '« Volutio coniuncta » alteram columnam eodem loco relativo tenet; « Congruentias effer » verba extra locos parallelos obscurat. Ubi plerique versus testis a loco (1:3, § 5, [12]) incipiunt, is ut parvus numerus versus ostenditur, ad citandum adhibetur neque collationi admiscetur (optio sub normalizatione in parametris collationis).', colorClass: 'gray' },
+      ],
+      tip: 'Claves extra capsam scribendi: F quaerere · ← → procedere · Esc tollere · Y U N iudicia · 1–4 conspectus · E exportare · ? omnia mandata.',
+    },
+  },
+  it: {
+    significance: {
+      title: 'Livello di significatività (valore E)',
+      body: 'SIA segnala un parallelo solo se è improbabile che sia dovuto al caso. Ogni allineamento riceve un punteggio in bit: le parole comuni contano secondo la loro rarità, le grafie simili secondo la loro somiglianza, mentre parole diverse e lacune contano a sfavore. Per sapere che cosa produce il caso, la stessa ricerca viene ripetuta tre volte contro β con le parole in ordine casuale. Il valore E di un allineamento è il numero di allineamenti almeno altrettanto forti che il caso dovrebbe produrre in un confronto di queste dimensioni; un allineamento è segnalato se il suo valore E non supera il livello scelto (Impostazioni avanzate → Significatività; predefinito E ≤ 0.01).',
+      items: [
+        { label: 'E = 2.3 × 10⁻²⁵', text: 'Il valore E di un parallelo, indicato nella sinossi, nei dettagli della corrispondenza e nelle esportazioni. Quanto più è piccolo, tanto meno il caso può spiegarlo. Lo stesso passo riceve un valore E più grande in testi più lunghi, che offrono al caso più occasioni.', colorClass: 'blue' },
+        { label: 'Più severo: E ≤ 10⁻³ o 10⁻⁶', text: 'Meno paralleli, solo i più forti: tratti lunghi o con parole rare. Utile per testi lunghi pieni di formule comuni.', colorClass: 'green' },
+        { label: 'Più largo: E ≤ 0.1 o 1', text: 'Paralleli più numerosi e più deboli, tra cui brevi locuzioni. Con E ≤ 1 fino a circa un allineamento dell’intero confronto può essere dovuto al caso; valutateli uno per uno con i giudizi.', colorClass: 'amber' },
+      ],
+      tip: 'Una breve locuzione di parole comuni (et dixit, ⲁⲩⲱ ⲡⲉϫⲁϥ) raramente è significativa da sola. Il secondo passaggio, tra paralleli vicini, verifica le lacune con una significatività propria; i suoi paralleli sono contrassegnati come «secondo passaggio». La somiglianza (%) dice quanto è vicino un parallelo; se venga segnalato lo decide il valore E.',
+    },
+    learned: {
+      title: 'Corrispondenze apprese',
+      body: 'Coppie di parole che SIA tratta come simili benché scritte diversamente, apprese dai due testi stessi. Dopo una prima ricerca si contano le coppie di parole negli allineamenti più forti (E ≤ 10⁻³). Due parole diverse poste l’una di fronte all’altra almeno tre volte, e in almeno un quarto delle occorrenze allineate dell’una o dell’altra, da quel momento contano come simili, e la ricerca e la sua calibrazione vengono ripetute. Così forme dialettali, sinonimi e abitudini grafiche di un copista o di un’edizione contano come accordo.',
+      items: [
+        { label: 'Dove trovarle', text: 'Nella nota SIA sotto le cifre, «… corrispondenze lessicali apprese dai testi» apre l’elenco (al massimo 60 coppie, le più frequenti per prime); passando sopra una coppia compaiono il numero dei suoi allineamenti e la sua somiglianza. L’elenco è anche nella cartella di lavoro Excel e nel JSON.', colorClass: 'blue' },
+        { label: 'Esempio', text: 'Marco saidico contro bohairico: ⲁⲩⲱ ~ ⲟⲩⲟϩ (allineate circa 270 volte), ⲛⲧϩⲉ ~ ⲙⲫⲣⲏϯ, ⲛⲓⲙ ~ ⲛⲓⲃⲉⲛ.', colorClass: 'green' },
+        { label: 'Senza apprendimento', text: 'Impostazioni avanzate → Apprendi corrispondenze. Senza il segno di spunta contano solo parole identiche e grafie simili: la prova più severa dell’accordo verbale.', colorClass: 'amber' },
+      ],
+      tip: 'Le coppie valgono solo per questo confronto: registrano come si corrispondono questi due testi, non sono un lessico. Scorrete l’elenco prima di fondarvi su un parallelo che poggia su di esse.',
+    },
+    reader: {
+      title: 'Lettore di testi paralleli',
+      body: 'I due testimoni affiancati, α a sinistra e β a destra (uno sopra l’altro su uno schermo stretto). Le parole che appartengono a un parallelo tra le corrispondenze mostrate sono sottolineate e ombreggiate; quanto più stretto è l’accordo, tanto più scura è l’ombreggiatura. Il filtro sopra le viste (somiglianza, locuzione, giudizio) vale anche qui.',
+      items: [
+        { label: 'Ombreggiature', text: 'Scura: 95 % e oltre · media: 80–94 % · chiara con linea punteggiata: sotto l’80 %. Le parole non ombreggiate non appartengono ad alcun parallelo mostrato.', colorClass: 'green' },
+        { label: 'Selezionare, citare, esaminare', text: 'Un clic su una parola ombreggiata seleziona il suo parallelo: diventa rosso in entrambe le colonne, e la barra sottostante ne dà i luoghi, «Copia» (una citazione) ed «Esamina le differenze» (il passo parola per parola). ← e → scorrono i paralleli, Esc toglie la selezione; Y, U e N registrano un giudizio (Accettata, Incerta, Respinta) e passano oltre.', colorClass: 'blue' },
+        { label: 'Collegamenti e striscia', text: 'Passando sopra una parola compaiono le parole con cui è allineata nell’altra colonna. La striscia sottile accanto a ogni colonna mostra l’intero testimone: le bande sono paralleli (un clic vi conduce), il rosso è la selezione, i segni viola sono le occorrenze di una ricerca.', colorClass: 'blue' },
+        { label: 'Ricerca e concordanza', text: 'La casella di ricerca (tasto F) cerca in entrambi i testi insieme, per parole intere, senza badare a maiuscole e segni diacritici. Più parole sono cercate come locuzione; * sta per lettere qualsiasi (princip*) e, da solo, per una parola qualsiasi (in * erat); un riferimento come 1:3 porta alle righe che lo recano. Invio e Maiusc+Invio vanno all’occorrenza successiva e precedente, Esc svuota la casella. «Concordanza» elenca ogni occorrenza nel suo contesto con il suo luogo; una riga vi conduce, e l’elenco si può salvare in CSV.', colorClass: 'amber' },
+        { label: 'Scorrimento sincrono, Evidenzia corrispondenze, numeri di versetto', text: '«Scorrimento sincrono» tiene l’altra colonna nella stessa posizione relativa; «Evidenzia corrispondenze» attenua le parole fuori dai paralleli. Dove la maggior parte delle righe di un testimone comincia con un riferimento (1:3, § 5, [12]), questo appare come piccolo numero di versetto, serve a citare e non viene collazionato (opzione sotto la normalizzazione, nei parametri di collazione).', colorClass: 'gray' },
+      ],
+      tip: 'Tasti fuori da una casella di testo: F ricerca · ← → avanti/indietro · Esc togli · Y U N giudizi · 1–4 viste · E esporta · ? tutti i comandi.',
+    },
+  },
+};
+
+const mergedTopics: Partial<Record<Language, Record<string, HelpTopic>>> = {};
+
 export function getHelpContent(lang: Language): Record<string, HelpTopic> {
-  return helpTopicData[lang];
+  return (mergedTopics[lang] ??= { ...helpTopicData[lang], ...guideTopics[lang] });
 }

@@ -47,7 +47,7 @@ import ExamplesMenu from './components/ExamplesMenu';
 import { LONG_EXAMPLES, fetchLongExample, isLongExampleId, longExampleMeta, type LongExample } from './services/longExamples';
 import CommandPalette, { type Command } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
-import { LangContext, LANG_KEY, initialLanguage, useTx } from './services/uiLang';
+import { LangContext, LANG_KEY, initialLanguage, useLang, useTx } from './services/uiLang';
 import { setChartLang } from './components/chartTheme';
 import { buildRefIndex, labelTokenMask } from './services/refs';
 import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
@@ -249,17 +249,99 @@ const renderHelpContent = (topic: string, lang: Language): { title: string, cont
 
 const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => {
   const L = useTx();
+  const lang = useLang();
+  // named by its topic, so that a screen reader can tell the many "?" buttons apart
+  const title = getHelpContent(lang)[topic]?.title;
+  const name = title ? L('help.of', { t: title }) : L('viz.help');
   return (
   <button
+    type="button"
     onClick={() => onClick(topic)}
     className="text-gray-500 hover:text-academic-blue transition-colors ml-1"
-    title={L('viz.help')}
-    aria-label={L('viz.help')}
+    title={name}
+    aria-label={name}
+    aria-haspopup="dialog"
+    data-testid={`help-${topic}`}
   >
-    <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   </button>
+  );
+};
+
+const HelpDialog = ({ topic, lang, onClose }: { topic: string; lang: Language; onClose: () => void }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRef.current();
+      } else if (e.key === 'Tab' && panel) {
+        // keep the keyboard inside the dialog while it is open
+        const f = Array.from(panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'));
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        const at = document.activeElement;
+        if (e.shiftKey && (at === first || at === panel || !panel.contains(at))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (at === last || !panel.contains(at))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (before && document.contains(before)) before.focus();
+    };
+  }, []);
+  const helpData = renderHelpContent(topic, lang);
+  if (!helpData) return null;
+  return (
+    <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm" onClick={onClose}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="help-title"
+        tabIndex={-1}
+        data-testid="help-dialog"
+        data-topic={topic}
+        className="bg-white rounded-sm shadow-2xl max-w-3xl w-full max-h-[80vh] flex flex-col overflow-hidden focus:outline-none"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center gap-3 bg-gray-50">
+          <h2 id="help-title" className="min-w-0 text-lg font-bold text-academic-blue font-serif tracking-tight flex items-center gap-2">
+            <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <span className="min-w-0 break-words">{helpData.title}</span>
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 p-1 rounded text-gray-500 hover:text-academic-red transition-colors"
+            aria-label={tx(lang, 'help.close')}
+            title={tx(lang, 'help.close')}
+            data-testid="help-close"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        {/* focusable, so that a long topic can be scrolled with the keyboard */}
+        <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6 focus-ring-inset" tabIndex={0} data-testid="help-body">
+          {helpData.content}
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -448,6 +530,7 @@ const App: React.FC = () => {
   }, [lang]);
   const [galleryZoom, setGalleryZoom] = useState<number>(1.0);
   const [activeHelpModal, setActiveHelpModal] = useState<string | null>(null);
+  const closeHelp = useCallback(() => setActiveHelpModal(null), []);
   const [witnessAlphaName, setWitnessAlphaName] = useState<string>(() => INITIAL_SHARE.state?.an ?? 'Source Text');
   const [witnessBetaName, setWitnessBetaName] = useState<string>(() => INITIAL_SHARE.state?.bn ?? 'Target Text');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -2162,9 +2245,12 @@ const App: React.FC = () => {
                       {/* the two options move below the level when the card is too narrow for both */}
                       <div className="flex flex-wrap items-end gap-x-4 gap-y-2.5">
                         <div className="flex-1 min-w-[10.5rem]">
-                          <label className="block text-[0.75rem] font-bold text-academic-blue uppercase mb-1.5" htmlFor="sia-level">
-                            {tx(lang, 'sia.level')}
-                          </label>
+                          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                            <label className="block min-w-0 text-[0.75rem] font-bold text-academic-blue uppercase" htmlFor="sia-level">
+                              {tx(lang, 'sia.level')}
+                            </label>
+                            <HelpButton topic="significance" onClick={setActiveHelpModal} />
+                          </div>
                           <select
                             id="sia-level"
                             data-testid="sia-level"
@@ -2345,7 +2431,7 @@ const App: React.FC = () => {
                        label={tx(lang, 'stat.learned')}
                        value={result.stats.engine.sia.learned.length}
                        description={tx(lang, 'stat.learned.desc')}
-                       topic="alignments"
+                       topic="learned"
                        onHelpClick={setActiveHelpModal}
                      />
                    ) : (
@@ -2353,7 +2439,7 @@ const App: React.FC = () => {
                        label={tx(lang, 'stat.significance')}
                        value={`E ≤ ${formatE(result.stats.engine.sia.eValue)}`}
                        description={tx(lang, 'stat.significance.desc')}
-                       topic="alignments"
+                       topic="significance"
                        onHelpClick={setActiveHelpModal}
                      />
                    )
@@ -2630,6 +2716,7 @@ const App: React.FC = () => {
                     witnessBetaName={witnessBetaName}
                     fontSize={fontSize}
                     onInspectMatch={m => setDetailModalMatch(m)}
+                    help={<HelpButton topic="reader" onClick={setActiveHelpModal} />}
                   />
                 </div>
 
@@ -2887,6 +2974,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.3 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Help for SIA’s own figures</strong>: the “?” beside <strong>Significance level</strong> and <strong>Learned correspondences</strong> opened the help on “Alignments” (which speaks of n-gram windows). Each now opens a topic of its own. <em>Significance level (E-value)</em> explains the score in bits, the shuffled comparisons that calibrate it, what E ≤ 0.01 means, and what a stricter (10⁻³, 10⁻⁶) or looser (0.1, 1) level changes; the same “?” stands beside the level under Advanced settings. <em>Learned correspondences</em> explains how SIA learns dialect forms, synonyms and spelling habits from the strongest alignments (pairs set opposite each other at least three times), where the list is, and how to collate without it.</li>
+                  <li><strong>Help for the parallel reader</strong>: a “?” beside its title explains the shades (95 % and above, 80–94 %, below 80 %), selecting, citing and inspecting a parallel, the cross-links and the strip beside each column, the search (whole words, case and diacritics ignored, phrases, * for any letters or any one word, references such as 1:3) and the concordance, Sync scroll, Focus matches, verse numbers, and the keys.</li>
+                  <li><strong>The help is a dialog</strong> for assistive technology: it is named by its topic, Esc closes it (a selected parallel stays selected), the keyboard stays inside it while it is open and returns to the “?” that opened it, and a long topic can be scrolled with the keyboard. Every “?” is named by its topic (“Help: Parallel text reader”) instead of “Help”. In the seven interface languages.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.2 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
@@ -3146,29 +3241,8 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* Dynamic Help Modal */}
-      {activeHelpModal && (() => {
-        const helpData = renderHelpContent(activeHelpModal, lang);
-        if (!helpData) return null;
-        return (
-          <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setActiveHelpModal(null)}>
-            <div className="bg-white rounded-sm shadow-2xl max-w-3xl w-full max-h-[80vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
-              <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-                <h2 className="text-lg font-bold text-academic-blue font-serif tracking-tight flex items-center gap-2">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                  {helpData.title}
-                </h2>
-                <button onClick={() => setActiveHelpModal(null)} className="text-gray-500 hover:text-academic-red transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
-              </div>
-              <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
-                {helpData.content}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Help: a dialog named by its topic; Esc closes it and the focus returns to the "?" that opened it */}
+      {activeHelpModal && <HelpDialog topic={activeHelpModal} lang={lang} onClose={closeHelp} />}
 
       {/* History Panel */}
       <HistoryPanel
