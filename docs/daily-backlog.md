@@ -70,17 +70,23 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   run the tests with `PYTHONDONTWRITEBYTECODE=1`, or remove it from the repository and ignore `__pycache__/`.
 
 ### Help texts written before SIA
-- The older topics still speak of “Source Text / Target Text”, S and T, and n-gram windows: *Alignments*
-  (“reused 10 times … 10 alignments”), *Total token count*, the heatmap axes, *Witness α/β* (“mostly for
-  visualization”). Bring them in line with SIA and α/β; the token pills of the figures and the reader's
-  status bar also show “S:” / “T:” (the bar gives 0-based token numbers where there are no labels).
+- Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
+  only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
+  *Macro-level alignment flow*, *Match gallery*, *Cluster view*, *Similarity distribution*.
 - The AI help says keys are “never persisted”: they are mirrored to sessionStorage when the user opts in,
-  and OpenRouter is not named (`services/apiKeyStore.ts`). Correct the tip in seven languages.
-- The changelog dialog has no role, name or Esc (as the help had before 3.13.3); the “?” of the AI panel and
-  of the heatmap axes are still named “Help” only.
-- Latin `stat.learned` reads “Correspondentiae didicitae” (not Latin; “… ex textibus cognitae”).
+  and OpenRouter is not named (`services/apiKeyStore.ts`). Correct the tip in seven languages; the topic
+  `aiIntertextuality` is missing in Italian (English is shown since 3.13.4).
+- The changelog dialog has no role, name or Esc (as the help had before 3.13.3); the “?” of the AI panel is
+  still named “Help” only.
+- Latin labels: “Reuse Coverage” reads “Usus Reiterat Copertio”, “Total Token Count” “Numerus Totalis
+  Symbolorum”, “Alignments” “Congruentia” (the help quotes them as shown; better: *Operimentum*, *Numerus
+  vocabulorum*, *Alignationes*). `services/i18n.ts` keeps unused strings with “Source Text / Target Text”.
+- Where only one witness carries verse labels, a card reads “1:3 ↔ 31”: the bare number is β's word
+  number; write “β 31”.
 
 ### Layout
+- The network graph's labels overlap with only a few nodes (two parallels of a short pair: “In principio
+  era…” over a node, “omnia per ipsum …” over another); place labels away from nodes and from each other.
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
   view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
 - The in-app changelog is in English only; at least its headings and the newest entry should
@@ -133,6 +139,12 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.4 (2026-12-14): the witnesses are α and β everywhere (the author's answer of 2026-12-13): marks,
+  placeholders, tour, token count, cards and the reader's bar (counted from 1); eight help topics written
+  before SIA rewritten in seven languages (the witnesses and entering texts, alignments, tokens, heatmap
+  and axes, dispersion), the heatmap's help present in Italian, English as the fallback; the dispersion
+  plot drew β with α's lengths (β's share wrong; now it agrees with Reuse Coverage)
+  (`e2e/ui_r21_witnesses.py`, 65 checks).
 - 3.13.3 (2026-12-13): help for SIA's figures (the “?” of Significance level and Learned correspondences
   opened the topic on alignments) and for the parallel reader, in seven languages; the help is an
   accessible dialog (name, Esc, focus in and back, Tab kept inside), every “?” named by its topic

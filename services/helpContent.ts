@@ -584,12 +584,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "For word-level algorithms, 3-5 is usually optimal. For character-level algorithms, 5-10 is recommended to avoid matching random syllables."
     },
     witnessAlpha: {
-      title: "Source Text (Primary)",
-      body: "The primary text or base text used for the collation. This is typically the source text, the older manuscript, or the reference text against which the comparandum is evaluated. The distinction between S and T is mostly for visualization purposes. Most algorithms are symmetric, meaning the similarity score will be the same regardless of which text is S or T."
+      title: "Witness α",
+      body: "The first of the two texts compared, marked α and shown in blue: on the left in the reader (above on a narrow screen), along the horizontal axis of the heatmap, and as the base text of the synopsis, whose apparatus records β’s readings against α’s words. Its name (“Source Text” until you change it) is edited in the field above the box and is used in the figures, the reports and the exports. α and β say which box a text is in, not which text depends on which: whether β quotes α or α quotes β is for the parallels to show.",
+      items: [
+        { label: "Entering a text", text: "Type or paste it, or open a file with “+ File” or by dropping it on the box: plain text (TXT, Markdown, CSV), TEI/XML, HTML, Word (DOCX) or OpenDocument (ODT). The encoding of plain text is recognised (UTF-8, UTF-16, Shift_JIS, Windows-1252), and a note under the box says what was read and what was left out. A PDF is not read: save its text as TXT, DOCX or TEI first. Two files dropped together go to α and β; an ICoMa package (ZIP) restores both texts with their names and settings.", colorClass: "blue" },
+        { label: "TEI", text: "The normalised reading (expan, corr, reg, lem) is read by default; “Use diplomatic reading” under the box reads abbr, sic and orig instead. Notes and deletions are left out, and a word divided at a line break (lb break=\"no\") is joined.", colorClass: "green" },
+        { label: "Verse and line labels", text: "When at least 60 % of the non-empty lines of a witness begin with a reference (1:3, § 5, [12]), the references are taken as labels: they cite places in the reader, the index locorum and the exports, and are neither collated nor counted as tokens. The option is under the normalisation in the collation parameters.", colorClass: "amber" },
+        { label: "Draft", text: "The texts and their names are kept in this browser while you work and come back when the page is opened again (up to two million characters for both texts together).", colorClass: "gray" },
+      ],
+      tip: "Put as α the text against which you want to read the other: the apparatus is keyed to α’s words. “Swap” exchanges the two texts with their names.",
     },
     witnessBeta: {
-      title: "Target Text (Comparandum)",
-      body: "The secondary text, target text, or comparandum. This is typically the text suspected of reusing the primary text, a later manuscript, or a translation."
+      title: "Witness β",
+      body: "The second of the two texts, marked β and shown in amber: on the right in the reader (below on a narrow screen), along the vertical axis of the heatmap, and the text whose readings the apparatus records against α (om., add., orth.). Its name (“Target Text” until you change it) is edited in the field above the box. For SIA, β is also the text whose words are put in random order to measure what chance produces (see Significance level).",
+      items: [
+        { label: "Entering a text", text: "As for α: type, paste, “+ File”, or drop a file on the box. When two files are dropped on either box, the first goes to α and the second to β.", colorClass: "blue" },
+        { label: "Examples", text: "“Example” fills both boxes at once with short examples or complete texts (the Coptic Psalter in Sahidic and Bohairic; Mark and Matthew in Bohairic and in Greek; John in Tyndale and the King James Version), and shows their sources and licences above the boxes.", colorClass: "green" },
+      ],
+      tip: "The order says nothing about dependence: a quotation may stand in either witness. To read α’s words against β instead, exchange the texts with “Swap”.",
     },
     meanSimilarity: {
       title: "Mean Similarity",
@@ -606,7 +618,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     alignments: {
       title: "Alignments",
-      body: "The total number of distinct parallel passages identified by the algorithm. This counts every single instance where a match was found. If a specific phrase is reused 10 times in the target text, it counts as 10 alignments."
+      body: "The number of parallels reported by this collation. It is counted once, when the collation is run: the filter above the views (similarity, phrase, verdict) does not change it.",
+      items: [
+        { label: "SIA", text: "Each alignment is a stretch of α and a stretch of β whose E-value is within the significance level. A long parallel is reported in pieces where one witness has four or more words that the other lacks, or where ten steps in a row correspond to nothing; each piece is counted. No two alignments share words in both witnesses, but a passage of α that recurs at two places of β is counted twice.", colorClass: "blue" },
+        { label: "The other methods", text: "Most compare windows of N words (N-size): every pair of windows whose similarity reaches the threshold is counted. Windows overlap, so one quotation of 20 words can be counted up to 17 times with N = 4; the Findings join such windows into passages.", colorClass: "gray" },
+      ],
+      tip: "A large number does not by itself mean much reuse: read it with Reuse Coverage, and with the passages and the unique material in the Findings.",
     },
     uniqueNgrams: {
       title: "Unique N-Grams",
@@ -614,7 +631,11 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "Total Token Count",
-      body: "The total number of tokens (words or characters, depending on the algorithm) in each witness. This helps contextualize the 'Reuse Coverage' metric. If Source Text is much larger than Target Text, a 100% coverage of T might only represent a 5% coverage of Source Text."
+      body: "The number of words of each witness as the collation counts them: α in blue, β in amber (pointing at a figure shows the witness’s name). A word is a run of letters, combining marks and digits; punctuation and spaces are not counted, and in a text written mostly in Chinese characters every character is a word. References at the beginning of lines (1:3, § 5) are not counted when they are taken as labels. The positions in the figures and the word numbers in the exports count the same words.",
+      items: [
+        { label: "Reuse Coverage", text: "Computed over both witnesses together: the words of α and β inside a reported parallel, divided by all the words of both (with the semantic method, those of α only). When one witness is much longer than the other, look at each on its own: the Witness Dispersion gives the share of each that parallels cover, and Findings → Unique material lists the stretches that no parallel touches.", colorClass: "blue" },
+      ],
+      tip: "Normalisation (letter case, diacritics, spelling variants) decides which words count as the same; it does not change how many words there are.",
     },
     macroAlignment: {
       title: "Macro-Level Alignment Flow",
@@ -639,22 +660,32 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     witnessDispersion: {
       title: "Witness Dispersion",
-      body: "A scatter plot showing where matches occur within the linear progression of each text. The X-axis represents the position in Source Text, and the Y-axis represents the position in Target Text. A perfect diagonal line indicates identical structure. Clusters of points off the diagonal indicate structural rearrangement or localized reuse."
+      body: "Two bars, one for each witness from its beginning (0 %) to its end (100 %): α above, β below. Every parallel is a strip at its place in each bar, as long as it runs in that witness and coloured by its similarity (the darker the teal, the closer; the selected parallel is red). Beside each bar stands the share of the witness that parallels cover (“… % covered”).",
+      items: [
+        { label: "Reading it", text: "Point at a strip: a curve joins its two places and the other strips fade; a click selects the parallel in every view. Strips spread along both bars point to a text followed from beginning to end; strips gathered in one part of β point to a quotation or a borrowed section.", colorClass: "blue" },
+        { label: "Many parallels", text: "Above 1,500 parallels, each column of pixels shows the strongest parallel at that place.", colorClass: "gray" },
+      ],
+      tip: "This figure shows where the parallels lie and how much of each witness they cover; their order is better read from the heatmap and from the Findings (Order preserved, Transpositions).",
     },
     heatmapView: {
       title: "Position Correspondence (Heatmap)",
-      body: "A two-dimensional grid showing the positional correspondence of matching segments between the two witnesses. Each coloured cell represents a detected match. The cell's position on the X-axis corresponds to where the match occurs in Source Text, and its Y-axis position corresponds to the location in Target Text. Colour intensity encodes similarity: warmer tones indicate higher similarity scores.",
-      tip: "A diagonal pattern suggests that both texts follow the same sequential order. Scattered cells indicate selective or fragmented reuse. Dense clusters reveal sections of heavy textual borrowing."
+      body: "Each parallel is a cell placed where it stands in α (across, with the beginning on the left) and in β (down, with the beginning at the top); its width and height show how far it runs in each witness, with a minimum size so that short parallels stay visible. The colour is the similarity: the darker the teal, the closer the agreement; the selected parallel is red. A click selects a parallel in every view.",
+      items: [
+        { label: "1:1 diagonal", text: "The line from the top left to the bottom right is where the parallels would lie if β followed α evenly from beginning to end (the button “1:1 diagonal” shows or hides it). Cells along it, or along a line beside it, keep the order of α; cells far from it stand elsewhere in β (transpositions, or quotations gathered from elsewhere).", colorClass: "green" },
+        { label: "Margins", text: "The bars above the plot (α, blue) and to its right (β, amber) count how many parallels begin in each stretch of the witness.", colorClass: "blue" },
+        { label: "Zoom", text: "Scroll to zoom and drag to pan; the button with the zoom factor returns to the whole.", colorClass: "gray" },
+      ],
+      tip: "Steps in a line of cells mark additions and omissions: where the line goes straight down, β goes on without α; where it goes straight across, α goes on without β.",
     },
     heatmapAxisAlpha: {
-      title: "X-Axis: Source Text Position",
-      body: "The horizontal axis represents the token position within Source Text (the primary text). Each unit on this axis corresponds to a token index (word or character, depending on the selected algorithm) in Source Text. A match plotted at position 50 on the X-axis means the matched segment begins at approximately the 50th token of the primary text.",
-      tip: "The total range of this axis equals the total token count of Source Text, as displayed in the statistics dashboard."
+      title: "Horizontal axis: position in α",
+      body: "The words of witness α, counted as in Total Token Count, from 0 at its beginning (left) to its last word (right); the axis bears α’s name under the plot. A cell begins where its parallel begins in α.",
+      tip: "Both axes are stretched to the plot whatever the lengths of the witnesses: the diagonal always runs from corner to corner, and the same number of words need not take the same room on both axes.",
     },
     heatmapAxisBeta: {
-      title: "Y-Axis: Target Text Position",
-      body: "The vertical axis represents the token position within Target Text (the comparandum). Each unit on this axis corresponds to a token index in Target Text. A match plotted at position 30 on the Y-axis means the matched segment begins at approximately the 30th token of the comparative text.",
-      tip: "The total range of this axis equals the total token count of Target Text. If Target Text is significantly shorter or longer than Source Text, the aspect ratio of the heatmap will reflect this asymmetry."
+      title: "Vertical axis: position in β",
+      body: "The words of witness β, from 0 at its beginning (top) to its last word (bottom); the axis bears β’s name beside the plot. A cell begins where its parallel begins in β.",
+      tip: "A cell below the diagonal stands later in β than its place in α would lead one to expect; a cell above it, earlier.",
     },
     aiIntertextuality: {
       title: "AI Intertextuality Analysis",
@@ -691,12 +722,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "単語レベルのアルゴリズムでは、3-5が通常最適です。文字レベルのアルゴリズムでは、ランダムな音節のマッチングを避けるために5-10が推奨されます。"
     },
     witnessAlpha: {
-      title: "証人Source Text（一次）",
-      body: "校合に使用される一次テキストまたは基礎テキスト。これは通常、ソーステキスト、古い写本、または比較物を評価する参照テキストです。Source TextとTarget Textの区別は主に可視化目的のためのものです。ほとんどのアルゴリズムは対称的です。つまり、どのテキストがSource TextまたはTarget Textであるかに関係なく、類似度スコアは同じになります。"
+      title: "証拠文本 α",
+      body: "比較する二つのテクストの一つ目で、α と記し、青で示します。対照テクスト・リーダーでは左（幅の狭い画面では上）、ヒートマップでは横軸に置かれ、シノプシスでは底本となって、その校勘注は β の読みを α の語に対して記録します。名前（変更するまでは「Source Text」）は入力欄の上の欄で編集でき、図・報告書・書き出しに用いられます。α と β はテクストがどちらの欄にあるかを示すだけで、依拠関係を意味しません。β が α を引用しているのか、その逆なのかは、並行箇所から判断してください。",
+      items: [
+        { label: "テクストの入力", text: "直接入力するか貼り付けるか、「+ ファイル」または欄へのドロップでファイルを開きます。読める形式は、プレーンテキスト（TXT・Markdown・CSV）、TEI/XML、HTML、Word（DOCX）、OpenDocument（ODT）です。プレーンテキストの文字コード（UTF-8、UTF-16、Shift_JIS、Windows-1252）は自動で判別され、何を読み込み何を除いたかが欄の下に示されます。PDF は直接読めないので、先にテクストを TXT・DOCX・TEI として保存してください。二つのファイルを同時にドロップすると α と β に入り、ICoMa パッケージ（ZIP）を開くと両方のテクストが名前と設定ごと復元されます。", colorClass: "blue" },
+        { label: "TEI", text: "既定では正規化した読み（expan・corr・reg・lem）を読み込みます。欄の下の「ディプロマティックな読みに切替」を押すと、abbr・sic・orig を読みます。注と削除は除かれ、行末で分かれた語（lb break=\"no\"）はつなげて読みます。", colorClass: "green" },
+        { label: "章節番号・行番号", text: "証拠文本の空でない行の 60 % 以上が箇所番号（1:3、§ 5、[12]）で始まる場合、番号は箇所の表示として扱われます。リーダー・箇所索引・書き出しで典拠を示すのに用いられ、照合の対象にもトークン数にも含まれません。この設定は照合パラメータの正規化の下にあります。", colorClass: "amber" },
+        { label: "下書き", text: "作業中のテクストと名前はこのブラウザに保存され、ページを開き直すと戻ります（二つのテクストの合計で 200 万字まで）。", colorClass: "gray" },
+      ],
+      tip: "他方をそれに照らして読みたいテクストを α にしてください。校勘注は α の語を基準にします。「入れ替え」で二つのテクストを名前ごと入れ替えられます。",
     },
     witnessBeta: {
-      title: "証人Target Text（比較物）",
-      body: "二次テキスト、ターゲットテキスト、または比較物。これは通常、一次テキストを再利用していると疑われるテキスト、後の写本、または翻訳です。"
+      title: "証拠文本 β",
+      body: "比較する二つのテクストの二つ目で、β と記し、琥珀色で示します。対照テクスト・リーダーでは右（幅の狭い画面では下）、ヒートマップでは縦軸に置かれ、校勘注で α に対する読み（om.、add.、orth.）が記録されるテクストです。名前（変更するまでは「Target Text」）は入力欄の上の欄で編集できます。SIA では、偶然がどの程度のスコアを生むかを測るために語順を無作為に入れ替えるのも β です（「有意水準」を参照）。",
+      items: [
+        { label: "テクストの入力", text: "α と同じく、直接入力・貼り付け・「+ ファイル」・欄へのドロップで入れます。どちらかの欄に二つのファイルをドロップすると、一つ目が α に、二つ目が β に入ります。", colorClass: "blue" },
+        { label: "例", text: "「例」は二つの欄に同時にテクストを入れます。短い例のほか、完全なテクスト（サイード方言とボハイラ方言のコプト語詩篇、ボハイラ方言とギリシア語のマルコ福音書・マタイ福音書、ティンダル訳と欽定訳のヨハネ福音書）があり、出典とライセンスが欄の上に示されます。", colorClass: "green" },
+      ],
+      tip: "並べる順序は依拠関係を表しません。引用はどちらの証拠文本にもありえます。β を底本にして読みたいときは、「入れ替え」でテクストを入れ替えてください。",
     },
     meanSimilarity: {
       title: "平均類似度",
@@ -712,8 +755,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "検出された再利用によって占められる総テキスト長のパーセンテージ。高いカバレッジは、一つの証人が他の証人から大きく派生しているか同一であることを意味します。低いカバレッジは、テキストが短い引用または特定の専門用語のみを共有していることを意味します。"
     },
     alignments: {
-      title: "アライメント",
-      body: "アルゴリズムによって識別された個別の平行パッセージの総数。マッチが見つかったすべての単一インスタンスをカウントします。特定のフレーズがターゲットテキストで10回再利用されている場合、10個のアライメントとしてカウントされます。"
+      title: "アラインメント数",
+      body: "この照合が報告した並行箇所の数です。照合を実行したときに一度だけ数えられ、表示の上の絞り込み（類似度・語句・判定）では変わりません。",
+      items: [
+        { label: "SIA", text: "一つ一つのアラインメントは、E 値が有意水準以内である α の範囲と β の範囲の組です。長い並行箇所は、一方の証拠文本に他方にない語が 4 語以上続くところ、または対応のない段階が 10 続くところで分割して報告され、その一つ一つが数えられます。二つのアラインメントが両方の証拠文本で同時に語を共有することはありませんが、α の一節が β の二か所に現れれば二つと数えます。", colorClass: "blue" },
+        { label: "その他の手法", text: "多くは N 語の窓（N サイズ）を比較し、類似度が閾値に達した窓の組を一つずつ数えます。窓は重なり合うため、20 語の引用一つが N = 4 では最大 17 回数えられます。「所見」ではこうした窓を並行箇所にまとめます。", colorClass: "gray" },
+      ],
+      tip: "数が多いことだけでは、再利用が多いことにはなりません。「再利用カバレッジ」や、「所見」の並行箇所・固有部分とあわせて読んでください。",
     },
     uniqueNgrams: {
       title: "一意なN-グラム",
@@ -721,7 +769,11 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "トークン総数",
-      body: "各証人内のトークン（アルゴリズムに応じて単語または文字）の総数。これは「再利用カバレッジ」メトリックを文脈化するのに役立ちます。証人Source Textが証人Target Textよりはるかに大きい場合、Target Textの100%カバレッジはSource Textの5%カバレッジのみを表す可能性があります。"
+      body: "照合が数える各証拠文本の語数で、α を青、β を琥珀色で示します（ポインターを重ねると名前が出ます）。語とは文字・結合記号・数字の連なりで、句読点と空白は数えません。大半が漢字で書かれたテクストでは、一字を一語と数えます。行頭の箇所番号（1:3、§ 5）は、箇所の表示として扱われる場合には数えません。図中の位置と書き出しの語番号も同じ語を数えています。",
+      items: [
+        { label: "再利用カバレッジ", text: "二つの証拠文本をあわせて計算します。報告された並行箇所に含まれる α と β の語の数を、両者の語の総数で割ったものです（意味的手法では α のみ）。一方の証拠文本が他方よりずっと長いときは、それぞれを別に見てください。「証拠文本分散」の図には並行箇所が覆う割合が証拠文本ごとに示され、「所見」→「固有部分」には、どの並行箇所にも含まれない範囲が並びます。", colorClass: "blue" },
+      ],
+      tip: "正規化（大文字・小文字、補助記号、綴りの異同）は、どの語を同じとみなすかを決めるもので、語の数は変えません。",
     },
     macroAlignment: {
       title: "マクロレベルアライメントフロー",
@@ -745,23 +797,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "マッチングテキストセグメント間の関係を可視化する力有向ネットワークグラフ。ノードはテキストセグメントを表し、エッジは類似性リンクを表します。クラスター（高度に接続されたノードのグループ）は、主題的ハブ、頻繁に繰り返される公式、または高度に保存されたテキスト伝統を明らかにすることができます。"
     },
     witnessDispersion: {
-      title: "証人分散",
-      body: "各テキストの線形進行内でマッチが発生する場所を示す散布図。X軸は証人Source Textの位置を表し、Y軸は証人Target Textの位置を表します。完璧な対角線は同一の構造を示します。対角線から離れた点のクラスターは、構造的再配列または局所化された再利用を示します。"
+      title: "証拠文本分散",
+      body: "証拠文本ごとに冒頭（0 %）から末尾（100 %）までを表す帯が 2 本あり、上が α、下が β です。並行箇所は、各帯の該当する位置に、その証拠文本で及ぶ長さの短冊として描かれ、類似度に応じて色が付きます（青緑が濃いほど近く、選択中の並行箇所は赤）。各帯の横には、並行箇所が覆う割合（「… % を網羅」）が示されます。",
+      items: [
+        { label: "読み方", text: "短冊にポインターを重ねると、その二か所が曲線で結ばれ、ほかの短冊は薄くなります。クリックすると、その並行箇所がすべての表示で選ばれます。両方の帯に満遍なく散らばる短冊は、テクストが初めから終わりまでたどられていることを、β の一部分に集まる短冊は、引用や借用された一節を示唆します。", colorClass: "blue" },
+        { label: "並行箇所が多いとき", text: "1,500 件を超えると、画素の列ごとに、その位置で最も強い並行箇所を示します。", colorClass: "gray" },
+      ],
+      tip: "この図は、並行箇所がどこにあり、各証拠文本のどれだけを覆うかを示します。並びの順序は、ヒートマップや「所見」（順序の保存率・転置）から読み取るほうが適しています。",
     },
     heatmapView: {
       title: "位置対応（ヒートマップ）",
-      body: "2つの証人間のマッチングセグメントの位置対応を示す2次元グリッド。各着色されたセルは検出されたマッチを表します。セルのX軸上の位置は証人Source Textでマッチが発生する場所に対応し、Y軸の位置は証人Target Text内の位置に対応します。色の強度は類似度をエンコードします：暖色調はより高い類似度スコアを示します。",
-      tip: "対角パターンは、両方のテキストが同じ順序に従うことを示唆しています。散布セルは選択的または断片化された再利用を示します。密集したクラスターは、大量のテキスト借用のセクションを明らかにします。"
+      body: "並行箇所はそれぞれ一つのセルとして、α での位置（横方向、左端が冒頭）と β での位置（縦方向、上端が冒頭）に置かれます。セルの幅と高さは、それぞれの証拠文本で並行箇所が及ぶ長さを表し、短いものも見えるよう最小の大きさがあります。色は類似度を表し、青緑が濃いほど一致が近く、選択中の並行箇所は赤です。クリックすると、その並行箇所がすべての表示で選ばれます。",
+      items: [
+        { label: "1:1 対角線", text: "左上から右下への線は、β が α を初めから終わりまで一様にたどった場合に並行箇所が並ぶ位置です（「1:1 対角線」ボタンで表示を切り替えます）。この線やそれに平行な線に沿うセルは α の順序を保っており、線から離れたセルは β の別の位置にあります（転置や、別の箇所から集められた引用）。", colorClass: "green" },
+        { label: "余白の棒", text: "図の上（α、青）と右（β、琥珀色）の棒は、証拠文本の各区間で始まる並行箇所の数を表します。", colorClass: "blue" },
+        { label: "拡大", text: "スクロールで拡大し、ドラッグで移動します。倍率の付いたボタンで全体に戻ります。", colorClass: "gray" },
+      ],
+      tip: "セルの並ぶ線の段差は、付加と欠落を表します。線が真下に進むところでは β が α なしに続き、真横に進むところでは α が β なしに続いています。",
     },
     heatmapAxisAlpha: {
-      title: "X軸：証人Source Text位置",
-      body: "水平軸は証人Source Text（一次テキスト）内のトークン位置を表します。この軸上の各単位は、証人Source Text内のトークンインデックス（選択されたアルゴリズムに応じて単語または文字）に対応します。X軸上の位置50にプロットされたマッチは、マッチされたセグメントが一次テキストの約50番目のトークンで始まることを意味します。",
-      tip: "この軸の総範囲は、統計ダッシュボードに表示されている証人Source Textのトークン総数に等しいです。"
+      title: "横軸：α での位置",
+      body: "証拠文本 α の語を「トークン総数」と同じ数え方で並べたもので、冒頭の 0（左）から最後の語（右）までです。図の下に、軸の名前として α の名前が示されます。セルは、その並行箇所が α で始まる位置から始まります。",
+      tip: "両軸は、証拠文本の長さにかかわらず図の大きさに合わせて引き伸ばされます。対角線は常に隅から隅へ引かれ、同じ語数でも両軸で同じ長さになるとは限りません。",
     },
     heatmapAxisBeta: {
-      title: "Y軸：証人Target Text位置",
-      body: "垂直軸は証人Target Text（比較物）内のトークン位置を表します。この軸上の各単位は、証人Target Textのトークンインデックスに対応しています。Y軸上の位置30にプロットされたマッチは、マッチされたセグメントが比較テキストの約30番目のトークンで始まることを意味します。",
-      tip: "この軸の総範囲は、証人Target Textのトークン総数に等しいです。証人Target Textが証人Source Textよりも著しく短いか長い場合、ヒートマップのアスペクト比はこの非対称性を反映します。"
+      title: "縦軸：β での位置",
+      body: "証拠文本 β の語を、冒頭の 0（上）から最後の語（下）まで並べたものです。図の横に、軸の名前として β の名前が示されます。セルは、その並行箇所が β で始まる位置から始まります。",
+      tip: "対角線より下のセルは、α での位置から予想されるより β で後ろにあり、上のセルは前にあります。",
     },
     aiIntertextuality: {
       title: "AI中間性分析",
@@ -798,12 +860,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "对于词级算法，3-5通常是最优的。对于字符级算法，建议使用5-10以避免匹配随机音节。"
     },
     witnessAlpha: {
-      title: "证人Source Text（主要）",
-      body: "用于对照的主要文本或基础文本。这通常是源文本、较旧的手稿或参考文本，据此评估比较项。Source Text和Target Text之间的区别主要是为了可视化目的。大多数算法是对称的，这意味着无论哪个文本是Source Text或Target Text，相似度分数都将相同。"
+      title: "证据文本 α",
+      body: "所比较的两篇文本中的第一篇，记为 α，以蓝色显示：在平行文本阅读器中位于左侧（窄屏上位于上方），在热力图中沿横轴排列，并作为对照表的底本，其校勘记以 α 的词为准记录 β 的读法。其名称（更改之前为“Source Text”）在文本框上方的字段中编辑，并用于图表、报告和导出文件。α 和 β 只表示文本在哪个框中，并不表示哪篇依赖哪篇：是 β 引用 α 还是 α 引用 β，要由平行段落来说明。",
+      items: [
+        { label: "输入文本", text: "直接输入或粘贴，或用“+ 文件”打开文件，或把文件拖到框中：纯文本（TXT、Markdown、CSV）、TEI/XML、HTML、Word（DOCX）或 OpenDocument（ODT）。纯文本的编码会自动识别（UTF-8、UTF-16、Shift_JIS、Windows-1252），框下的说明会列出读入了什么、略去了什么。PDF 无法直接读取：请先把其文本另存为 TXT、DOCX 或 TEI。同时拖入两个文件，分别作为 α 和 β；ICoMa 资料包（ZIP）会连同名称和设置恢复两篇文本。", colorClass: "blue" },
+        { label: "TEI", text: "默认读取规范化读法（expan、corr、reg、lem）；点击框下的“改用原样读法”则读取 abbr、sic 和 orig。注释和删除部分被略去，在行末断开的词（lb break=\"no\"）会连接起来。", colorClass: "green" },
+        { label: "节号与行号", text: "若某证据文本中至少 60 % 的非空行以标号（1:3、§ 5、[12]）开头，这些标号即作为定位标记：在阅读器、出处索引和导出文件中用于标示位置，不参与校勘，也不计入词元数。该选项位于校勘参数中规范化的下方。", colorClass: "amber" },
+        { label: "草稿", text: "工作中的文本及其名称保存在本浏览器中，再次打开页面时会恢复（两篇文本合计不超过两百万字符）。", colorClass: "gray" },
+      ],
+      tip: "请把你想用来对照阅读另一篇的文本设为 α：校勘记以 α 的词为基准。“互换”可连同名称交换两篇文本。",
     },
     witnessBeta: {
-      title: "证人Target Text（比较项）",
-      body: "辅助文本、目标文本或比较项。这通常是怀疑重用主要文本的文本、较晚的手稿或翻译。"
+      title: "证据文本 β",
+      body: "所比较的两篇文本中的第二篇，记为 β，以琥珀色显示：在平行文本阅读器中位于右侧（窄屏上位于下方），在热力图中沿纵轴排列，也是校勘记对照 α 记录其读法（om.、add.、orth.）的文本。其名称（更改之前为“Target Text”）在文本框上方的字段中编辑。对于 SIA，β 也是为测量偶然能产生多大得分而把词序随机打乱的文本（见“显著性水平”）。",
+      items: [
+        { label: "输入文本", text: "与 α 相同：输入、粘贴、“+ 文件”，或把文件拖到框中。在任一框中同时拖入两个文件时，第一个作为 α，第二个作为 β。", colorClass: "blue" },
+        { label: "示例", text: "“示例”同时填入两个框：既有短例，也有完整文本（萨希德方言与波海拉方言的科普特语《诗篇》；波海拉方言与希腊语的《马可福音》和《马太福音》；廷代尔译本与钦定本的《约翰福音》），其出处和许可证显示在框的上方。", colorClass: "green" },
+      ],
+      tip: "排列顺序并不说明依赖关系：引文可能出现在任一证据文本中。若想以 β 为底本阅读，请用“互换”交换两篇文本。",
     },
     meanSimilarity: {
       title: "平均相似度",
@@ -819,8 +893,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "检测到的重用占据的总文本长度的百分比。高覆盖范围表示一个证人在很大程度上源自或与另一个相同。低覆盖范围表示文本只共享简短引用或特定术语。"
     },
     alignments: {
-      title: "对齐",
-      body: "算法识别的不同平行段落的总数。这计算发现匹配的每一个实例。如果特定短语在目标文本中重用10次，则计为10个对齐。"
+      title: "对齐数",
+      body: "本次校勘所报告的平行段落数。它在运行校勘时计算一次，视图上方的筛选（相似度、短语、评判）不会改变它。",
+      items: [
+        { label: "SIA", text: "每个比对是 α 的一段与 β 的一段，其 E 值在显著性水平以内。较长的平行段落在一方有四个或更多另一方所无的词之处，或连续十步都没有对应之处被切分报告，每一段都计数。任何两个比对都不会在两个证据文本中同时共有词语，但 α 的一段若在 β 的两处出现，则计为两个。", colorClass: "blue" },
+        { label: "其他方法", text: "大多比较 N 个词的窗口（N 值）：相似度达到阈值的每一对窗口都计数。窗口相互重叠，因此在 N = 4 时，一段 20 个词的引文最多可计 17 次；“发现”会把这类窗口合并为段落。", colorClass: "gray" },
+      ],
+      tip: "数目大本身并不意味着重用多：请结合“重用覆盖率”以及“发现”中的段落和独有内容来解读。",
     },
     uniqueNgrams: {
       title: "唯一N-克",
@@ -828,7 +907,11 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "令牌总数",
-      body: "每个证人中的令牌（取决于算法的单词或字符）的总数。这有助于为「重用覆盖范围」指标提供背景。如果证人Source Text远大于证人Target Text，则Target Text的100%覆盖范围可能仅代表Source Text的5%覆盖范围。"
+      body: "校勘所计的各证据文本的词数，α 为蓝色，β 为琥珀色（指针停在上面可见其名称）。一个词是一串字母、组合附加符号和数字；标点和空格不计；主要由汉字写成的文本中，每个字计为一个词。行首的标号（1:3、§ 5）作为定位标记时不计。图中的位置和导出文件中的词序号所计的是同样的词。",
+      items: [
+        { label: "重用覆盖率", text: "对两个证据文本合并计算：报告的平行段落内 α 和 β 的词数，除以两者的总词数（语义方法只计 α）。当一个证据文本远长于另一个时，请分别查看：“证人文本分散”图给出平行段落在每个证据文本中覆盖的比例，“发现”→“独有内容”列出任何平行段落都未涉及的片段。", colorClass: "blue" },
+      ],
+      tip: "规范化（大小写、附加符号、拼写异体）决定哪些词算作相同，并不改变词的数量。",
     },
     macroAlignment: {
       title: "宏观级对齐流",
@@ -852,23 +935,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "一个力导向的网络图，可视化匹配文本段之间的关系。节点表示文本段，边表示相似性链接。群集（高度连接的节点组）可以揭示主题中心、频繁重复的公式或高度保留的文本传统。"
     },
     witnessDispersion: {
-      title: "证人分散",
-      body: "显示匹配在每个文本的线性进展内发生位置的散点图。X轴表示证人Source Text中的位置，Y轴表示证人Target Text中的位置。完美的对角线表示相同的结构。对角线外的点群表示结构重排或本地化重用。"
+      title: "证人文本分散",
+      body: "两条横条，每个证据文本一条，从开头（0 %）到结尾（100 %）：α 在上，β 在下。每个平行段落在每条横条的相应位置画成一个色块，其长度为它在该证据文本中所占的范围，颜色表示相似度（青绿色越深越接近；所选平行段落为红色）。每条横条旁标出平行段落覆盖该证据文本的比例（“覆盖 … %”）。",
+      items: [
+        { label: "如何阅读", text: "把指针停在色块上：一条曲线连接其两处位置，其他色块变淡；点击则在所有视图中选中该平行段落。在两条横条上均匀分布的色块，表明一篇文本从头到尾被依循；集中在 β 某一部分的色块，则提示引文或借用的段落。", colorClass: "blue" },
+        { label: "平行段落很多时", text: "超过 1,500 个时，每一列像素显示该处最强的平行段落。", colorClass: "gray" },
+      ],
+      tip: "此图显示平行段落在哪里以及覆盖每个证据文本的多少；其先后顺序更宜从热力图和“发现”（顺序保持、错位）中读出。",
     },
     heatmapView: {
-      title: "位置对应（热图）",
-      body: "显示两个证人之间的匹配段的位置对应的二维网格。每个着色的单元格代表一个检测到的匹配。单元格在X轴上的位置对应于证人Source Text中发生匹配的位置，其Y轴位置对应于证人Target Text中的位置。颜色强度编码相似度：暖色表示较高的相似度分数。",
-      tip: "对角线模式表明两个文本都遵循相同的顺序。散布的单元格表示选择性或碎片化的重用。密集的群集揭示了大量文本借用的部分。"
+      title: "位置对应关系（热力图）",
+      body: "每个平行段落是一个单元格，按其在 α 中的位置（横向，左端为开头）和在 β 中的位置（纵向，顶端为开头）放置；宽度和高度表示它在两个证据文本中各占的范围，并有最小尺寸，使短的平行段落也可见。颜色表示相似度：青绿色越深，一致越接近；所选平行段落为红色。点击即在所有视图中选中该平行段落。",
+      items: [
+        { label: "1:1 对角线", text: "从左上到右下的线，是 β 从头到尾均匀依循 α 时平行段落所在的位置（“1:1 对角线”按钮可显示或隐藏它）。沿着它或沿着与它平行的线排列的单元格保持 α 的顺序；远离它的单元格位于 β 的其他位置（错位，或从别处汇集的引文）。", colorClass: "green" },
+        { label: "边缘条形", text: "图上方（α，蓝色）和右侧（β，琥珀色）的条形表示在证据文本各段中开始的平行段落数。", colorClass: "blue" },
+        { label: "缩放", text: "滚动缩放，拖动平移；带有缩放倍数的按钮可返回全图。", colorClass: "gray" },
+      ],
+      tip: "单元格连线中的台阶表示增补和缺漏：线条竖直向下之处，β 继续而 α 没有对应；线条水平延伸之处，α 继续而 β 没有对应。",
     },
     heatmapAxisAlpha: {
-      title: "X轴：证人Source Text位置",
-      body: "水平轴表示证人Source Text（主要文本）内的令牌位置。此轴上的每个单位对应于证人Source Text中的令牌索引（取决于所选算法的单词或字符）。在X轴上的位置50处绘制的匹配意味着匹配的段从主要文本的大约第50个令牌开始。",
-      tip: "该轴的总范围等于统计仪表板中显示的证人Source Text的令牌总数。"
+      title: "横轴：α 中的位置",
+      body: "证据文本 α 的词，按“令牌总数”的计法，从开头的 0（左）到最后一个词（右）；图下方以 α 的名称标注此轴。单元格从其平行段落在 α 中开始的位置开始。",
+      tip: "无论证据文本长短，两轴都拉伸到图的大小：对角线总是从一角通到对角，同样的词数在两轴上所占的长度未必相同。",
     },
     heatmapAxisBeta: {
-      title: "Y轴：证人Target Text位置",
-      body: "垂直轴表示证人Target Text（比较项）内的令牌位置。此轴上的每个单位对应于证人Target Text中的令牌索引。在Y轴上的位置30处绘制的匹配意味着匹配的段从比较文本的大约第30个令牌开始。",
-      tip: "该轴的总范围等于证人Target Text的令牌总数。如果证人Target Text的长度明显短于或长于证人Source Text，热图的纵横比将反映此不对称性。"
+      title: "纵轴：β 中的位置",
+      body: "证据文本 β 的词，从开头的 0（上）到最后一个词（下）；图旁以 β 的名称标注此轴。单元格从其平行段落在 β 中开始的位置开始。",
+      tip: "对角线下方的单元格在 β 中的位置比按其在 α 中的位置所预期的靠后；上方的则靠前。",
     },
     aiIntertextuality: {
       title: "AI互文性分析",
@@ -905,12 +998,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "단어 수준 알고리즘의 경우 3-5가 보통 최적입니다. 문자 수준 알고리즘의 경우 무작위 음절 일치를 피하기 위해 5-10이 권장됩니다."
     },
     witnessAlpha: {
-      title: "증인 Source Text(주요)",
-      body: "대조에 사용되는 주요 텍스트 또는 기본 텍스트입니다. 이는 일반적으로 원본 텍스트, 구형 필사본 또는 비교 대상이 평가되는 참조 텍스트입니다. Source Text와 T 간의 구별은 주로 시각화 목적을 위한 것입니다. 대부분의 알고리즘은 대칭이므로 S 또는 Target Text가 어느 텍스트이든 유사도 점수는 동일합니다."
+      title: "증거 텍스트 α",
+      body: "비교하는 두 텍스트 가운데 첫째로, α로 표시하고 파란색으로 나타냅니다. 대조 텍스트 리더에서는 왼쪽(좁은 화면에서는 위), 히트맵에서는 가로축에 놓이며, 대조표의 저본이 되어 교감 주석이 β의 읽기를 α의 단어에 맞대어 기록합니다. 이름(바꾸기 전에는 \"Source Text\")은 입력 칸 위의 필드에서 고칠 수 있고, 그림·보고서·내보내기에 쓰입니다. α와 β는 텍스트가 어느 칸에 있는지를 나타낼 뿐, 어느 쪽이 어느 쪽에 의존하는지를 뜻하지 않습니다. β가 α를 인용하는지, 그 반대인지는 평행 구절로 판단하십시오.",
+      items: [
+        { label: "텍스트 입력", text: "직접 입력하거나 붙여 넣거나, \"+ 파일\" 또는 칸에 끌어다 놓기로 파일을 엽니다. 읽을 수 있는 형식은 일반 텍스트(TXT, Markdown, CSV), TEI/XML, HTML, Word(DOCX), OpenDocument(ODT)입니다. 일반 텍스트의 문자 인코딩(UTF-8, UTF-16, Shift_JIS, Windows-1252)은 자동으로 판별되며, 무엇을 읽고 무엇을 뺐는지가 칸 아래에 표시됩니다. PDF는 직접 읽지 못하므로 먼저 텍스트를 TXT, DOCX, TEI로 저장하십시오. 파일 두 개를 함께 놓으면 α와 β에 들어가고, ICoMa 패키지(ZIP)를 열면 두 텍스트가 이름과 설정까지 복원됩니다.", colorClass: "blue" },
+        { label: "TEI", text: "기본으로 정규화된 읽기(expan, corr, reg, lem)를 읽습니다. 칸 아래의 \"원문 그대로 읽기로 전환\"을 누르면 abbr, sic, orig를 읽습니다. 주석과 삭제 부분은 빼고, 행 끝에서 나뉜 단어(lb break=\"no\")는 이어서 읽습니다.", colorClass: "green" },
+        { label: "장절 번호와 행 번호", text: "증거 텍스트의 비어 있지 않은 행 가운데 60 % 이상이 위치 번호(1:3, § 5, [12])로 시작하면, 번호는 위치 표시로 다룹니다. 리더, 구절 색인, 내보내기에서 출전을 밝히는 데 쓰이며, 대조 대상에도 토큰 수에도 넣지 않습니다. 이 설정은 대조 매개변수의 정규화 아래에 있습니다.", colorClass: "amber" },
+        { label: "초안", text: "작업 중인 텍스트와 이름은 이 브라우저에 저장되어, 페이지를 다시 열면 돌아옵니다(두 텍스트를 합쳐 200만 자까지).", colorClass: "gray" },
+      ],
+      tip: "다른 쪽을 비추어 읽고 싶은 텍스트를 α로 두십시오. 교감 주석은 α의 단어를 기준으로 합니다. \"바꾸기\"로 두 텍스트를 이름까지 맞바꿀 수 있습니다.",
     },
     witnessBeta: {
-      title: "증인 Target Text(비교 대상)",
-      body: "보조 텍스트, 대상 텍스트 또는 비교 대상입니다. 이는 일반적으로 주요 텍스트를 재사용했다고 의심되는 텍스트, 후대 필사본 또는 번역입니다."
+      title: "증거 텍스트 β",
+      body: "비교하는 두 텍스트 가운데 둘째로, β로 표시하고 호박색으로 나타냅니다. 대조 텍스트 리더에서는 오른쪽(좁은 화면에서는 아래), 히트맵에서는 세로축에 놓이며, 교감 주석이 α에 대한 읽기(om., add., orth.)를 기록하는 텍스트입니다. 이름(바꾸기 전에는 \"Target Text\")은 입력 칸 위의 필드에서 고칠 수 있습니다. SIA에서는 우연이 어느 정도의 점수를 만드는지 재기 위해 단어 순서를 무작위로 섞는 텍스트도 β입니다(\"유의 수준\" 참조).",
+      items: [
+        { label: "텍스트 입력", text: "α와 같이 직접 입력, 붙여 넣기, \"+ 파일\", 칸에 끌어다 놓기로 넣습니다. 어느 칸에든 파일 두 개를 함께 놓으면 첫째는 α에, 둘째는 β에 들어갑니다.", colorClass: "blue" },
+        { label: "예시", text: "\"예시\"는 두 칸을 한꺼번에 채웁니다. 짧은 예 말고도 완전한 텍스트(사히드 방언과 보하이르 방언의 콥트어 시편, 보하이르 방언과 그리스어의 마르코 복음·마태오 복음, 틴들 역과 킹 제임스 역의 요한 복음)가 있으며, 출처와 라이선스가 칸 위에 표시됩니다.", colorClass: "green" },
+      ],
+      tip: "놓는 순서는 의존 관계를 나타내지 않습니다. 인용은 어느 증거 텍스트에나 있을 수 있습니다. β를 저본으로 읽고 싶으면 \"바꾸기\"로 텍스트를 맞바꾸십시오.",
     },
     meanSimilarity: {
       title: "평균 유사도",
@@ -926,16 +1031,25 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "감지된 재사용이 차지하는 총 텍스트 길이의 백분율입니다. 높은 커버리지는 한 증인이 크게 다른 증인에서 파생되었거나 동일함을 의미합니다. 낮은 커버리지는 텍스트가 짧은 인용 또는 특정 용어만 공유함을 의미합니다."
     },
     alignments: {
-      title: "정렬",
-      body: "알고리즘으로 식별된 서로 다른 병렬 구절의 총 수입니다. 일치가 발견된 모든 단일 인스턴스를 계산합니다. 특정 구가 대상 텍스트에서 10번 재사용되면 10개의 정렬로 계산됩니다."
+      title: "정렬 수",
+      body: "이번 대조가 보고한 평행 구절의 수입니다. 대조를 실행할 때 한 번 세며, 보기 위쪽의 필터(유사도, 구, 판정)로는 바뀌지 않습니다.",
+      items: [
+        { label: "SIA", text: "정렬 하나하나는 E 값이 유의 수준 이내인 α의 구간과 β의 구간의 짝입니다. 긴 평행 구절은 한쪽에 다른 쪽에 없는 단어가 네 개 이상 이어지는 곳이나, 대응하는 것이 없는 단계가 열 번 이어지는 곳에서 나뉘어 보고되며, 그 하나하나를 셉니다. 두 정렬이 두 증거 텍스트 모두에서 단어를 함께 갖는 일은 없지만, α의 한 구절이 β의 두 곳에 나오면 두 개로 셉니다.", colorClass: "blue" },
+        { label: "그 밖의 방법", text: "대개 N개 단어의 창(N 크기)을 비교하여, 유사도가 임계값에 이른 창의 짝을 하나하나 셉니다. 창은 서로 겹치므로 20단어 인용 하나가 N = 4에서는 최대 17번 셈해집니다. \"발견 사항\"에서는 이런 창을 구절로 묶습니다.", colorClass: "gray" },
+      ],
+      tip: "수가 많다는 것만으로 재사용이 많다는 뜻은 아닙니다. \"재사용 범위\", 그리고 \"발견 사항\"의 구절과 고유 부분과 함께 읽으십시오.",
     },
     uniqueNgrams: {
       title: "고유 N-그램",
       body: "고유한 일치 시퀀스(고유한 텍스트 블록)의 수입니다. \"정렬\"과 달리 이 메트릭은 일치를 중복 제거합니다. 특정 구가 10번 재사용되면 10개의 정렬로 계산되지만 1개의 고유 N-그램만 해당됩니다. 정렬과 고유 N-그램 간의 큰 차이는 매우 반복적인 정형화된 언어를 나타냅니다."
     },
     totalTokenCount: {
-      title: "토큰 총수",
-      body: "각 증인의 토큰(알고리즘에 따라 단어 또는 문자)의 총 수입니다. 이는 \"재사용 커버리지\" 메트릭을 맥락화하는 데 도움이 됩니다. 증인 Source Text가 증인 Target Text보다 훨씬 크면 Target Text의 100% 커버리지는 Source Text의 5% 커버리지만 나타낼 수 있습니다."
+      title: "전체 토큰 수",
+      body: "대조가 세는 각 증거 텍스트의 단어 수로, α는 파란색, β는 호박색으로 나타냅니다(포인터를 올리면 이름이 나옵니다). 단어는 문자, 결합 부호, 숫자가 이어진 것이며, 문장 부호와 공백은 세지 않습니다. 대부분 한자로 쓰인 텍스트에서는 한 글자를 한 단어로 셉니다. 행 첫머리의 위치 번호(1:3, § 5)는 위치 표시로 다룰 때 세지 않습니다. 그림의 위치와 내보내기의 단어 번호도 같은 단어를 셉니다.",
+      items: [
+        { label: "재사용 범위", text: "두 증거 텍스트를 합쳐 계산합니다. 보고된 평행 구절 안에 있는 α와 β의 단어 수를 둘의 전체 단어 수로 나눈 값입니다(의미 기반 방법에서는 α만). 한쪽이 다른 쪽보다 훨씬 길면 각각을 따로 보십시오. \"증거 텍스트 분산\" 그림에는 평행 구절이 덮는 비율이 증거 텍스트마다 나오고, \"발견 사항\" → \"고유 부분\"에는 어떤 평행 구절에도 들지 않는 구간이 나열됩니다.", colorClass: "blue" },
+      ],
+      tip: "정규화(대소문자, 보조 기호, 철자 이형)는 어떤 단어를 같다고 볼지를 정할 뿐, 단어의 수는 바꾸지 않습니다.",
     },
     macroAlignment: {
       title: "매크로 수준 정렬 흐름",
@@ -959,23 +1073,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "일치 텍스트 세그먼트 간의 관계를 시각화하는 힘 지향 네트워크 그래프입니다. 노드는 텍스트 세그먼트를 나타내고 모서리는 유사성 링크를 나타냅니다. 클러스터(높은 연결된 노드 그룹)는 주제 중심, 자주 반복되는 공식 또는 고도로 보존된 텍스트 전통을 드러낼 수 있습니다."
     },
     witnessDispersion: {
-      title: "증인 분산",
-      body: "각 텍스트의 선형 진행 내에서 일치가 발생하는 위치를 보여주는 산포도입니다. X축은 증인 Source Text의 위치를 나타내고 Y축은 증인 Target Text의 위치를 나타냅니다. 완벽한 대각선은 동일한 구조를 나타냅니다. 대각선 밖의 점 클러스터는 구조적 재배열 또는 국소화된 재사용을 나타냅니다."
+      title: "증거 텍스트 분산",
+      body: "증거 텍스트마다 처음(0 %)부터 끝(100 %)까지를 나타내는 막대가 두 개 있으며, 위가 α, 아래가 β입니다. 평행 구절은 각 막대의 해당 위치에 그 증거 텍스트에서 걸치는 길이만큼의 띠로 그려지고, 유사도에 따라 색이 붙습니다(청록색이 진할수록 가깝고, 선택한 평행 구절은 빨강). 각 막대 옆에는 평행 구절이 덮는 비율(\"… % 포함\")이 나옵니다.",
+      items: [
+        { label: "읽는 법", text: "띠에 포인터를 올리면 두 위치가 곡선으로 이어지고 나머지 띠는 흐려집니다. 클릭하면 그 평행 구절이 모든 보기에서 선택됩니다. 두 막대에 고루 퍼진 띠는 텍스트가 처음부터 끝까지 따라가졌음을, β의 한 부분에 모인 띠는 인용이나 빌려 온 단락을 시사합니다.", colorClass: "blue" },
+        { label: "평행 구절이 많을 때", text: "1,500개를 넘으면 픽셀 열마다 그 위치에서 가장 강한 평행 구절을 보여 줍니다.", colorClass: "gray" },
+      ],
+      tip: "이 그림은 평행 구절이 어디에 있고 각 증거 텍스트의 얼마를 덮는지를 보여 줍니다. 순서는 히트맵과 \"발견 사항\"(순서 보존, 전치)에서 읽는 편이 낫습니다.",
     },
     heatmapView: {
       title: "위치 대응(히트맵)",
-      body: "두 증인 간 일치 세그먼트의 위치 대응을 보여주는 2차원 그리드입니다. 각 색칠된 셀은 감지된 일치를 나타냅니다. 셀의 X축 위치는 증인 Source Text에서 일치가 발생하는 위치에 해당하고, Y축 위치는 증인 T 내의 위치에 해당합니다. 색상 강도는 유사도를 인코딩합니다: 따뜻한 톤은 더 높은 유사도 점수를 나타냅니다.",
-      tip: "대각선 패턴은 두 텍스트가 동일한 순서를 따름을 시사합니다. 분산된 셀은 선택적 또는 단편화된 재사용을 나타냅니다. 밀집된 클러스터는 대량의 텍스트 차용 섹션을 드러냅니다."
+      body: "평행 구절 하나하나가 칸 하나로, α에서의 위치(가로, 왼쪽 끝이 처음)와 β에서의 위치(세로, 위쪽 끝이 처음)에 놓입니다. 칸의 너비와 높이는 각 증거 텍스트에서 평행 구절이 걸치는 길이를 나타내며, 짧은 것도 보이도록 최소 크기가 있습니다. 색은 유사도를 나타내어, 청록색이 진할수록 일치가 가깝고, 선택한 평행 구절은 빨강입니다. 클릭하면 그 평행 구절이 모든 보기에서 선택됩니다.",
+      items: [
+        { label: "1:1 대각선", text: "왼쪽 위에서 오른쪽 아래로 가는 선은 β가 α를 처음부터 끝까지 고르게 따라갔을 때 평행 구절이 놓일 자리입니다(\"1:1 대각선\" 버튼으로 보이거나 숨깁니다). 이 선이나 이와 나란한 선을 따라가는 칸은 α의 순서를 지키고, 선에서 먼 칸은 β의 다른 자리에 있습니다(전치, 또는 다른 곳에서 모아 온 인용).", colorClass: "green" },
+        { label: "가장자리 막대", text: "그림 위(α, 파랑)와 오른쪽(β, 호박색)의 막대는 증거 텍스트의 각 구간에서 시작하는 평행 구절의 수를 나타냅니다.", colorClass: "blue" },
+        { label: "확대", text: "스크롤로 확대하고 끌어서 이동합니다. 배율이 적힌 버튼으로 전체로 돌아갑니다.", colorClass: "gray" },
+      ],
+      tip: "칸들이 이루는 선의 계단은 추가와 누락을 나타냅니다. 선이 곧장 아래로 내려가는 곳에서는 β가 α 없이 이어지고, 곧장 옆으로 가는 곳에서는 α가 β 없이 이어집니다.",
     },
     heatmapAxisAlpha: {
-      title: "X축: 증인 S 위치",
-      body: "수평축은 증인 Source Text(주요 텍스트) 내의 토큰 위치를 나타냅니다. 이 축의 각 단위는 증인 Source Text의 토큰 인덱스(선택한 알고리즘에 따라 단어 또는 문자)에 해당합니다. X축의 위치 50에 표시된 일치는 일치된 세그먼트가 주요 텍스트의 약 50번째 토큰에서 시작됨을 의미합니다.",
-      tip: "이 축의 총 범위는 통계 대시보드에 표시된 증인 Source Text의 토큰 총수와 같습니다."
+      title: "가로축: α에서의 위치",
+      body: "증거 텍스트 α의 단어를 \"전체 토큰 수\"와 같은 방식으로 센 것으로, 처음의 0(왼쪽)부터 마지막 단어(오른쪽)까지입니다. 그림 아래에 α의 이름이 축 이름으로 붙습니다. 칸은 그 평행 구절이 α에서 시작하는 자리에서 시작합니다.",
+      tip: "두 축은 증거 텍스트의 길이와 관계없이 그림 크기에 맞게 늘어납니다. 대각선은 언제나 모서리에서 모서리로 이어지며, 같은 단어 수라도 두 축에서 같은 길이를 차지하지 않을 수 있습니다.",
     },
     heatmapAxisBeta: {
-      title: "Y축: 증인 T 위치",
-      body: "세로축은 증인 Target Text(비교 대상) 내의 토큰 위치를 나타냅니다. 이 축의 각 단위는 증인 Target Text의 토큰 인덱스에 해당합니다. Y축의 위치 30에 표시된 일치는 일치된 세그먼트가 비교 텍스트의 약 30번째 토큰에서 시작됨을 의미합니다.",
-      tip: "이 축의 총 범위는 증인 Target Text의 토큰 총수와 같습니다. 증인 Target Text가 증인 Source Text보다 훨씬 짧거나 길면 히트맵의 종횡비가 이 비대칭성을 반영합니다."
+      title: "세로축: β에서의 위치",
+      body: "증거 텍스트 β의 단어를 처음의 0(위)부터 마지막 단어(아래)까지 늘어놓은 것입니다. 그림 옆에 β의 이름이 축 이름으로 붙습니다. 칸은 그 평행 구절이 β에서 시작하는 자리에서 시작합니다.",
+      tip: "대각선 아래의 칸은 α에서의 자리로 보아 예상되는 것보다 β에서 뒤에 있고, 위의 칸은 앞에 있습니다.",
     },
     aiIntertextuality: {
       title: "AI 상호텍스트성 분석",
@@ -1012,12 +1136,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "Für Wort-Ebenen-Algorithmen sind 3-5 normalerweise optimal. Für Zeichen-Ebenen-Algorithmen wird 5-10 empfohlen, um eine Übereinstimmung mit zufälligen Silben zu vermeiden."
     },
     witnessAlpha: {
-      title: "Zeuge S (Primär)",
-      body: "Der primäre Text oder Grundtext, der für die Kollation verwendet wird. Dies ist typischerweise der Quelltext, das ältere Manuskript oder der Referenztext, gegen den das Vergleichsobjekt bewertet wird. Die Unterscheidung zwischen S und T dient hauptsächlich zu Visualisierungszwecken. Die meisten Algorithmen sind symmetrisch, was bedeutet, dass der Ähnlichkeitswert unabhängig davon gleich ist, welcher Text S oder T ist."
+      title: "Textzeuge α",
+      body: "Der erste der beiden verglichenen Texte, mit α bezeichnet und blau dargestellt: links im parallelen Textleser (auf schmalen Bildschirmen oben), entlang der waagrechten Achse der Wärmekarte und als Leittext der Synopse, deren Apparat die Lesarten von β gegen die Wörter von α verzeichnet. Sein Name („Source Text“, bis Sie ihn ändern) wird im Feld über dem Textfeld bearbeitet und in den Abbildungen, Berichten und Exporten verwendet. α und β sagen, in welchem Feld ein Text steht, nicht welcher von welchem abhängt: Ob β α zitiert oder α β, müssen die Parallelen zeigen.",
+      items: [
+        { label: "Einen Text eingeben", text: "Tippen oder einfügen, oder eine Datei mit „+ Datei“ öffnen oder auf das Feld ziehen: Klartext (TXT, Markdown, CSV), TEI/XML, HTML, Word (DOCX) oder OpenDocument (ODT). Die Kodierung von Klartext wird erkannt (UTF-8, UTF-16, Shift_JIS, Windows-1252), und ein Hinweis unter dem Feld sagt, was gelesen und was ausgelassen wurde. PDF wird nicht gelesen: Speichern Sie den Text zuerst als TXT, DOCX oder TEI. Zwei zugleich abgelegte Dateien gehen an α und β; ein ICoMa-Paket (ZIP) stellt beide Texte mit ihren Namen und Einstellungen wieder her.", colorClass: "blue" },
+        { label: "TEI", text: "Gelesen wird zunächst die normalisierte Lesung (expan, corr, reg, lem); „Diplomatische Lesung verwenden“ unter dem Feld liest stattdessen abbr, sic und orig. Anmerkungen und Tilgungen werden ausgelassen, ein am Zeilenende getrenntes Wort (lb break=\"no\") wird zusammengefügt.", colorClass: "green" },
+        { label: "Vers- und Zeilenangaben", text: "Beginnen mindestens 60 % der nichtleeren Zeilen eines Textzeugen mit einer Stellenangabe (1:3, § 5, [12]), gelten die Angaben als Marken: Sie dienen im Leser, im Stellenregister und in den Exporten zum Zitieren und werden weder kollationiert noch als Token gezählt. Die Option steht unter der Normalisierung in den Kollationsparametern.", colorClass: "amber" },
+        { label: "Entwurf", text: "Die Texte und ihre Namen werden während der Arbeit in diesem Browser gehalten und kehren zurück, wenn die Seite wieder geöffnet wird (bis zu zwei Millionen Zeichen für beide Texte zusammen).", colorClass: "gray" },
+      ],
+      tip: "Setzen Sie als α den Text, an dem Sie den anderen lesen wollen: Der Apparat bezieht sich auf die Wörter von α. „Tauschen“ vertauscht die beiden Texte samt Namen.",
     },
     witnessBeta: {
-      title: "Zeuge T (Vergleichsobjekt)",
-      body: "Der sekundäre Text, Zieltext oder das Vergleichsobjekt. Dies ist typischerweise der Text, der den primären Text wiederzuverwenden verdächtigt wird, ein späteres Manuskript oder eine Übersetzung."
+      title: "Textzeuge β",
+      body: "Der zweite der beiden Texte, mit β bezeichnet und bernsteinfarben dargestellt: rechts im parallelen Textleser (auf schmalen Bildschirmen unten), entlang der senkrechten Achse der Wärmekarte, und der Text, dessen Lesarten der Apparat gegen α verzeichnet (om., add., orth.). Sein Name („Target Text“, bis Sie ihn ändern) wird im Feld über dem Textfeld bearbeitet. Für SIA ist β auch der Text, dessen Wörter zufällig vertauscht werden, um zu messen, was der Zufall hervorbringt (siehe Signifikanzniveau).",
+      items: [
+        { label: "Einen Text eingeben", text: "Wie bei α: tippen, einfügen, „+ Datei“ oder eine Datei auf das Feld ziehen. Werden zwei Dateien auf eines der Felder gezogen, geht die erste an α und die zweite an β.", colorClass: "blue" },
+        { label: "Beispiele", text: "„Beispiel“ füllt beide Felder zugleich, mit kurzen Beispielen oder vollständigen Texten (der koptische Psalter sahidisch und bohairisch; Markus und Matthäus bohairisch und griechisch; Johannes bei Tyndale und in der King-James-Bibel); Quellen und Lizenzen stehen über den Feldern.", colorClass: "green" },
+      ],
+      tip: "Die Reihenfolge sagt nichts über Abhängigkeit: Ein Zitat kann in jedem der beiden Zeugen stehen. Um die Wörter von α an β zu lesen, vertauschen Sie die Texte mit „Tauschen“.",
     },
     meanSimilarity: {
       title: "Durchschnittliche Ähnlichkeit",
@@ -1034,15 +1170,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     alignments: {
       title: "Ausrichtungen",
-      body: "Die Gesamtzahl der vom Algorithmus identifizierten unterschiedlichen parallelen Passagen. Dies zählt jede einzelne Instanz, in der eine Übereinstimmung gefunden wurde. Wenn eine bestimmte Phrase 10 Mal im Zieltext wiederverwendet wird, zählt dies als 10 Ausrichtungen."
+      body: "Die Zahl der Parallelen, die diese Kollation meldet. Sie wird einmal gezählt, wenn die Kollation läuft; der Filter über den Ansichten (Ähnlichkeit, Wendung, Urteil) ändert sie nicht.",
+      items: [
+        { label: "SIA", text: "Jedes Alignment ist ein Abschnitt von α und ein Abschnitt von β, deren E-Wert innerhalb des Signifikanzniveaus liegt. Eine lange Parallele wird in Stücken gemeldet, wo ein Zeuge vier oder mehr Wörter hat, die dem anderen fehlen, oder wo zehn Schritte nacheinander keine Entsprechung haben; jedes Stück zählt. Zwei Alignments teilen nie in beiden Zeugen zugleich Wörter, doch eine Stelle von α, die an zwei Orten von β wiederkehrt, zählt zweimal.", colorClass: "blue" },
+        { label: "Die anderen Methoden", text: "Die meisten vergleichen Fenster von N Wörtern (N-Größe): Jedes Fensterpaar, dessen Ähnlichkeit den Schwellenwert erreicht, zählt. Fenster überlappen sich, sodass ein Zitat von 20 Wörtern bei N = 4 bis zu 17-mal zählen kann; die Befunde fassen solche Fenster zu Passagen zusammen.", colorClass: "gray" },
+      ],
+      tip: "Eine große Zahl bedeutet für sich noch nicht viel Wiederverwendung: Lesen Sie sie zusammen mit der Wiederverwertungsabdeckung und mit den Passagen und dem Sondergut in den Befunden.",
     },
     uniqueNgrams: {
       title: "Eindeutige N-Gramme",
       body: "Die Anzahl der unterschiedlichen Übereinstimmungssequenzen (eindeutige Textblöcke). Im Gegensatz zu \"Ausrichtungen\" werden bei dieser Metrik die Übereinstimmungen dedupliziert. Wenn eine bestimmte Phrase 10 Mal wiederverwendet wird, zählt dies als 10 Ausrichtungen, aber nur 1 eindeutiges N-Gramm. Ein großer Unterschied zwischen Ausrichtungen und eindeutigen N-Grammen deutet auf hochgradig wiederholte formelhafte Sprache hin."
     },
     totalTokenCount: {
-      title: "Gesamttokenanzahl",
-      body: "Die Gesamtzahl der Token (Wörter oder Zeichen, je nach Algorithmus) in jedem Zeugen. Dies hilft, die Metrik \"Wiederverwendungsabdeckung\" in den Kontext einzuordnen. Wenn Zeuge S viel größer ist als Zeuge Target Text, könnte eine 100%ige Abdeckung von T nur eine 5%ige Abdeckung von S darstellen."
+      title: "Gesamtanzahl Tokens",
+      body: "Die Zahl der Wörter jedes Zeugen, wie die Kollation sie zählt: α blau, β bernsteinfarben (der Name erscheint, wenn der Zeiger darauf ruht). Ein Wort ist eine Folge von Buchstaben, kombinierenden Zeichen und Ziffern; Satzzeichen und Leerzeichen zählen nicht, und in einem überwiegend in chinesischen Schriftzeichen geschriebenen Text ist jedes Zeichen ein Wort. Stellenangaben am Zeilenanfang (1:3, § 5) zählen nicht, wenn sie als Marken gelten. Die Positionen in den Abbildungen und die Wortnummern in den Exporten zählen dieselben Wörter.",
+      items: [
+        { label: "Wiederverwertungsabdeckung", text: "Wird über beide Zeugen zusammen berechnet: die Wörter von α und β innerhalb einer gemeldeten Parallele, geteilt durch alle Wörter beider (bei der semantischen Methode nur die von α). Ist ein Zeuge viel länger als der andere, betrachten Sie jeden für sich: Die Zeugentexte-Streuung gibt den Anteil an, den Parallelen in jedem abdecken, und Befunde → Sondergut verzeichnet die Abschnitte, die keine Parallele berührt.", colorClass: "blue" },
+      ],
+      tip: "Die Normalisierung (Groß- und Kleinschreibung, diakritische Zeichen, Schreibvarianten) entscheidet, welche Wörter als gleich gelten; an ihrer Zahl ändert sie nichts.",
     },
     macroAlignment: {
       title: "Makro-Level-Ausrichtungsfluss",
@@ -1066,23 +1211,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Ein kraftgerichteter Netzwerkgraph, der die Beziehungen zwischen übereinstimmenden Textsegmenten visualisiert. Knoten stellen Textsegmente dar und Kanten stellen Ähnlichkeitslinks dar. Cluster (Gruppen von stark verbundenen Knoten) können thematische Zentren, häufig wiederholte Formeln oder hochgradig erhaltene Texttradition en offenbaren."
     },
     witnessDispersion: {
-      title: "Zeuge Dispersion",
-      body: "Ein Streudiagramm, das zeigt, wo Übereinstimmungen innerhalb des linearen Fortschritts jedes Textes auftreten. Die X-Achse stellt die Position in Zeuge S dar, und die Y-Achse stellt die Position in Zeuge T dar. Eine perfekte Diagonallinie zeigt identische Struktur an. Punktcluster neben der Diagonale deuten auf strukturelle Umordnung oder lokalisierte Wiederverwendung hin."
+      title: "Zeugentexte-Streuung",
+      body: "Zwei Balken, je einer für einen Zeugen von seinem Anfang (0 %) bis zu seinem Ende (100 %): α oben, β unten. Jede Parallele ist ein Streifen an ihrer Stelle in jedem Balken, so lang, wie sie in diesem Zeugen reicht, und nach ihrer Ähnlichkeit gefärbt (je dunkler das Blaugrün, desto enger; die ausgewählte Parallele rot). Neben jedem Balken steht der Anteil des Zeugen, den Parallelen abdecken („… % abgedeckt“).",
+      items: [
+        { label: "Lesen", text: "Ruht der Zeiger auf einem Streifen, verbindet eine Kurve seine beiden Stellen, und die anderen Streifen treten zurück; ein Klick wählt die Parallele in allen Ansichten. Über beide Balken verteilte Streifen deuten auf einen Text, der von Anfang bis Ende verfolgt wird; in einem Teil von β gehäufte Streifen auf ein Zitat oder einen übernommenen Abschnitt.", colorClass: "blue" },
+        { label: "Viele Parallelen", text: "Bei mehr als 1.500 Parallelen zeigt jede Pixelspalte die stärkste Parallele an dieser Stelle.", colorClass: "gray" },
+      ],
+      tip: "Die Abbildung zeigt, wo die Parallelen liegen und wie viel von jedem Zeugen sie abdecken; ihre Reihenfolge liest man besser an der Wärmekarte und in den Befunden ab (Reihenfolge erhalten, Umstellungen).",
     },
     heatmapView: {
-      title: "Positionskorrespondenz (Wärmekarte)",
-      body: "Ein zweidimensionales Gitter, das die Positionskorrespondenz von Übereinstimmungssegmenten zwischen den beiden Zeugen zeigt. Jede farbige Zelle stellt eine erkannte Übereinstimmung dar. Die Position der Zelle auf der X-Achse entspricht, wo die Übereinstimmung in Zeuge S auftritt, und ihre Y-Achsen-Position entspricht dem Ort in Zeuge Target Text. Die Farbintensität codiert Ähnlichkeit: Wärmere Töne deuten auf höhere Ähnlichkeitswerte hin.",
-      tip: "Ein Diagonalmuster deutet darauf hin, dass beide Texte derselben sequenziellen Reihenfolge folgen. Verstreute Zellen deuten auf selektive oder fragmentierte Wiederverwendung hin. Dichte Cluster zeigen Abschnitte mit schwerer Textwiederver wendung."
+      title: "Positionsentsprechung (Wärmekarte)",
+      body: "Jede Parallele ist eine Zelle an ihrer Stelle in α (waagrecht, der Anfang links) und in β (senkrecht, der Anfang oben); Breite und Höhe zeigen, wie weit sie in jedem Zeugen reicht, mit einer Mindestgröße, damit kurze Parallelen sichtbar bleiben. Die Farbe ist die Ähnlichkeit: Je dunkler das Blaugrün, desto enger die Übereinstimmung; die ausgewählte Parallele ist rot. Ein Klick wählt eine Parallele in allen Ansichten.",
+      items: [
+        { label: "1:1-Diagonale", text: "Die Linie von links oben nach rechts unten ist der Ort, an dem die Parallelen lägen, wenn β α von Anfang bis Ende gleichmäßig folgte (die Schaltfläche „1:1-Diagonale“ blendet sie ein und aus). Zellen entlang dieser Linie oder einer Linie parallel zu ihr wahren die Reihenfolge von α; Zellen fern von ihr stehen in β an anderer Stelle (Umstellungen oder von anderswo gesammelte Zitate).", colorClass: "green" },
+        { label: "Ränder", text: "Die Balken über der Abbildung (α, blau) und rechts von ihr (β, bernsteinfarben) zählen, wie viele Parallelen in jedem Abschnitt des Zeugen beginnen.", colorClass: "blue" },
+        { label: "Zoom", text: "Scrollen zum Zoomen, Ziehen zum Verschieben; die Schaltfläche mit dem Zoomfaktor kehrt zum Ganzen zurück.", colorClass: "gray" },
+      ],
+      tip: "Stufen in einer Linie von Zellen zeigen Zusätze und Auslassungen: Wo die Linie senkrecht nach unten geht, läuft β ohne α weiter; wo sie waagrecht geht, läuft α ohne β weiter.",
     },
     heatmapAxisAlpha: {
-      title: "X-Achse: Zeugen S Position",
-      body: "Die horizontale Achse stellt die Tokenposition innerhalb von Zeuge S (dem primären Text) dar. Jede Einheit auf dieser Achse entspricht einem Token-Index (Wort oder Zeichen, je nach ausgewähltem Algorithmus) in Zeuge Source Text. Eine Übereinstimmung, die auf Position 50 auf der X-Achse aufgezeichnet ist, bedeutet, dass das übereinstimmende Segment ungefähr beim 50. Token des primären Textes beginnt.",
-      tip: "Der Gesamtbereich dieser Achse entspricht der Gesamttokenanzahl von Zeuge Source Text, wie im Statistik-Dashboard angezeigt."
+      title: "Waagrechte Achse: Stelle in α",
+      body: "Die Wörter des Zeugen α, gezählt wie in der Gesamtanzahl Tokens, von 0 an seinem Anfang (links) bis zu seinem letzten Wort (rechts); die Achse trägt unter der Abbildung den Namen von α. Eine Zelle beginnt dort, wo ihre Parallele in α beginnt.",
+      tip: "Beide Achsen werden auf die Abbildung gestreckt, wie lang die Zeugen auch sind: Die Diagonale läuft stets von Ecke zu Ecke, und gleich viele Wörter nehmen auf beiden Achsen nicht unbedingt gleich viel Raum ein.",
     },
     heatmapAxisBeta: {
-      title: "Y-Achse: Zeugen T Position",
-      body: "Die vertikale Achse stellt die Tokenposition innerhalb von Zeuge T (dem Vergleichsobjekt) dar. Jede Einheit auf dieser Achse entspricht einem Token-Index in Zeuge Target Text. Eine Übereinstimmung, die auf Position 30 auf der Y-Achse aufgezeichnet ist, bedeutet, dass das übereinstimmende Segment ungefähr beim 30. Token des Vergleichstextes beginnt.",
-      tip: "Der Gesamtbereich dieser Achse entspricht der Gesamttokenanzahl von Zeuge Target Text. Wenn Zeuge T erheblich kürzer oder länger als Zeuge S ist, spiegelt das Seitenverhältnis der Wärmekarte diese Asymmetrie wider."
+      title: "Senkrechte Achse: Stelle in β",
+      body: "Die Wörter des Zeugen β, von 0 an seinem Anfang (oben) bis zu seinem letzten Wort (unten); die Achse trägt neben der Abbildung den Namen von β. Eine Zelle beginnt dort, wo ihre Parallele in β beginnt.",
+      tip: "Eine Zelle unterhalb der Diagonale steht in β später, als ihre Stelle in α erwarten ließe; eine Zelle oberhalb früher.",
     },
     aiIntertextuality: {
       title: "KI-Intertextualitätsanalyse",
@@ -1114,12 +1269,24 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Longitudinem sequentiae (numerum verborum aut characterum) quae ut basus comparationis unitas adhibetur definit."
     },
     witnessAlpha: {
-      title: "Testis S (Primus)",
-      body: "Textus primus aut fundamentalis collationem adhibitus. Hoc typice textus fons, manuscriptum antiquius, aut textus referentiae est contra quem comparandum exaenigitur. Distinctio inter S et T maxime ad visualizationis proposita est. Maxima algoritha symmetrica sunt, significans puncta similitudinis eadem sunt sive S sive T quodlibet textum sit."
+      title: "Testis α",
+      body: "Prior e duobus textibus comparatis, α notatus et colore caeruleo ostensus: in lectore textuum parallelorum a sinistra (in angusta fenestra supra), secundum axem transversum picturae caloris, et ut textus fundamentalis synopsis, cuius apparatus lectiones β contra verba α refert. Nomen eius (« Source Text », donec mutaveris) in campo supra capsam emendatur et in figuris, relationibus, exportationibus adhibetur. α et β indicant in qua capsa textus sit, non uter ex utro pendeat: utrum β α citet an α β, loci paralleli ostendant.",
+      items: [
+        { label: "Textum inserere", text: "Scribe vel insere, vel fasciculum aperi per « + Fasciculus » aut in capsam demissum: textum simplicem (TXT, Markdown, CSV), TEI/XML, HTML, Word (DOCX) vel OpenDocument (ODT). Codificatio textus simplicis agnoscitur (UTF-8, UTF-16, Shift_JIS, Windows-1252), et nota sub capsa dicit quid lectum, quid omissum sit. PDF non legitur: textum eius prius ut TXT, DOCX vel TEI serva. Duo fasciculi simul demissi in α et β eunt; fasciculus ICoMa (ZIP) ambos textus cum nominibus et optionibus restituit.", colorClass: "blue" },
+        { label: "TEI", text: "Primum lectio normalizata (expan, corr, reg, lem) legitur; « Lectionem diplomaticam adhibe » sub capsa abbr, sic, orig legit. Notae et deleta omittuntur, verbum in fine versus divisum (lb break=\"no\") coniungitur.", colorClass: "green" },
+        { label: "Numeri versuum et linearum", text: "Ubi saltem sexaginta centesimae versuum non vacuorum testis a loco (1:3, § 5, [12]) incipiunt, numeri ut notae locorum habentur: in lectore, in indice locorum et in exportationibus ad citandum adhibentur, neque conferuntur neque inter vocabula numerantur. Optio sub normalizatione in parametris collationis posita est.", colorClass: "amber" },
+        { label: "Adumbratio", text: "Textus et nomina, dum laboras, in hoc navigatro servantur et pagina iterum aperta redeunt (usque ad vicies centena milia litterarum utriusque textus simul).", colorClass: "gray" },
+      ],
+      tip: "Pro α eum textum pone ad quem alterum legere vis: apparatus ad verba α refertur. « Permuta » ambos textus cum nominibus permutat.",
     },
     witnessBeta: {
-      title: "Testis T (Comparandum)",
-      body: "Textus secundarius, textus directionis, aut comparandum. Hoc typice textus est qui primarium textum reutilisare suspicatur, manuscriptum posterius, aut translatio."
+      title: "Testis β",
+      body: "Alter e duobus textibus, β notatus et colore electrino ostensus: in lectore textuum parallelorum a dextra (in angusta fenestra infra), secundum axem rectum picturae caloris, et textus cuius lectiones apparatus contra α refert (om., add., orth.). Nomen eius (« Target Text », donec mutaveris) in campo supra capsam emendatur. In SIA β etiam is textus est cuius verba temere permutantur, ut cognoscatur quid casus efficiat (vide Gradus significantiae).",
+      items: [
+        { label: "Textum inserere", text: "Ut in α: scribe, insere, « + Fasciculus », vel fasciculum in capsam demitte. Si duo fasciculi in alterutram capsam demittuntur, primus in α, secundus in β it.", colorClass: "blue" },
+        { label: "Exempla", text: "« Exemplum » ambas capsas simul implet exemplis brevibus vel textibus integris (Psalterium Copticum Sahidice et Bohairice; Marcus et Matthaeus Bohairice et Graece; Iohannes ex versione Tyndalii et Regis Iacobi), quorum fontes et licentiae supra capsas ostenduntur.", colorClass: "green" },
+      ],
+      tip: "Ordo nihil de dependentia dicit: citatio in utrovis teste stare potest. Ut verba α ad β legas, textus « Permuta » commuta.",
     },
     meanSimilarity: {
       title: "Similitudine Intima",
@@ -1130,16 +1297,25 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Percentages totius longitudinis textus per reutilisationes detectas occupatae. Operimentum altum quod unus testis valde ex altero fluit aut identicum est. Operimentum humile quod textos tantummodo breves citatos aut terminologiam specificam communicant significat."
     },
     alignments: {
-      title: "Conformationes",
-      body: "Summa passuum parallelorum distinctorum ab algorithmate identificatorum. Omnem singularem instantiam ubi concordantia inventa est enumerat. Si particularis sententia 10ies in textu directionis iteratur, 10 conformationes computatur."
+      title: "Congruentia",
+      body: "Numerus locorum parallelorum quos haec collatio refert. Semel numeratur, cum collatio fit; filtrum supra conspectus positum (similitudo, locutio, iudicium) eum non mutat.",
+      items: [
+        { label: "SIA", text: "Unaquaeque alignatio est tractus α et tractus β quorum valor E intra gradum significantiae est. Locus parallelus longus in partibus refertur ubi alter testis quattuor vel plura verba habet quae alteri desunt, vel ubi decem gradus continui nihil respondent; quaeque pars numeratur. Duae alignationes numquam in utroque teste simul verba communia habent, sed locus α qui duobus locis β recurrit bis numeratur.", colorClass: "blue" },
+        { label: "Ceterae methodi", text: "Pleraeque fenestras N verborum (magnitudo N) comparant: omne par fenestrarum cuius similitudo limen attingit numeratur. Fenestrae inter se tegunt, ita ut una citatio viginti verborum, ubi N = 4, usque ad septemdecies numerari possit; Inventa tales fenestras in locos coniungunt.", colorClass: "gray" },
+      ],
+      tip: "Numerus magnus per se non multum usum iteratum significat: lege eum cum « Usus Reiterat Copertio » et cum locis et Propriis in Inventis.",
     },
     uniqueNgrams: {
       title: "N-Grammata Unica",
       body: "Numerus sequentiarum concordantarum distinctarum (blockorum textus singularium). Diversum ab \"Conformationibus\", hoc metrum concordantias duplicatas removet. Si particularis sententia 10ies iteratur, 10 conformationes sed 1 tantummodo N-gramma singulare computatur."
     },
     totalTokenCount: {
-      title: "Numerus Tokenorum Totalis",
-      body: "Numerus totalis tokenorum (verba aut characteres, secundum algorithma) in quoque testis. Hoc metrum \"Operimenti Reutilisationis\" contextualizar adiuvat. Si testis S multo maior quam testis T sit, operimentum 100% T tantummodo operimentum 5% S repraesentare potest."
+      title: "Numerus Totalis Symbolorum",
+      body: "Numerus verborum utriusque testis, ut collatio ea numerat: α colore caeruleo, β electrino (nomen apparet cursore superposito). Verbum est series litterarum, signorum coniunctorum et numerorum; interpunctio et spatia non numerantur, et in textu plerumque litteris Sinicis scripto quaeque littera verbum est. Loci initio versuum positi (1:3, § 5) non numerantur, cum ut notae habentur. Positiones in figuris et numeri verborum in exportationibus eadem verba numerant.",
+      items: [
+        { label: "Usus Reiterat Copertio", text: "In utroque teste simul computatur: verba α et β intra locum parallelum relatum, divisa per omnia verba utriusque (in methodo semantica sola α). Si alter testis multo longior est, utrumque seorsum inspice: Dispersio Testimoniorum partem cuiusque a locis parallelis obtectam dat, et Inventa → Propria tractus enumerant quos nullus locus parallelus tangit.", colorClass: "blue" },
+      ],
+      tip: "Normalizatio (litterae maiusculae et minusculae, signa diacritica, scripturae variae) decernit quae verba eadem habeantur; numerum verborum non mutat.",
     },
     macroAlignment: {
       title: "Fluxus Conformationis Macro-Ordinis",
@@ -1163,21 +1339,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Diagramma retis vi directum relationes inter segmenta textus congruentia visualizans. Nodi segmenta textus repraesentant, et connexiones similitudines linkas repraesentant. Aggregata (coetus nodorum altissime connexorum) centra thematica, formulas frequenter repetitas, aut traditiones textuales altissime servatas revelare possunt."
     },
     witnessDispersion: {
-      title: "Dispersio Testis",
-      body: "Scatterplot ostendens ubi concordantiae in progressione lineari uniusquisque textus occurrunt. Axis X positionem in testis S refert, axis Y positionem in testis T refert. Linea diagonalis perfecta structuram identicum significat. Coetus punctorum ab diagonali recedentes ordinationem structuralem reformam aut reutilisationem localisatam significant."
+      title: "Dispersio Testimoniorum",
+      body: "Duae taeniae, una pro utroque teste ab initio (0 %) ad finem (100 %): α supra, β infra. Quisque locus parallelus est fascia suo loco in utraque taenia, tam longa quam in eo teste patet, et pro similitudine colorata (quo obscurior color caeruleo-viridis, eo propior; locus electus ruber). Iuxta utramque taeniam pars testis a locis parallelis obtecta stat (« … % obtectum »).",
+      items: [
+        { label: "Quomodo legatur", text: "Cursore super fasciam posito linea curva duo eius loca iungit et ceterae fasciae pallescunt; fascia pulsata locum parallelum in omnibus conspectibus eligit. Fasciae per utramque taeniam dispersae textum ab initio ad finem secutum indicant; fasciae in una parte β congestae citationem vel sectionem mutuatam.", colorClass: "blue" },
+        { label: "Multi loci paralleli", text: "Ubi plures quam 1.500 sunt, quaeque columna punctorum fortissimum locum parallelum eo loco ostendit.", colorClass: "gray" },
+      ],
+      tip: "Haec figura ostendit ubi loci paralleli iaceant et quantum cuiusque testis tegant; ordo eorum melius ex pictura caloris et ex Inventis (Ordo servatus, Transpositiones) legitur.",
     },
     heatmapView: {
-      title: "Correspondentia Positionis (Cartogram Caloris)",
-      body: "Reticula bidimensionale correspondentiain positionis segmentorum congruentiorum inter duos testes ostendens. Quodlibet cellulum coloratum concordantiam detectam repraesentat. Positio celluli in axe X ubi concordantia in testis S occurrit correspondet, et positio Y axeos in testis T locum correspondet. Intensio coloris similitudinem ncodat: tonae calidiores puncta similitudinis altiora significant.",
-      tip: "Pattern diagonale quod ambo texti eandem ordinem sequuntur significat. Cellulae dispersae reutilisationem selectivam aut fragmentatam significant. Aggregata densa sectiones gravibus mutuis textui ostendunt."
+      title: "Positio Correspondentia (Pictura Caloris)",
+      body: "Quisque locus parallelus est cellula posita ubi in α stat (transversim, initio a sinistra) et in β (deorsum, initio supra); latitudo et altitudo ostendunt quam late in utroque teste pateat, cum magnitudine minima ut loci breves conspicui maneant. Color est similitudo: quo obscurior caeruleo-viridis, eo artior consensus; locus electus ruber est. Pulsatio locum parallelum in omnibus conspectibus eligit.",
+      items: [
+        { label: "Diagonalis 1:1", text: "Linea a summo sinistro ad imum dextrum ostendit ubi loci paralleli iacerent, si β α ab initio ad finem aequaliter sequeretur (torculum « Diagonalis 1:1 » eam ostendit vel celat). Cellulae secundum eam vel secundum lineam ei parallelam ordinem α servant; cellulae ab ea remotae alio loco β stant (transpositiones, vel citationes aliunde collectae).", colorClass: "green" },
+        { label: "Margines", text: "Taeniae supra figuram (α, caerulea) et a dextra (β, electrina) numerant quot loci paralleli in quoque tractu testis incipiant.", colorClass: "blue" },
+        { label: "Amplificatio", text: "Volve ut amplifices, trahe ut moveas; torculum cum gradu amplificationis ad totum redit.", colorClass: "gray" },
+      ],
+      tip: "Gradus in linea cellularum additamenta et omissiones notant: ubi linea recta deorsum it, β sine α pergit; ubi transversim, α sine β.",
     },
     heatmapAxisAlpha: {
-      title: "Axis X: Positio Testis Source Text",
-      body: "Axis horizontalis positionem tokenum in testis S (textus primario) repraesentat. Quodlibet unitas in axe hac indici tokenorum (verbum aut character, secundum algorithma selectum) in testis S correspondet. Concordantia positionem 50 in axe X delineata significat segmentum concordans ab ca. 50.mo tokeno textus primarii incipit."
+      title: "Axis transversus: locus in α",
+      body: "Verba testis α, ut in Numero Totali Symbolorum numerata, a 0 in initio (a sinistra) ad ultimum verbum (a dextra); axis sub figura nomen α fert. Cellula incipit ubi locus eius parallelus in α incipit.",
+      tip: "Ambo axes ad figuram extenduntur, quantacumque sit testium longitudo: diagonalis semper ab angulo ad angulum currit, et totidem verba in utroque axe non necessario idem spatium occupant.",
     },
     heatmapAxisBeta: {
-      title: "Axis Y: Positio Testis Target Text",
-      body: "Axis verticalis positionem tokenum in testis T (comparandum) repraesentat. Quodlibet unitas in axe hac indici tokenorum in testis T correspondet. Concordantia positionem 30 in axe Y delineata significat segmentum concordans ab ca. 30.mo tokeno textus comparationis incipit."
+      title: "Axis rectus: locus in β",
+      body: "Verba testis β, a 0 in initio (supra) ad ultimum verbum (infra); axis iuxta figuram nomen β fert. Cellula incipit ubi locus eius parallelus in β incipit.",
+      tip: "Cellula infra diagonalem in β serius stat quam locus eius in α exspectari sinit; cellula supra eam, prius.",
     },
     aiIntertextuality: {
       title: "Analysi Intertextualitatis AI",
@@ -1242,9 +1430,33 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: 'I cluster più grandi spesso rappresentano passaggi formulaici o tematicamente correlati.',
     },
     witnessDispersion: {
-      title: 'Dispersione del Testimone',
-      body: 'Mostra la distribuzione spaziale delle corrispondenze attraverso entrambi i testi testimoni.',
-      tip: 'Corrispondenze concentrate indicano riuso localizzato; corrispondenze sparse indicano influenza pervasiva.',
+      title: "Dispersione del Testimone",
+      body: "Due barre, una per testimone, dall’inizio (0 %) alla fine (100 %): α sopra, β sotto. Ogni parallelo è una striscia nel suo luogo in ciascuna barra, lunga quanto si estende in quel testimone e colorata secondo la somiglianza (quanto più scuro il verde acqua, tanto più vicino; il parallelo selezionato in rosso). Accanto a ogni barra sta la quota del testimone coperta dai paralleli («… % coperto»).",
+      items: [
+        { label: "Come leggerla", text: "Passando sopra una striscia, una curva ne unisce i due luoghi e le altre strisce si attenuano; un clic seleziona il parallelo in tutte le viste. Strisce sparse lungo entrambe le barre indicano un testo seguito dal principio alla fine; strisce raccolte in una parte di β una citazione o una sezione ripresa.", colorClass: "blue" },
+        { label: "Molti paralleli", text: "Oltre 1.500 paralleli, ogni colonna di pixel mostra il parallelo più forte in quel punto.", colorClass: "gray" },
+      ],
+      tip: "Questa figura mostra dove stanno i paralleli e quanta parte di ciascun testimone coprono; il loro ordine si legge meglio nella mappa di calore e nei Risultati (Ordine conservato, Trasposizioni).",
+    },
+    heatmapView: {
+      title: "Corrispondenza Posizionale (Mappa di Calore)",
+      body: "Ogni parallelo è una cella posta dove si trova in α (in orizzontale, con l’inizio a sinistra) e in β (in verticale, con l’inizio in alto); larghezza e altezza mostrano quanto si estende in ciascun testimone, con una misura minima perché i paralleli brevi restino visibili. Il colore è la somiglianza: quanto più scuro il verde acqua, tanto più stretto l’accordo; il parallelo selezionato è rosso. Un clic seleziona un parallelo in tutte le viste.",
+      items: [
+        { label: "Diagonale 1:1", text: "La linea dall’alto a sinistra al basso a destra indica dove starebbero i paralleli se β seguisse α in modo uniforme dal principio alla fine (il pulsante «Diagonale 1:1» la mostra o la nasconde). Le celle lungo di essa, o lungo una linea a essa parallela, conservano l’ordine di α; le celle lontane da essa stanno altrove in β (trasposizioni, o citazioni raccolte altrove).", colorClass: "green" },
+        { label: "Margini", text: "Le barre sopra la figura (α, blu) e alla sua destra (β, ambra) contano quanti paralleli cominciano in ciascun tratto del testimone.", colorClass: "blue" },
+        { label: "Zoom", text: "Scorrete per lo zoom e trascinate per spostare; il pulsante con il fattore di zoom torna all’insieme.", colorClass: "gray" },
+      ],
+      tip: "I gradini in una linea di celle segnano aggiunte e omissioni: dove la linea scende in verticale, β prosegue senza α; dove procede in orizzontale, α prosegue senza β.",
+    },
+    heatmapAxisAlpha: {
+      title: "Asse orizzontale: posizione in α",
+      body: "Le parole del testimone α, contate come nel Conteggio Totale Token, da 0 al suo inizio (a sinistra) fino alla sua ultima parola (a destra); l’asse porta sotto la figura il nome di α. Una cella comincia dove il suo parallelo comincia in α.",
+      tip: "Entrambi gli assi sono stirati sulla figura, qualunque sia la lunghezza dei testimoni: la diagonale va sempre da angolo ad angolo, e lo stesso numero di parole non occupa necessariamente lo stesso spazio sui due assi.",
+    },
+    heatmapAxisBeta: {
+      title: "Asse verticale: posizione in β",
+      body: "Le parole del testimone β, da 0 al suo inizio (in alto) fino alla sua ultima parola (in basso); l’asse porta accanto alla figura il nome di β. Una cella comincia dove il suo parallelo comincia in β.",
+      tip: "Una cella sotto la diagonale sta in β più avanti di quanto il suo luogo in α lascerebbe attendere; una cella sopra di essa, più indietro.",
     },
     meanSimilarity: {
       title: 'Similarità Media',
@@ -1255,24 +1467,45 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: 'La percentuale della lunghezza totale del testo occupata dai riusi rilevati. Un\'alta copertura implica che un testimone è in gran parte derivato dall\'altro o ad esso identico.',
     },
     alignments: {
-      title: 'Allineamenti',
-      body: 'Il numero totale di passaggi paralleli distinti identificati dall\'algoritmo.',
+      title: "Allineamenti",
+      body: "Il numero dei paralleli segnalati da questa collazione. È contato una volta, quando la collazione viene eseguita: il filtro sopra le viste (somiglianza, locuzione, giudizio) non lo cambia.",
+      items: [
+        { label: "SIA", text: "Ogni allineamento è un tratto di α e un tratto di β il cui valore E rientra nel livello di significatività. Un parallelo lungo è segnalato in pezzi dove un testimone ha quattro o più parole che mancano all’altro, o dove dieci passi di fila non corrispondono a nulla; ogni pezzo è contato. Due allineamenti non condividono mai parole in entrambi i testimoni, ma un passo di α che ricorre in due luoghi di β è contato due volte.", colorClass: "blue" },
+        { label: "Gli altri metodi", text: "La maggior parte confronta finestre di N parole (dimensione N): ogni coppia di finestre la cui somiglianza raggiunge la soglia è contata. Le finestre si sovrappongono, sicché una citazione di 20 parole può essere contata fino a 17 volte con N = 4; i Risultati riuniscono tali finestre in passi.", colorClass: "gray" },
+      ],
+      tip: "Un numero grande non significa di per sé molto riuso: leggetelo con la Copertura di Riuso e con i passi e il materiale proprio nei Risultati.",
     },
     uniqueNgrams: {
       title: 'N-Grammi Unici',
       body: 'A differenza degli "Allineamenti", questa metrica elimina i duplicati. Una grande differenza tra Allineamenti e N-Grammi Unici indica un linguaggio formulaico altamente ripetitivo.',
     },
     totalTokenCount: {
-      title: 'Conteggio Totale Token',
-      body: 'Questo aiuta a contestualizzare la metrica "Copertura di Riuso". Se il Testimone S è molto più grande del Testimone Target Text, una copertura del 100% di T potrebbe rappresentare solo il 5% della copertura di Source Text.',
+      title: "Conteggio Totale Token",
+      body: "Il numero delle parole di ciascun testimone come le conta la collazione: α in blu, β in ambra (il nome compare passando sopra con il puntatore). Una parola è una sequenza di lettere, segni combinanti e cifre; punteggiatura e spazi non contano, e in un testo scritto per lo più in caratteri cinesi ogni carattere è una parola. I riferimenti a inizio riga (1:3, § 5) non sono contati quando sono trattati come etichette. Le posizioni nelle figure e i numeri di parola nelle esportazioni contano le stesse parole.",
+      items: [
+        { label: "Copertura di Riuso", text: "Si calcola sui due testimoni insieme: le parole di α e di β all’interno di un parallelo segnalato, divise per tutte le parole di entrambi (con il metodo semantico, solo quelle di α). Se un testimone è molto più lungo dell’altro, guardate ciascuno a parte: la Dispersione del Testimone dà la quota di ciascuno coperta dai paralleli, e Risultati → Materiale proprio elenca i tratti che nessun parallelo tocca.", colorClass: "blue" },
+      ],
+      tip: "La normalizzazione (maiuscole e minuscole, segni diacritici, varianti grafiche) decide quali parole contano come uguali; non cambia quante parole ci sono.",
     },
     witnessAlpha: {
-      title: 'Testimone S (Primario)',
-      body: 'Il testo primario di riferimento — il "testo fonte" con cui viene confrontato il secondo testo. Nella filologia classica, questo è spesso il testo più antico o autorevole.',
+      title: "Testimone α",
+      body: "Il primo dei due testi confrontati, contrassegnato α e mostrato in blu: a sinistra nel lettore di testi paralleli (sopra su uno schermo stretto), lungo l’asse orizzontale della mappa di calore e come testo base della sinossi, il cui apparato registra le lezioni di β rispetto alle parole di α. Il suo nome («Source Text» finché non lo cambiate) si modifica nel campo sopra la casella ed è usato nelle figure, nei rapporti e nelle esportazioni. α e β dicono in quale casella sta un testo, non quale dipende da quale: se β citi α o α citi β, devono mostrarlo i paralleli.",
+      items: [
+        { label: "Inserire un testo", text: "Digitatelo o incollatelo, oppure aprite un file con «+ File» o trascinandolo sulla casella: testo semplice (TXT, Markdown, CSV), TEI/XML, HTML, Word (DOCX) o OpenDocument (ODT). La codifica del testo semplice viene riconosciuta (UTF-8, UTF-16, Shift_JIS, Windows-1252), e una nota sotto la casella dice che cosa è stato letto e che cosa tralasciato. Un PDF non viene letto: salvatene prima il testo come TXT, DOCX o TEI. Due file rilasciati insieme vanno ad α e β; un pacchetto ICoMa (ZIP) ripristina entrambi i testi con i loro nomi e le impostazioni.", colorClass: "blue" },
+        { label: "TEI", text: "Si legge dapprima la lettura normalizzata (expan, corr, reg, lem); «Usa la lettura diplomatica» sotto la casella legge invece abbr, sic e orig. Note e cancellature sono tralasciate, e una parola divisa a fine riga (lb break=\"no\") viene riunita.", colorClass: "green" },
+        { label: "Numeri di versetto e di riga", text: "Quando almeno il 60 % delle righe non vuote di un testimone comincia con un riferimento (1:3, § 5, [12]), i riferimenti sono trattati come etichette: servono a citare nel lettore, nell’indice dei passi e nelle esportazioni, e non sono né collazionati né contati come token. L’opzione si trova sotto la normalizzazione, nei parametri di collazione.", colorClass: "amber" },
+        { label: "Bozza", text: "I testi e i loro nomi sono conservati in questo browser mentre lavorate e tornano quando la pagina viene riaperta (fino a due milioni di caratteri per i due testi insieme).", colorClass: "gray" },
+      ],
+      tip: "Mettete come α il testo rispetto al quale volete leggere l’altro: l’apparato si riferisce alle parole di α. «Scambia» scambia i due testi con i loro nomi.",
     },
     witnessBeta: {
-      title: 'Testimone T (Comparandum)',
-      body: 'Il testo comparativo — il testo che viene confrontato con il Testimone Source Text. Questo potrebbe essere un testimone successivo, una traduzione, un commento o un testo dipendente sospetto.',
+      title: "Testimone β",
+      body: "Il secondo dei due testi, contrassegnato β e mostrato in ambra: a destra nel lettore di testi paralleli (sotto su uno schermo stretto), lungo l’asse verticale della mappa di calore, ed è il testo le cui lezioni l’apparato registra rispetto ad α (om., add., orth.). Il suo nome («Target Text» finché non lo cambiate) si modifica nel campo sopra la casella. Per SIA, β è anche il testo le cui parole vengono messe in ordine casuale per misurare che cosa produce il caso (vedi Livello di significatività).",
+      items: [
+        { label: "Inserire un testo", text: "Come per α: digitare, incollare, «+ File», o trascinare un file sulla casella. Se si rilasciano due file su una delle caselle, il primo va ad α e il secondo a β.", colorClass: "blue" },
+        { label: "Esempi", text: "«Esempio» riempie entrambe le caselle insieme, con esempi brevi o testi completi (il Salterio copto in saidico e in bohairico; Marco e Matteo in bohairico e in greco; Giovanni nella versione di Tyndale e nella King James), e ne mostra fonti e licenze sopra le caselle.", colorClass: "green" },
+      ],
+      tip: "L’ordine non dice nulla della dipendenza: una citazione può trovarsi in entrambi i testimoni. Per leggere le parole di α rispetto a β, scambiate i testi con «Scambia».",
     },
   }
 };
@@ -1533,6 +1766,8 @@ const guideTopics: Record<Language, Record<string, HelpTopic>> = {
 
 const mergedTopics: Partial<Record<Language, Record<string, HelpTopic>>> = {};
 
+/** A topic missing in one language falls back to English, so that every "?" opens its help
+ *  (before 3.13.4 the heatmap's three topics were missing in Italian and their "?" did nothing). */
 export function getHelpContent(lang: Language): Record<string, HelpTopic> {
-  return (mergedTopics[lang] ??= { ...helpTopicData[lang], ...guideTopics[lang] });
+  return (mergedTopics[lang] ??= { ...helpTopicData.en, ...guideTopics.en, ...helpTopicData[lang], ...guideTopics[lang] });
 }

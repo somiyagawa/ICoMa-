@@ -1,7 +1,7 @@
 /**
  * OnboardingGuide — Interactive spotlight tour for first-time users.
  * Highlights each UI section one at a time with a tooltip popover.
- * Steps: (0) Welcome, (1) Source text, (2) Target text, (3) Config & Run.
+ * Steps: (0) Welcome, (1) witness α, (2) witness β, (3) Config & Run.
  * Uses localStorage to suppress on repeat visits.
  */
 import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
@@ -100,11 +100,11 @@ const OB: Record<string, Record<Language, string>> = {
     en: 'of', ja: '/', zh: '/', ko: '/', de: 'von', la: 'ex', it: 'di',
   },
   step1_title: {
-    en: 'Enter the Source Text',
-    ja: '引用元テキスト（Source Text）を入力',
-    zh: '输入原文文本（Source Text）', ko: '원본 텍스트（Source Text）입력',
-    de: 'Quelltext (Source Text) eingeben', la: 'Textum fontem (Source Text) insere',
-    it: 'Inserisci il testo fonte (Source Text)',
+    en: 'Enter witness α',
+    ja: '証拠文本 α を入力',
+    zh: '输入证据文本 α', ko: '증거 텍스트 α 입력',
+    de: 'Textzeugen α eingeben', la: 'Testem α insere',
+    it: 'Inserisci il testimone α',
   },
   step1_desc: {
     en: 'Paste or type the original text that may have been quoted, reused, or alluded to. You can rename the witness by clicking the name field above the text area.',
@@ -123,11 +123,11 @@ const OB: Record<string, Record<Language, string>> = {
     la: 'e.g. psalmus, inscriptio, articulus…', it: 'es. Un salmo, un\'iscrizione…',
   },
   step2_title: {
-    en: 'Enter the Target Text',
-    ja: '引用先テキスト（Target Text）を入力',
-    zh: '输入目标文本（Target Text）', ko: '대상 텍스트（Target Text）입력',
-    de: 'Zieltext (Target Text) eingeben', la: 'Textum comparandum (Target Text) insere',
-    it: 'Inserisci il testo di confronto (Target Text)',
+    en: 'Enter witness β',
+    ja: '証拠文本 β を入力',
+    zh: '输入证据文本 β', ko: '증거 텍스트 β 입력',
+    de: 'Textzeugen β eingeben', la: 'Testem β insere',
+    it: 'Inserisci il testimone β',
   },
   step2_desc: {
     en: 'Paste or type the text that may contain quotations from, or parallels to, the source.',
@@ -214,8 +214,8 @@ function tx(key: string, lang: Language): string {
 function StepIcon({ type, color, size = 28 }: { type: string; color: string; size?: number }) {
   const cls = `shrink-0 rounded-full flex items-center justify-center text-white font-bold shadow`;
   const s = { width: size, height: size, background: color, fontSize: size * 0.45 };
-  if (type === 'source') return <span className={cls} style={s}>S</span>;
-  if (type === 'target') return <span className={cls} style={s}>T</span>;
+  if (type === 'source') return <span className={cls} style={s} aria-hidden="true">α</span>;
+  if (type === 'target') return <span className={cls} style={s} aria-hidden="true">β</span>;
   if (type === 'samples') return (
     <span className={cls} style={s}>
       <svg width={size * 0.5} height={size * 0.5} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">

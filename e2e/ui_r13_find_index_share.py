@@ -453,7 +453,8 @@ with sync_playwright() as p:
     opt.uncheck()
     run(lp)
     note = lp.locator('[data-testid=labels-note]').inner_text()
-    pills = lambda page: [int(x.split(':')[1]) for x in page.locator('text=/^[ST]: \\d+$/').all_inner_texts()]  # noqa: E731
+    # the token count under the figures: "α 173" and "β 140" (S: and T: until 3.13.3)
+    pills = lambda page: [int(''.join(ch for ch in page.locator(f'[data-testid=tokens-{w}]').inner_text() if ch.isdigit())) for w in 'ab']  # noqa: E731
     as_text_tokens = pills(lp)
     check('labels_as_text_result', 'collated as words' in note and as_text_tokens == [201, 146] and lp.locator('.pv-ref').count() == 0 and json.loads(lp.evaluate("localStorage.getItem('icoma-config')")).get('labelsAsText') is True, [note, as_text_tokens])
     # a verdict on the exact quotation of 1:1, given while the labels still count as words

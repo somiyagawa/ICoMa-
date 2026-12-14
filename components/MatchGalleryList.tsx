@@ -81,7 +81,7 @@ const CompactCard = memo(function CompactCard({
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[0.71875rem] font-mono font-bold text-gray-500">#{idx + 1}</span>
           <span className={`text-[0.6875rem] text-gray-500 truncate ${refs.a || refs.b ? "font-sans tabular-nums" : "font-mono"}`} title={`α ${m.sourcePosition + 1} ↔ β ${m.targetPosition + 1}`} data-testid="card-refs">
-            {refs.a || refs.b ? `${refs.a ?? m.sourcePosition + 1} ↔ ${refs.b ?? m.targetPosition + 1}` : `S:${m.sourcePosition} ↔ T:${m.targetPosition}`}
+            {refs.a || refs.b ? `${refs.a ?? m.sourcePosition + 1} ↔ ${refs.b ?? m.targetPosition + 1}` : `α ${m.sourcePosition + 1} ↔ β ${m.targetPosition + 1}`}
           </span>
           <VerdictBadge m={m} compact />
         </div>

@@ -468,10 +468,10 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
               <span className="px-2 py-1 bg-academic-red text-white font-bold rounded text-[0.75rem] font-mono shrink-0">
                 {selectedMatch.similarity.toFixed(1)}%
               </span>
-              <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0 hidden sm:inline">
+              <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0 hidden sm:inline" data-testid="reader-place">
                 {(() => {
                   const r = matchRefs(selectedMatch, ws.refA, ws.refB);
-                  return r.a || r.b ? `${r.a ?? selectedMatch.sourcePosition + 1} ↔ ${r.b ?? selectedMatch.targetPosition + 1}` : `S:${selectedMatch.sourcePosition} ↔ T:${selectedMatch.targetPosition}`;
+                  return r.a || r.b ? `${r.a ?? selectedMatch.sourcePosition + 1} ↔ ${r.b ?? selectedMatch.targetPosition + 1}` : `α ${selectedMatch.sourcePosition + 1} ↔ β ${selectedMatch.targetPosition + 1}`;
                 })()}
               </span>
               <VerdictBadge m={selectedMatch} />

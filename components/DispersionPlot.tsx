@@ -22,6 +22,11 @@ const AGGREGATE_THRESHOLD = 1500;
 /** One strip per match per witness track. */
 type Strip = { m: Match; side: 'A' | 'B' };
 
+/** How many tokens a match spans in one witness: `length` in α, `targetLength` in β
+ *  (SIA's matches differ in length between the witnesses; until 3.13.4 β's strips and
+ *  coverage were drawn with α's length). */
+const spanOf = (m: Match, side: 'A' | 'B') => Math.max(1, (side === 'B' ? m.targetLength || m.length : m.length) || 1);
+
 const DispersionPlot: React.FC<DispersionPlotProps> = ({
   matches,
   sourceLength,
@@ -49,7 +54,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
     let count = 0;
     matches.forEach(m => {
       const start = side === 'A' ? m.sourcePosition : m.targetPosition;
-      const len = Math.max(1, m.length || 1);
+      const len = spanOf(m, side);
       for (let i = start; i < Math.min(totalLen, start + len); i++)
         if (!covered[i]) {
           covered[i] = 1;
@@ -125,7 +130,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
         const best = new Int32Array(total).fill(-1);
         matches.forEach((m, k) => {
           const start = side === 'A' ? m.sourcePosition : m.targetPosition;
-          const len = Math.max(1, m.length || 1);
+          const len = spanOf(m, side);
           for (let i = start; i < Math.min(total, start + len); i++) if (best[i] < 0 || matches[best[i]].similarity < m.similarity) best[i] = k;
         });
         return best;
@@ -151,7 +156,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
         if (selectedMatch) {
           const start = tr.side === 'A' ? selectedMatch.sourcePosition : selectedMatch.targetPosition;
           const x0 = (start / tr.total) * width;
-          const w = Math.max(3, ((selectedMatch.length || 1) / tr.total) * width);
+          const w = Math.max(3, (spanOf(selectedMatch, tr.side) / tr.total) * width);
           layer.append('rect').attr('x', Math.min(x0, width - w)).attr('y', tr.y).attr('width', w).attr('height', barHeight).attr('rx', 1.5).attr('fill', SELECTION.fill);
         }
         const matchNear = (event: MouseEvent) => {
@@ -207,7 +212,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
       .join('rect')
       .attr('class', 'disp-bar')
       .attr('x', d => {
-        const len = Math.max(1, d.m.length || 1);
+        const len = spanOf(d.m, d.side);
         const total = d.side === 'A' ? sourceLength : targetLength;
         const pos = d.side === 'A' ? d.m.sourcePosition : d.m.targetPosition;
         const w = Math.max(3, (len / total) * width);
@@ -215,7 +220,7 @@ const DispersionPlot: React.FC<DispersionPlotProps> = ({
       })
       .attr('y', d => (d.side === 'A' ? row1Y : row2Y) + 1)
       .attr('width', d => {
-        const len = Math.max(1, d.m.length || 1);
+        const len = spanOf(d.m, d.side);
         const total = d.side === 'A' ? sourceLength : targetLength;
         return Math.max(3, (len / total) * width);
       })

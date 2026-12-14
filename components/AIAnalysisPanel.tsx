@@ -213,7 +213,7 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
             <div>
               <div className="text-[0.6875rem] font-bold uppercase text-gray-500 mb-1 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: borderHighlight }}></span>
-                Source Text
+                {tx(lang, 'wit.a')}
               </div>
               <div className="text-[0.75rem] font-coptic p-3 rounded-sm border leading-relaxed bg-white/80" style={{ borderColor: borderHighlight }} dir="auto">
                 {match.sourcePassage}
@@ -222,7 +222,7 @@ const MatchCard: React.FC<{ match: AIIntertextualityMatch; index: number; lang?:
             <div>
               <div className="text-[0.6875rem] font-bold uppercase text-gray-500 mb-1 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: borderHighlight }}></span>
-                Target Text
+                {tx(lang, 'wit.b')}
               </div>
               <div className="text-[0.75rem] font-coptic p-3 rounded-sm border leading-relaxed bg-white/80" style={{ borderColor: borderHighlight }} dir="auto">
                 {match.targetPassage}

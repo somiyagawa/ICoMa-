@@ -2092,12 +2092,14 @@ const App: React.FC = () => {
               <div className="flex flex-col" data-tour="step-source">
                 <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
                    <div className="flex items-center gap-1.5 min-w-0">
-                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#2563eb', color:'#fff'}}>S</span>
+                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#2563eb', color:'#fff'}} aria-hidden="true">α</span>
                      <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessAlphaName}
                          onChange={(e) => setWitnessAlphaName(e.target.value)}
+                         aria-label={tx(lang, 'in.name.a')}
+                         data-testid="name-a"
                          className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
@@ -2119,7 +2121,7 @@ const App: React.FC = () => {
                   {sourceText.length > LARGE_TEXT && !editFull.A ? (
                     <LargeTextPreview text={sourceText} words={wordsA} lang={lang} fontSize={fontSize} tone="blue" onEdit={() => setEditFull(s => ({ ...s, A: true }))} testId="large-a" />
                   ) : (
-                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert primary text (Source)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={sourceText} onChange={(e) => { setSourceText(e.target.value); setActiveExampleKey(null); }} placeholder={`${tx(lang, 'in.ph.a')}\n\n${tx(lang, 'imp.dropHint')}`} aria-label={tx(lang, 'wit.a')} dir="auto" />
                   )}
                   {dragSide === 'A' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-blue-400 bg-blue-50/85 flex items-center justify-center pointer-events-none">
@@ -2145,12 +2147,14 @@ const App: React.FC = () => {
               <div className="flex flex-col" data-tour="step-target">
                 <div className="flex justify-between items-center mb-2 px-0.5 gap-2">
                    <div className="flex items-center gap-1.5 min-w-0">
-                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#d97706', color:'#fff'}}>T</span>
+                     <span className="text-[0.71875rem] font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center shadow-sm" style={{background:'#d97706', color:'#fff'}} aria-hidden="true">β</span>
                      <div className="relative group min-w-0">
                        <input
                          type="text"
                          value={witnessBetaName}
                          onChange={(e) => setWitnessBetaName(e.target.value)}
+                         aria-label={tx(lang, 'in.name.b')}
+                         data-testid="name-b"
                          className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
@@ -2172,7 +2176,7 @@ const App: React.FC = () => {
                   {targetText.length > LARGE_TEXT && !editFull.B ? (
                     <LargeTextPreview text={targetText} words={wordsB} lang={lang} fontSize={fontSize} tone="amber" onEdit={() => setEditFull(s => ({ ...s, B: true }))} testId="large-b" />
                   ) : (
-                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${t(lang, 'Insert comparative text (Target)...')}\n\n${tx(lang, 'imp.dropHint')}`} dir="auto" />
+                    <textarea className="w-full h-64 xl:h-auto xl:flex-1 xl:min-h-[22rem] p-3.5 font-coptic border border-gray-200 rounded-md bg-gray-50/70 focus:bg-white focus:ring-2 focus:ring-amber-200 focus:border-amber-400 outline-none transition-all shadow-inner leading-relaxed custom-scrollbar" style={{ fontSize: `${fontSize}px` }} value={targetText} onChange={(e) => { setTargetText(e.target.value); setActiveExampleKey(null); }} placeholder={`${tx(lang, 'in.ph.b')}\n\n${tx(lang, 'imp.dropHint')}`} aria-label={tx(lang, 'wit.b')} dir="auto" />
                   )}
                   {dragSide === 'B' && (
                     <div className="absolute inset-0 rounded-md border-2 border-dashed border-amber-400 bg-amber-50/85 flex items-center justify-center pointer-events-none">
@@ -2354,8 +2358,8 @@ const App: React.FC = () => {
                       {onnxProgress ? (
                         <span className="relative text-[0.71875rem]">
                           {onnxProgress.phase === 'model' && t(lang, 'Loading ONNX Model...')}
-                          {onnxProgress.phase === 'embedding-alpha' && `${t(lang, 'Embedding')} S: ${onnxProgress.percent}%`}
-                          {onnxProgress.phase === 'embedding-beta' && `${t(lang, 'Embedding')} T: ${onnxProgress.percent}%`}
+                          {onnxProgress.phase === 'embedding-alpha' && `${t(lang, 'Embedding')} α: ${onnxProgress.percent}%`}
+                          {onnxProgress.phase === 'embedding-beta' && `${t(lang, 'Embedding')} β: ${onnxProgress.percent}%`}
                           {onnxProgress.phase === 'comparing' && `${t(lang, 'Comparing')}: ${onnxProgress.percent}%`}
                         </span>
                       ) : collationProgress ? (
@@ -2459,8 +2463,8 @@ const App: React.FC = () => {
                     <HelpButton topic="totalTokenCount" onClick={setActiveHelpModal} />
                   </div>
                   <div className="flex gap-2">
-                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm" style={{background:'#2563eb'}}>S: {result.tokensA.length}</div>
-                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm" style={{background:'#b45309'}}>T: {result.tokensB.length}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#2563eb'}} title={tx(lang, 'tok.title', { w: witnessAlphaName, n: fmtInt(lang, result.tokensA.length) })} data-testid="tokens-a">α {fmtInt(lang, result.tokensA.length)}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#b45309'}} title={tx(lang, 'tok.title', { w: witnessBetaName, n: fmtInt(lang, result.tokensB.length) })} data-testid="tokens-b">β {fmtInt(lang, result.tokensB.length)}</div>
                   </div>
                </div>
             </div>
@@ -2974,6 +2978,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.4 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The witnesses are α and β everywhere</strong>: the marks of the two text boxes, the tour, the token count under the figures (“α 1,204 · β 987” instead of “S: 1204 · T: 987”), the cards of the match list and the reader’s bar for witnesses without verse labels (“α 13 ↔ β 31”, counted from 1 like every other place, instead of “S:12 ↔ T:30”), the progress of the semantic method and the cards of the AI analysis said S and T, or Source and Target, beside α and β elsewhere. The names of the witnesses (“Source Text” until you change them) are unchanged, and so are the exports (columns alpha / beta).</li>
+                  <li><strong>The help written before SIA, rewritten</strong> in the seven interface languages: <em>Witness α</em> and <em>Witness β</em> now say where each witness appears and how a text is entered (files and their encodings, TEI readings, verse labels, the draft, the examples); <em>Alignments</em> says what SIA counts (pieces of a parallel, no overlap) and what the window methods count; <em>Total token count</em> says what a word is and how Reuse Coverage is computed; the <em>heatmap</em> and its axes describe the figure as it is drawn (teal, not “warmer tones”; β downwards; the 1:1 diagonal; the margins); <em>Witness dispersion</em> describes two bars, not a scatter plot. In Italian the heatmap’s three “?” opened nothing; they open their topics now, and a topic missing in a language falls back to English. The two “?” of the heatmap’s axes are named by their topics.</li>
+                  <li><strong>Witness dispersion: β drawn with β’s length</strong>. The strips of β and its “% covered” used α’s length of each parallel; where β adds or lacks words inside a parallel (SIA), β’s share was wrong (in the test pair 64.3 % instead of 78.6 %). The two shares now agree with Reuse Coverage.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.3 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
