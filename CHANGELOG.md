@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.13.5] - 2026-12-15
+### Added
+- **Exact form in the reader's search** (`services/concordance.ts`, `components/ReaderFind.tsx`). The search compares words without regard to case and diacritics, which is right for most look-ups but hides the very distinctions a philologist may be after: an accentuation (θεός / θεὸς), a breathing, a supralinear stroke (ϩⲛ̄ / ϩⲛ), a capital (Deus / deus), Hebrew or Arabic vowel points.
+  - A switch **Exact form** in the bar under the search box (`data-testid="find-exact"`, `aria-pressed`) makes case and diacritics count. Forms are compared in Unicode NFC, so a query typed with a combining accent finds the precomposed letter of the text; `*`, phrases and texts tokenised by character work as before (`findOccurrences(tokens, query, cap, exact)`, `exactForms`).
+  - The choice is remembered in the browser (`icoma-find-exact`, a new key); the concordance's summary says “· Exact form” when it was used; when nothing is found with the switch on, the hint says so (“Exact form is on: case and diacritics must agree”).
+- **Search one witness**: **Search in α + β / α / β** (`data-testid="find-scope"`, a named group of three pressed buttons; each one's tooltip names the witness). With α or β alone, the counts, the marks in the text and on the strip, Enter and Shift+Enter, and the concordance (and its CSV) cover that witness only, and the summary says “· α only”; a reference such as 1:3 is looked for in that witness too. When the witness searched has no occurrence, the bar says how many the other has (“None in β” and a button “1 in α — search both”, `find-in-other`). The scope lasts for the visit and is kept from one query to the next.
+- The help on the parallel reader and the search box's tooltip describe both options, in the seven interface languages; all new labels are in the seven languages.
+### Fixed
+- **The place of a match where only one witness has references** (`placeOfMatch` in `services/refs.ts`, used by the match cards and the reader's bar): with α cited by verse labels and β without lines, a card read “1:3 ↔ 31”, the bare number being β's word number, which looked like a reference. It reads “1:3 ↔ β 31” (and “l. 3 ↔ β 31”, “α 13 ↔ 2:4” the other way round).
+### Changed
+- The key reminder of the search bar (“Enter: next · Shift+Enter: previous …”) stands after the options and only on very wide screens; it remains in the search box's tooltip and in the help.
+### Added (tests)
+- `e2e/ui_r22_find_options.py` (65 checks): the options shown with the first query, folded and exact counts (Latin case, Greek accents, a decomposed query, Coptic in the unit checks), the choice remembered and kept after another collation, the hint with the switch on, the concordance's summary; α only (counts, marks per column, Enter staying in α, rows and summary of the concordance, kept for the next query), β only with no occurrence (the count of α and the button that searches both), a reference in one witness, the keyboard (Space and Enter on the options); the cards and the reader's bar with β cited by word numbers; the reader's help; the six other interface languages (labels, the group's name, “none in β”, the other witness's count, the summary); axe-core (1440 px and 390 px), nothing outside the window on the phone.
+- `e2e/unit_services.ts`: 105 → 114 checks (the exact search: case, phrases, wildcards, Greek accents, a decomposed query, Coptic strokes, Chinese; the folded search unchanged; the place of a match with labels, lines or nothing on either side).
+
 ## [3.13.4] - 2026-12-14
 ### Changed
 - **The witnesses are called α and β everywhere** (decided by the author on 2026-12-13: one pair of sigla for the screen and the help, since S and T imply a direction that does not fit the comparison of versions or manuscripts). Until now S and T, or Source and Target, stood beside α and β:

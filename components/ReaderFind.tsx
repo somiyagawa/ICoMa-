@@ -1,6 +1,6 @@
 import React, { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Match, Token } from '../types';
-import { findOccurrences, isRtl, kwic, type SideHits } from '../services/concordance';
+import { findOccurrences, HIT_CAP, isRtl, kwic, type SideHits } from '../services/concordance';
 import { useTx } from '../services/uiLang';
 import { useRefs } from '../services/workspace';
 import { similarityColor } from './chartTheme';
@@ -15,14 +15,25 @@ import { saveBlob } from '../services/export/exportService';
  * words that have not been scrolled to; this search works on the tokens themselves.
  * Marks are set as classes on the word elements (as the hover cross-links are), not through
  * React state, so typing a query never re-renders the text.
+ *
+ * Two options: the exact form (case and diacritics count; remembered in this browser) and the
+ * witness searched (both, α only, β only; for this visit). The witness left out is still
+ * counted, so that "none in α" can say how many there are in β.
  */
 export type Side = 'A' | 'B';
+/** The witnesses searched. */
+export type FindScope = 'both' | Side;
 
 export interface FindHits {
   query: string;
+  /** Occurrences in α and β (empty for the witness the scope leaves out). */
   a: SideHits;
   b: SideHits;
   total: number;
+  /** Occurrences in the witness the scope leaves out (null when both are searched). */
+  hidden: SideHits | null;
+  scope: FindScope;
+  exact: boolean;
 }
 
 export interface ReaderFind {
@@ -34,7 +45,14 @@ export interface ReaderFind {
   go: (delta: 1 | -1) => void;
   goTo: (k: number) => void;
   locate: (k: number) => { side: Side; start: number; len: number };
+  exact: boolean;
+  setExact: (v: boolean) => void;
+  scope: FindScope;
+  setScope: (s: FindScope) => void;
 }
+
+const EXACT_KEY = 'icoma-find-exact';
+const NO_HITS: SideHits = { starts: new Int32Array(0), len: 0, capped: false };
 
 export function useReaderFind(o: {
   tokensA: Token[];
@@ -51,13 +69,29 @@ export function useReaderFind(o: {
   const [query, setQuery] = useState('');
   const [cur, setCur] = useState(-1);
   const [nav, setNav] = useState(0); // bumped on every jump, so repeating a jump scrolls again
+  const [exact, setExactState] = useState(() => {
+    try {
+      return localStorage.getItem(EXACT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const setExact = useCallback((v: boolean) => {
+    setExactState(v);
+    try {
+      localStorage.setItem(EXACT_KEY, String(v));
+    } catch {
+      /* storage unavailable: the option lasts for this visit */
+    }
+  }, []);
+  const [scope, setScope] = useState<FindScope>('both');
 
   const hits = useMemo<FindHits | null>(() => {
     // searched as typed: a pass over both witnesses takes a few milliseconds even at 100,000 words each
     const q = query.trim();
     if (!q) return null;
-    let a = findOccurrences(o.tokensA, q);
-    let b = findOccurrences(o.tokensB, q);
+    let a = findOccurrences(o.tokensA, q, HIT_CAP, exact);
+    let b = findOccurrences(o.tokensB, q, HIT_CAP, exact);
     if (a.starts.length + b.starts.length === 0) {
       // not a word of either text: perhaps a reference ("1:3", "§ 5") — go to the lines that bear it
       const at = (ref: typeof refA): SideHits => {
@@ -67,8 +101,11 @@ export function useReaderFind(o: {
       a = at(refA);
       b = at(refB);
     }
-    return { query: q, a, b, total: a.starts.length + b.starts.length };
-  }, [query, o.tokensA, o.tokensB, refA, refB]);
+    const hidden = scope === 'A' ? b : scope === 'B' ? a : null;
+    if (scope === 'A') b = NO_HITS;
+    else if (scope === 'B') a = NO_HITS;
+    return { query: q, a, b, total: a.starts.length + b.starts.length, hidden, scope, exact };
+  }, [query, o.tokensA, o.tokensB, refA, refB, exact, scope]);
   useEffect(() => setCur(-1), [hits]);
 
   const locate = useCallback(
@@ -157,7 +194,7 @@ export function useReaderFind(o: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav]);
 
-  return { query, setQuery, hits, cur, go, goTo, locate };
+  return { query, setQuery, hits, cur, go, goTo, locate, exact, setExact, scope, setScope };
 }
 
 const countText = (h: SideHits) => `${h.starts.length.toLocaleString()}${h.capped ? '+' : ''}`;
@@ -196,25 +233,53 @@ export const FindInput: React.FC<{ find: ReaderFind }> = ({ find }) => {
   );
 };
 
-/** Shown under the control bar while a search is on: counts, previous / next, the concordance switch. */
-export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setListOpen: (v: boolean) => void }> = ({ find, listOpen, setListOpen }) => {
+const SIGLUM = { A: 'α', B: 'β' } as const;
+const SIGLUM_COLOR = { A: '#1d4ed8', B: '#b45309' } as const;
+
+/** Shown under the control bar while a search is on: counts, previous / next, the concordance switch, the options. */
+export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setListOpen: (v: boolean) => void; nameA?: string; nameB?: string }> = ({
+  find,
+  listOpen,
+  setListOpen,
+  nameA = '',
+  nameB = '',
+}) => {
   const L = useTx();
   const { hits, cur } = find;
   if (!hits) return null;
   const btn = 'shrink-0 h-[1.625rem] min-w-[1.625rem] px-1.5 rounded border border-violet-200 bg-white text-slate-700 hover:border-violet-500 hover:text-violet-800 font-semibold';
+  const on = '!bg-violet-700 !text-white !border-violet-700';
+  const sideCount = (s: Side, h: SideHits) => (
+    <>
+      <span style={{ color: SIGLUM_COLOR[s] }}>{SIGLUM[s]}</span> {countText(h)}
+    </>
+  );
+  // the witness searched, and the one left out (when only one is searched)
+  const shown: Side | null = hits.scope === 'both' ? null : hits.scope;
+  const other: Side | null = shown === 'A' ? 'B' : shown === 'B' ? 'A' : null;
   return (
     <div className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5 border-b border-violet-100 bg-violet-50 font-sans text-[0.75rem] text-slate-700" data-testid="find-status">
       <span data-testid="find-count" aria-live="polite" className="tabular-nums whitespace-nowrap font-semibold">
         {hits.total === 0 ? (
-          L('find.none')
+          shown ? L('find.noneIn', { w: SIGLUM[shown] }) : L('find.none')
+        ) : shown ? (
+          sideCount(shown, shown === 'A' ? hits.a : hits.b)
         ) : (
           <>
-            <span style={{ color: '#1d4ed8' }}>α</span> {countText(hits.a)} · <span style={{ color: '#b45309' }}>β</span> {countText(hits.b)}
+            {sideCount('A', hits.a)} · {sideCount('B', hits.b)}
           </>
         )}
       </span>
       {hits.total === 0 ? (
-        <span className="text-slate-600">{L('find.noneHint')}</span>
+        other && hits.hidden && hits.hidden.starts.length > 0 ? (
+          <button type="button" className={btn} onClick={() => find.setScope('both')} data-testid="find-in-other">
+            {L('find.inOther', { n: countText(hits.hidden), w: SIGLUM[other] })}
+          </button>
+        ) : (
+          <span className="text-slate-600" data-testid="find-none-hint">
+            {L(hits.exact ? 'find.noneHint.exact' : 'find.noneHint')}
+          </span>
+        )
       ) : (
         <>
           <button type="button" className={btn} onClick={() => find.go(-1)} title={`${L('find.prev')} (Shift+Enter)`} aria-label={L('find.prev')} data-testid="find-prev">
@@ -236,9 +301,42 @@ export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setList
           >
             <span aria-hidden="true">≡</span> {L('find.list')}
           </button>
-          <span className="hidden lg:inline text-slate-600 ml-1">{L('find.keys')}</span>
         </>
       )}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:pl-2 sm:border-l sm:border-violet-200" data-testid="find-options">
+        <button
+          type="button"
+          className={`${btn} ${find.exact ? on : ''}`}
+          onClick={() => find.setExact(!find.exact)}
+          aria-pressed={find.exact}
+          title={L('find.exact.hint')}
+          data-testid="find-exact"
+        >
+          <span aria-hidden="true" className="font-serif">
+            Aá
+          </span>{' '}
+          {L('find.exact')}
+        </button>
+        <span className="flex items-center gap-1.5">
+          <span className="text-slate-600 hidden sm:inline">{L('find.scope')}</span>
+          <span role="group" aria-label={L('find.scope')} className="inline-flex" data-testid="find-scope">
+            {(['both', 'A', 'B'] as FindScope[]).map((s, i) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => find.setScope(s)}
+                aria-pressed={find.scope === s}
+                title={s === 'both' ? L('find.scope.both') : L(`find.scope.${s}`, { name: s === 'A' ? nameA : nameB })}
+                data-testid={`find-scope-${s}`}
+                className={`${btn} ${i === 0 ? 'rounded-r-none' : i === 2 ? 'rounded-l-none -ml-px' : 'rounded-none -ml-px'} ${find.scope === s ? on : ''}`}
+              >
+                {s === 'both' ? 'α + β' : SIGLUM[s]}
+              </button>
+            ))}
+          </span>
+        </span>
+      </span>
+      {hits.total > 0 && <span className="hidden 2xl:inline text-slate-600">{L('find.keys')}</span>}
       <button
         type="button"
         onClick={() => find.setQuery('')}
@@ -322,7 +420,11 @@ export const ConcordanceList: React.FC<{
   return (
     <div className="shrink-0 max-h-[10.5rem] md:max-h-[42%] min-h-[5.5rem] flex flex-col border-b border-gray-200 bg-white" data-testid="concordance">
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 bg-slate-50 border-b border-gray-200 font-sans text-[0.75rem] text-slate-700">
-        <span data-testid="conc-summary">{L(capped ? 'find.summary.capped' : 'find.summary', { n: hits.total.toLocaleString(), q: hits.query })}</span>
+        <span data-testid="conc-summary">
+          {L(capped ? 'find.summary.capped' : 'find.summary', { n: hits.total.toLocaleString(), q: hits.query })}
+          {hits.scope !== 'both' && ` · ${L('find.only', { w: SIGLUM[hits.scope] })}`}
+          {hits.exact && ` · ${L('find.exact')}`}
+        </span>
         <span className="flex items-center gap-1.5">
           <button type="button" onClick={saveCsv} title={L('find.csv.hint')} data-testid="conc-csv" className="px-2 py-0.5 rounded border border-gray-300 bg-white text-slate-700 font-semibold hover:border-academic-blue hover:text-academic-blue">
             ↓ CSV

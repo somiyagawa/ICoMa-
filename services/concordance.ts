@@ -10,6 +10,10 @@ import { joinWords } from './export/textDiff';
  * `*` stands for any run of letters (ⲛⲟⲩⲧⲉ*, *tio*), and a lone `*` for any one word
  * ("in * erat"). Several words must follow one another. In texts written without spaces
  * (Chinese, Japanese) every character is a word, and the query is read the same way.
+ *
+ * With `exact`, a word must be written as in the query: case and diacritics count (θεός
+ * is not θεὸς, ϩⲛ̄ is not ϩⲛ). Forms are compared in Unicode NFC, so a precomposed letter
+ * equals the same letter with a combining mark.
  */
 
 /** Hits kept per witness; more than this is reported as "at least". */
@@ -19,15 +23,30 @@ const foldCache = new WeakMap<readonly Token[], string[]>();
 // eslint-disable-next-line no-control-regex
 const ASCII = /^[\x00-\x7f]*$/;
 /** Lower-cased and stripped of diacritics (plain ASCII needs only the first). */
-const fold = (s: string) => (ASCII.test(s) ? s.toLowerCase() : normalizeKey(s.toLowerCase(), { marks: true }));
+const foldForm = (s: string) => (ASCII.test(s) ? s.toLowerCase() : normalizeKey(s.toLowerCase(), { marks: true }));
 
 /** Case- and diacritic-folded forms of a witness's tokens (computed once per result). */
 export function foldedForms(tokens: readonly Token[]): string[] {
   let f = foldCache.get(tokens);
   if (!f) {
     f = new Array(tokens.length);
-    for (let i = 0; i < tokens.length; i++) f[i] = fold(tokens[i].text);
+    for (let i = 0; i < tokens.length; i++) f[i] = foldForm(tokens[i].text);
     foldCache.set(tokens, f);
+  }
+  return f;
+}
+
+const exactCache = new WeakMap<readonly Token[], string[]>();
+/** A form as written, in NFC (plain ASCII is left as it is). */
+const asWritten = (s: string) => (ASCII.test(s) ? s : s.normalize('NFC'));
+
+/** The forms of a witness's tokens as written (NFC), for the exact search. */
+export function exactForms(tokens: readonly Token[]): string[] {
+  let f = exactCache.get(tokens);
+  if (!f) {
+    f = new Array(tokens.length);
+    for (let i = 0; i < tokens.length; i++) f[i] = asWritten(tokens[i].text);
+    exactCache.set(tokens, f);
   }
   return f;
 }
@@ -43,8 +62,9 @@ export function isCharTokenised(tokens: readonly Token[]): boolean {
 type Matcher = (form: string) => boolean;
 
 /** One matcher per word of the query, or null when the query has no word. */
-export function parseQuery(query: string, charMode: boolean): Matcher[] | null {
+export function parseQuery(query: string, charMode: boolean, exact = false): Matcher[] | null {
   const q = query.normalize('NFC');
+  const fold = exact ? asWritten : foldForm;
   const terms: Matcher[] = [];
   if (charMode) {
     // as the tokeniser does it: every code unit but white space and 、。，：；「」 is a token
@@ -90,10 +110,10 @@ export interface SideHits {
   capped: boolean;
 }
 
-export function findOccurrences(tokens: readonly Token[], query: string, cap = HIT_CAP): SideHits {
-  const terms = parseQuery(query, isCharTokenised(tokens));
+export function findOccurrences(tokens: readonly Token[], query: string, cap = HIT_CAP, exact = false): SideHits {
+  const terms = parseQuery(query, isCharTokenised(tokens), exact);
   if (!terms) return { starts: new Int32Array(0), len: 0, capped: false };
-  const forms = foldedForms(tokens);
+  const forms = exact ? exactForms(tokens) : foldedForms(tokens);
   const k = terms.length;
   const first = terms[0];
   const found: number[] = [];

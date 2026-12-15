@@ -19,6 +19,7 @@ python3 e2e/ui_r18_history.py          /tmp/e2e-r18 http://127.0.0.1:3000/
 python3 e2e/ui_r19_failures.py         /tmp/e2e-r19 http://127.0.0.1:3000/
 python3 e2e/ui_r20_help.py             /tmp/e2e-r20 http://127.0.0.1:3000/
 python3 e2e/ui_r21_witnesses.py        /tmp/e2e-r21 http://127.0.0.1:3000/
+python3 e2e/ui_r22_find_options.py     /tmp/e2e-r22 http://127.0.0.1:3000/
 ```
 
 Each script prints a JSON object; `FAILS` lists the checks that did not pass (empty when
@@ -39,6 +40,7 @@ the first argument. `CHROME_PATH` and `AXE_JS` override the browser and axe-core
 | `ui_r19_failures.py` | failures the reader is told about: a collation that runs out of memory (notice above the texts in the interface language, advice, details, Try again), a worker whose script does not load (Reload, the texts back from the draft), closing the notice, the notice in view above the folded input, the six other interface languages, the phone, axe-core; verdicts that cannot be stored (said once, with the way to the export); a quick export that fails; no alert box |
 | `ui_r20_help.py` | help in place: the topics on SIA's significance level (from the figure and from Advanced settings) and learned correspondences (complete Coptic Psalter), and on the parallel reader; the help dialog (role, name, focus moved in and back, Esc, Tab kept inside, close button, click outside, page keys inert, a selected parallel kept); the “?” buttons named by their topics; earlier topics unchanged; axe-core with the dialog open; the six other interface languages; the phone |
 | `ui_r21_witnesses.py` | the witnesses called α and β everywhere: the marks, names and placeholders of the text boxes, the tour, the token count under the figures, the match cards and the reader's bar (counted from 1); the help on the witnesses (entering texts), the counts, the heatmap and its axes and the dispersion plot, rewritten for SIA (no S/T, no n-gram-only or scatter-plot wording); the dispersion's shares of α and β against Reuse Coverage (β drawn with β's lengths); the six other interface languages (the heatmap's topics in Italian); axe-core; the phone |
+| `ui_r22_find_options.py` | the two options of the reader's search: Exact form (case and diacritics count: Latin capitals, Greek accents, a query typed with combining marks; remembered in the browser and kept after another collation; the hint when nothing is found; the concordance's summary) and Search in α + β / α / β (counts, marks per column, Enter staying in one witness, the concordance and its summary, kept for the next query, “none in β” with the count of α and a button that searches both, a reference in one witness); keyboard use; the place of a match on the cards and in the reader's bar when only α has references (“1:3 ↔ β 12”); the reader's help; the six other interface languages; axe-core; the phone |
 | `ui_r14_aligned_path.py` | SIA's aligned path word by word in the match inspector (kinds of step, ends, legend, words alone), the word-alignment table (CSV, agreement with the match table, references, package, JSON path), no path for the other methods, the second pass (summary, `pass` column, mark on the match, option, reports, remembered setting), matches that do not overlap, right-to-left witnesses, the six other interface languages, axe-core on the inspector, phone layout |
 
 ## Unit checks (no browser)
@@ -52,7 +54,7 @@ parallels, the second pass, and index places taken from the path; and the order 
 chains its ungapped pieces (the typed-array sort against the comparator it replaced); and SIA shared
 among simulated helper workers (the same result as in one worker, also when the helpers refuse
 every job), the context sent to a helper as data, and the lookup of similar words; and the kind of a
-failed collation read from the browser's message (memory, a part not loaded, a download). It is bundled with esbuild
+failed collation read from the browser's message (memory, a part not loaded, a download); and the exact search (case and diacritics counted, NFC) and the place of a match when only one witness has references. It is bundled with esbuild
 (installed with Vite) and run with Node:
 
 ```bash

@@ -197,6 +197,14 @@ export function matchRefs(m: Match, refA: RefIndex | null | undefined, refB: Ref
   return { a: refA?.span(m.sourcePosition, la), b: refB?.span(m.targetPosition, lb) };
 }
 
+/** A match's place in both witnesses, for its card and the reader's bar: each witness by its
+ *  reference where it has one, else by its siglum and the number of the match's first word,
+ *  counted from 1 ("1:3 ↔ β 31", "α 13 ↔ β 31"); a bare number would read as a reference. */
+export function placeOfMatch(m: Match, refA: RefIndex | null | undefined, refB: RefIndex | null | undefined): string {
+  const r = matchRefs(m, refA, refB);
+  return `${r.a ?? `α ${m.sourcePosition + 1}`} ↔ ${r.b ?? `β ${m.targetPosition + 1}`}`;
+}
+
 /** Plain-text citation of a match for the clipboard: similarity (and E), then each witness
  *  with its reference (line or label) and token span. */
 export function citeMatch(

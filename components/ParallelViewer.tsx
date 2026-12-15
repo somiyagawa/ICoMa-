@@ -3,7 +3,7 @@ import { Token, Alignment, Match } from '../types';
 import { SELECTION, similarityColor } from './chartTheme';
 import { useTx } from '../services/uiLang';
 import { useRefs } from '../services/workspace';
-import { citeMatch, matchRefs } from '../services/refs';
+import { citeMatch, placeOfMatch } from '../services/refs';
 import { VerdictBadge } from './Review';
 import { formatE } from '../services/sia';
 import { isRtl } from '../services/concordance';
@@ -389,7 +389,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
         </div>
       </div>
 
-      <FindStatus find={find} listOpen={findListOpen} setListOpen={setFindListOpen} />
+      <FindStatus find={find} listOpen={findListOpen} setListOpen={setFindListOpen} nameA={witnessAlphaName} nameB={witnessBetaName} />
       {findListOpen && find.hits && find.hits.total > 0 && (
         <ConcordanceList
           find={find}
@@ -469,10 +469,7 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
                 {selectedMatch.similarity.toFixed(1)}%
               </span>
               <span className="text-[0.71875rem] font-mono text-gray-500 shrink-0 hidden sm:inline" data-testid="reader-place">
-                {(() => {
-                  const r = matchRefs(selectedMatch, ws.refA, ws.refB);
-                  return r.a || r.b ? `${r.a ?? selectedMatch.sourcePosition + 1} ↔ ${r.b ?? selectedMatch.targetPosition + 1}` : `α ${selectedMatch.sourcePosition + 1} ↔ β ${selectedMatch.targetPosition + 1}`;
-                })()}
+                {placeOfMatch(selectedMatch, ws.refA, ws.refB)}
               </span>
               <VerdictBadge m={selectedMatch} />
               <div className="truncate font-coptic text-academic-blue flex-1 bg-white px-3 py-1 border border-gray-200 rounded italic text-xs">

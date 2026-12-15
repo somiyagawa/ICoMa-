@@ -2979,6 +2979,14 @@ const App: React.FC = () => {
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.5 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Search the exact form</strong>: the bar under the reader’s search box has a switch <strong>Exact form</strong>. With it, case and diacritics count — θεός is not θεὸς, ϩⲛ̄ is not ϩⲛ, Deus is not deus — so that a particular spelling, accentuation or supralinear stroke can be looked for; without it the search ignores them, as before. The choice is remembered in this browser, and the concordance says when it was used.</li>
+                  <li><strong>Search one witness</strong>: <strong>Search in α + β / α / β</strong>, beside it, limits the counts, the marks, Enter and Shift+Enter, the strip and the concordance to one witness (a reference such as 1:3 too). When the witness searched has no occurrence, the bar says how many the other has, and one click searches both.</li>
+                  <li><strong>Places of a match where only one witness has references</strong>: a card and the reader’s bar read “1:3 ↔ β 31” instead of “1:3 ↔ 31”, in which the bare number (β’s word number) looked like a reference.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.4 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>The witnesses are α and β everywhere</strong>: the marks of the two text boxes, the tour, the token count under the figures (“α 1,204 · β 987” instead of “S: 1204 · T: 987”), the cards of the match list and the reader’s bar for witnesses without verse labels (“α 13 ↔ β 31”, counted from 1 like every other place, instead of “S:12 ↔ T:30”), the progress of the semantic method and the cards of the AI analysis said S and T, or Source and Target, beside α and β elsewhere. The names of the witnesses (“Source Text” until you change them) are unchanged, and so are the exports (columns alpha / beta).</li>

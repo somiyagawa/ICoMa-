@@ -5,7 +5,7 @@ import DiffView from './DiffView';
 import { INK, similarityBandColor } from './chartTheme';
 import { useTx } from '../services/uiLang';
 import { useWorkspace } from '../services/workspace';
-import { matchRefs } from '../services/refs';
+import { matchRefs, placeOfMatch } from '../services/refs';
 import { matchKey } from '../services/review';
 import { VerdictBadge } from './Review';
 
@@ -81,7 +81,7 @@ const CompactCard = memo(function CompactCard({
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[0.71875rem] font-mono font-bold text-gray-500">#{idx + 1}</span>
           <span className={`text-[0.6875rem] text-gray-500 truncate ${refs.a || refs.b ? "font-sans tabular-nums" : "font-mono"}`} title={`α ${m.sourcePosition + 1} ↔ β ${m.targetPosition + 1}`} data-testid="card-refs">
-            {refs.a || refs.b ? `${refs.a ?? m.sourcePosition + 1} ↔ ${refs.b ?? m.targetPosition + 1}` : `α ${m.sourcePosition + 1} ↔ β ${m.targetPosition + 1}`}
+            {placeOfMatch(m, refA, refB)}
           </span>
           <VerdictBadge m={m} compact />
         </div>

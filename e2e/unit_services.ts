@@ -14,7 +14,7 @@ import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import { buildPassages } from '../services/insights';
 import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
-import { buildRefIndex, dropLabelTokens, labelTokenMask, scanLines } from '../services/refs';
+import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
 import { execSiaJob, orderByStartDiagonal, siaContext, siaContextData, siaContextFrom, type SiaContext, type SiaJob, type SiaJobResult, type SiaPool } from '../services/sia';
@@ -61,6 +61,17 @@ eq('rtl', [isRtl('فن'), isRtl('verbum'), isRtl('שלום')], [true, false, tru
 const many = findOccurrences(tokenize(Array.from({ length: 7000 }, () => 'et').join(' ')), 'et');
 eq('cap', [many.starts.length, many.capped], [5000, true]);
 
+// exact form: case and diacritics count; forms compared in NFC
+const ex = (t: typeof lat, q: string) => Array.from(findOccurrences(t, q, 5000, true).starts);
+eq('exact-case', [ex(lat, 'Verbum'), ex(lat, 'verbum'), ex(lat, 'VERBUM')], [[3], [5], []]);
+eq('exact-phrase', ex(lat, 'verbum erat'), [5]);
+eq('exact-wildcard', [ex(lat, 'Princip*'), ex(lat, 'princip*')], [[9], [1]]);
+eq('exact-greek', [ex(grk, 'λόγος'), ex(grk, 'λογος'), ex(grk, 'θεὸς'), ex(grk, 'θεός')], [[4, 7, 16], [], [13], []]);
+eq('exact-greek-nfd-query', ex(grk, 'θεο\u0300ς'), [13]);
+eq('exact-coptic', [ex(cop, 'ϩⲛ̄'), ex(cop, 'ϩⲛ'), ex(cop, 'ⲡϣⲁϫⲉ')], [[0], [], [5]]);
+eq('exact-cjk', ex(zh, '非常'), [3, 9]);
+eq('exact-folded-unchanged', Array.from(findOccurrences(grk, 'θεός').starts), [13]);
+
 // ── references: a label repeated on another line is another place ──
 const textA = '1 In principio erat verbum\n2 et verbum erat apud deum\n\n1 omnia per ipsum facta sunt\n2 et sine ipso factum est nihil';
 const tokA = tokenize(textA);
@@ -68,6 +79,22 @@ const refA = buildRefIndex(textA, tokA)!;
 eq('ref-kind', refA.kind, 'label');
 eq('ref-of', [refA.of(1), refA.of(6), refA.of(12), refA.of(18)], ['1', '2', '1', '2']);
 eq('ref-anchor', [refA.anchor(1), refA.anchor(6), refA.anchor(12), refA.anchor(18)], [0, 1, 3, 4]);
+// the place of a match: a witness without references is cited by its siglum and word number (from 1)
+{
+  const para = 'In principio erat verbum et verbum erat apud deum et omnia per ipsum facta sunt';
+  const refP = buildRefIndex(para, tokenize(para)); // one line: nothing to cite by
+  const lines = 'In principio erat verbum\net verbum erat apud deum\net omnia per ipsum';
+  const refL = buildRefIndex(lines, tokenize(lines))!;
+  const m = { sourcePosition: 1, targetPosition: 30, length: 3, targetLength: 3 } as unknown as Match;
+  const r = { sourcePosition: 30, targetPosition: 6, length: 2, targetLength: 2 } as unknown as Match;
+  eq('place-of-match', [refP, placeOfMatch(m, refA, refP), placeOfMatch(m, refL, null), placeOfMatch(r, null, refA), placeOfMatch(m, null, undefined)], [
+    null,
+    '1 ↔ β 31',
+    'l. 1 ↔ β 31',
+    'α 31 ↔ 2',
+    'α 2 ↔ β 31',
+  ]);
+}
 // a label is carried forward to continuation lines, and so is its anchor
 const textC = 'Ps 26.1 dominus illuminatio mea\net salus mea quem timebo\nPs 26.2 dominus protector vitae meae';
 const refC = buildRefIndex(textC, tokenize(textC))!;
