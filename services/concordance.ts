@@ -1,5 +1,5 @@
 import type { Token } from '../types';
-import { normalizeKey } from './normalize';
+import { NORMALIZE_KEYS, normalizeKey, type NormalizeOptions } from './normalize';
 import { joinWords } from './export/textDiff';
 
 /**
@@ -14,7 +14,17 @@ import { joinWords } from './export/textDiff';
  * With `exact`, a word must be written as in the query: case and diacritics count (θεός
  * is not θεὸς, ϩⲛ̄ is not ϩⲛ). Forms are compared in Unicode NFC, so a precomposed letter
  * equals the same letter with a combining mark.
+ *
+ * With `collated`, words are compared as the collation compared them: case ignored, and the
+ * normalisation profiles the collation was run with applied to the text and to the query
+ * (diacritics only when that profile was on; ϯ = ⲧⲓ, u = v, Hebrew final forms … when theirs
+ * were). Without any profile this is the middle way: case ignored, diacritics counted.
  */
+
+/** How the words of the text are compared with the query. */
+export type FindForm = 'folded' | 'collated' | 'exact';
+/** `true` / `false` are the exact and the folded search (the signature of ≤ 3.13.5). */
+const formOf = (f: boolean | FindForm | undefined): FindForm => (f === true ? 'exact' : f === false || f === undefined ? 'folded' : f);
 
 /** Hits kept per witness; more than this is reported as "at least". */
 export const HIT_CAP = 5000;
@@ -51,6 +61,27 @@ export function exactForms(tokens: readonly Token[]): string[] {
   return f;
 }
 
+/** The normalisation profiles switched on, as a key ("marks,coptic"; "" for none). */
+export const normSignature = (o?: NormalizeOptions | null) => NORMALIZE_KEYS.filter(k => o?.[k]).join(',');
+
+/** A form compared as the collation compares it: in NFC, lower-cased, then normalised by the profiles. */
+const collatedForm = (s: string, norm?: NormalizeOptions | null) => normalizeKey((ASCII.test(s) ? s : s.normalize('NFC')).toLowerCase(), norm);
+
+const collatedCache = new WeakMap<readonly Token[], Map<string, string[]>>();
+/** The forms of a witness's tokens as the collation compared them, for the search “As collated”. */
+export function collatedForms(tokens: readonly Token[], norm?: NormalizeOptions | null): string[] {
+  const sig = normSignature(norm);
+  let bySig = collatedCache.get(tokens);
+  if (!bySig) collatedCache.set(tokens, (bySig = new Map()));
+  let f = bySig.get(sig);
+  if (!f) {
+    f = new Array(tokens.length);
+    for (let i = 0; i < tokens.length; i++) f[i] = collatedForm(tokens[i].text, norm);
+    bySig.set(sig, f);
+  }
+  return f;
+}
+
 /** A witness tokenised character by character (predominantly CJK). */
 export function isCharTokenised(tokens: readonly Token[]): boolean {
   const n = Math.min(tokens.length, 400);
@@ -62,9 +93,10 @@ export function isCharTokenised(tokens: readonly Token[]): boolean {
 type Matcher = (form: string) => boolean;
 
 /** One matcher per word of the query, or null when the query has no word. */
-export function parseQuery(query: string, charMode: boolean, exact = false): Matcher[] | null {
+export function parseQuery(query: string, charMode: boolean, form: boolean | FindForm = false, norm?: NormalizeOptions | null): Matcher[] | null {
   const q = query.normalize('NFC');
-  const fold = exact ? asWritten : foldForm;
+  const how = formOf(form);
+  const fold = how === 'exact' ? asWritten : how === 'collated' ? (s: string) => collatedForm(s, norm) : foldForm;
   const terms: Matcher[] = [];
   if (charMode) {
     // as the tokeniser does it: every code unit but white space and 、。，：；「」 is a token
@@ -110,10 +142,18 @@ export interface SideHits {
   capped: boolean;
 }
 
-export function findOccurrences(tokens: readonly Token[], query: string, cap = HIT_CAP, exact = false): SideHits {
-  const terms = parseQuery(query, isCharTokenised(tokens), exact);
+export function findOccurrences(
+  tokens: readonly Token[],
+  query: string,
+  cap = HIT_CAP,
+  form: boolean | FindForm = false,
+  /** The collation's normalisation (for `collated`). */
+  norm?: NormalizeOptions | null
+): SideHits {
+  const how = formOf(form);
+  const terms = parseQuery(query, isCharTokenised(tokens), how, norm);
   if (!terms) return { starts: new Int32Array(0), len: 0, capped: false };
-  const forms = exact ? exactForms(tokens) : foldedForms(tokens);
+  const forms = how === 'exact' ? exactForms(tokens) : how === 'collated' ? collatedForms(tokens, norm) : foldedForms(tokens);
   const k = terms.length;
   const first = terms[0];
   const found: number[] = [];

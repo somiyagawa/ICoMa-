@@ -11,10 +11,9 @@ work, not by ease.
 - **Jump to a reference** from the command palette ("Go to 1:6"), and a small table of contents
   of the labels of each witness beside the reader. (The search box already goes to a label.)
 - **Search**: prepare the folded word forms of long texts in idle time, so the first query on
-  a 100,000-word witness does not wait. (Exact form and one witness only: done in 3.13.5.) Still
-  open: a middle setting between folded and exact (case ignored, diacritics kept, or the
-  normalisation profiles of the collation applied to the search), and the options in the link to
-  a comparison.
+  a 100,000-word witness does not wait. (Exact form and one witness only: 3.13.5; normalised as
+  collated, which without profiles is also the middle way: 3.13.6.) Still open: the options in the
+  link to a comparison.
 - **Help and tour**: the reader (find, concordance, verse numbers) has a help topic since 3.13.3.
   Still to do: `SynopsisPanel`, `FindingsPanel` and `MatchTable` take a `help` prop that `App.tsx`
   never fills — topics for the synopsis and apparatus (the key), the Findings (tiles: order
@@ -26,8 +25,8 @@ work, not by ease.
 
 - **Concordance of β without lines** cites β's occurrences by word number (“#7”): write “β 7” or the
   word number with its context, consistent with the cards (3.13.5).
-- **Concordance CSV**: record the query's options (exact form, witness) in the file name or a header
-  line, so that a saved concordance says how it was made.
+- **Concordance CSV**: record the query's options (exact form or normalised as collated with its
+  profiles, witness) in the file name or a header line, so that a saved concordance says how it was made.
 
 ### References and labels
 - **Labels on lines of their own** ("12" alone on a line, the verse below it): such a witness is
@@ -89,6 +88,14 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   Symbolorum”, “Alignments” “Congruentia” (the help quotes them as shown; better: *Operimentum*, *Numerus
   vocabulorum*, *Alignationes*). `services/i18n.ts` keeps unused strings with “Source Text / Target Text”.
 
+### Witness names (3.13.6)
+- Figures captured for a report keep the interface language's default name (“Witness α”) when the
+  report is in another language; capture them after the report language is chosen, or redraw the keys.
+- `components/*` still default their `witnessAlphaName` props to “Source Text” (never used: the app
+  passes the names); `services/i18n.ts` keeps unused strings with “Source Text / Target Text”.
+- The English prompt of the AI analysis (`services/aiAnalysisService.ts`) still speaks of “Source Text
+  and Target Text”; the witnesses' names are not passed to it.
+
 ### Layout
 - The network graph's labels overlap with only a few nodes (two parallels of a short pair: “In principio
   era…” over a node, “omnia per ipsum …” over another); place labels away from nodes and from each other.
@@ -144,6 +151,12 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.6 (2026-12-19): the author's answers of 2026-12-15 — unnamed witnesses are “Witness α / β” in
+  the interface language (empty fields with placeholders; figures, reader, History, links, reports in
+  their own language; the English defaults of earlier drafts and links read as no name; packages
+  record `unnamed`; a clipped name keeps its siglum); the reader's search **Normalised as collated**
+  (the result's profiles applied to text and query; exclusive with Exact form; remembered)
+  (`e2e/ui_r23_names_collated.py`, 47 checks; unit 131).
 - 3.13.5 (2026-12-15): the reader's search has two options — Exact form (case and diacritics count,
   NFC; remembered) and Search in α + β / α / β (counts, marks, Enter, strip and concordance of one
   witness; “none in β, 1 in α — search both”); a card read “1:3 ↔ 31” where β has no references,

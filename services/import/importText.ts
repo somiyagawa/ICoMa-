@@ -326,7 +326,7 @@ function odtText(zip: Record<string, Uint8Array>): string {
 // ───────────────────────────────────────────────────── ICoMa package ──
 
 function sessionFromSettings(settings: Record<string, unknown>, files: Record<string, string>, base = ''): ImportedSession {
-  const w = (settings.witnesses ?? {}) as Record<string, { name?: string; file?: string }>;
+  const w = (settings.witnesses ?? {}) as Record<string, { name?: string; file?: string; unnamed?: boolean }>;
   const a = w.alpha ?? {},
     b = w.beta ?? {};
   const textA = files[base + (a.file ?? 'texts/alpha.txt')];
@@ -334,8 +334,9 @@ function sessionFromSettings(settings: Record<string, unknown>, files: Record<st
   if (textA === undefined || textB === undefined) throw new ImportError('imp.err.package');
   return {
     kind: 'session',
-    witnessA: { name: a.name ?? 'Witness α', text: textA },
-    witnessB: { name: b.name ?? 'Witness β', text: textB },
+    // no name (or the default name of a witness the reader did not name): “Witness α / β” in the interface language
+    witnessA: { name: a.unnamed === true || typeof a.name !== 'string' ? '' : a.name, text: textA },
+    witnessB: { name: b.unnamed === true || typeof b.name !== 'string' ? '' : b.name, text: textB },
     config: (settings.config as Partial<AnalysisConfig>) ?? undefined,
     version: typeof settings.icoma === 'string' ? settings.icoma : undefined,
   };

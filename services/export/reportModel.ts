@@ -17,7 +17,7 @@ import type { RefIndex } from '../refs';
 import type { Reviews } from '../review';
 import { buildIndexLocorum, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.13.5';
+export const ICOMA_VERSION = '3.13.6';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -36,8 +36,11 @@ export const ALGORITHM_NAMES: Record<string, string> = {
 
 export interface ReportInput {
   lang: Language;
+  /** The names shown for the witnesses (the reader's, or “Witness α / β” in the report's language). */
   witnessA: string;
   witnessB: string;
+  /** Whether the reader named each witness (false: `witnessA` / `witnessB` is the default name). */
+  witnessNamed?: { a: boolean; b: boolean };
   textA: string;
   textB: string;
   config: AnalysisConfig;

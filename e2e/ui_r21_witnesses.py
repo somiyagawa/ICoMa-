@@ -143,7 +143,9 @@ def main():
         check('badges_alpha_beta', pg.evaluate(BADGES) == ['α', 'β'], pg.evaluate(BADGES))
         na, nb = pg.locator('[data-testid=name-a]'), pg.locator('[data-testid=name-b]')
         check('name_labels', na.get_attribute('aria-label') == 'Name of witness α' and nb.get_attribute('aria-label') == 'Name of witness β'
-              and na.input_value() == 'Source Text' and nb.input_value() == 'Target Text')
+              # no name of their own until given one (3.13.6): the field shows “Witness α / β” as its placeholder
+              and na.input_value() == '' and nb.input_value() == ''
+              and na.get_attribute('placeholder') == 'Witness α' and nb.get_attribute('placeholder') == 'Witness β')
         tas = pg.locator('textarea')
         ph = [tas.nth(i).get_attribute('placeholder') or '' for i in (0, 1)]
         check('placeholders', ph[0].startswith('Type or paste the text of witness α') and ph[1].startswith('Type or paste the text of witness β')
@@ -174,7 +176,7 @@ def main():
         ta, tb = pg.locator('[data-testid=tokens-a]'), pg.locator('[data-testid=tokens-b]')
         check('tokens_pills', ta.inner_text().strip() == f'α {na_}' and tb.inner_text().strip() == f'β {nb_}',
               [ta.inner_text(), tb.inner_text(), na_, nb_])
-        check('tokens_titles', ta.get_attribute('title') == f'Source Text: {na_} tokens' and tb.get_attribute('title') == f'Target Text: {nb_} tokens',
+        check('tokens_titles', ta.get_attribute('title') == f'Witness α: {na_} tokens' and tb.get_attribute('title') == f'Witness β: {nb_} tokens',
               [ta.get_attribute('title'), tb.get_attribute('title')])
         check('no_S_T_labels', pg.evaluate(OLD_ST) == [], pg.evaluate(OLD_ST))
         cards = pg.locator('[data-testid=card-refs]')

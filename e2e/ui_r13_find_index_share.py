@@ -286,7 +286,7 @@ with sync_playwright() as p:
     pg2.wait_for_selector('[data-testid=results]', timeout=90000)
     pg2.wait_for_timeout(1500)
     toast = pg2.locator('[data-testid=toasts]').inner_text()
-    check('share_opens_and_collates', pg2.locator('[data-testid=match-count]').inner_text() == pg.locator('[data-testid=match-count]').inner_text() and 'Source Text' in toast, toast[:80])
+    check('share_opens_and_collates', pg2.locator('[data-testid=match-count]').inner_text() == pg.locator('[data-testid=match-count]').inner_text() and 'Witness α' in toast, toast[:80])
     check('share_first_visit_no_dialogs', pg2.locator('[role=dialog]').count() == 0 and pg2.locator('.icoma-tour-popover').count() == 0 and 'Back to' not in toast)
     ctx2 = b.new_context(viewport={'width': 1440, 'height': 900}, permissions=['clipboard-read', 'clipboard-write'])
     ctx2.add_init_script("if(!sessionStorage.getItem('i')){sessionStorage.setItem('i','1');localStorage.clear();localStorage.setItem('icoma-onboarding-dismissed','true');localStorage.setItem('icoma-ai-setup-done','skip');}")

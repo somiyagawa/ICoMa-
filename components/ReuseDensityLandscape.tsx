@@ -3,7 +3,7 @@ import * as d3 from 'd3';
 import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
-import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, addText, clipText, styleSvgRoot } from './chartTheme';
+import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, addText, clipWitness, styleSvgRoot } from './chartTheme';
 import { ChartControlsRow, SegmentedControl } from './VizUI';
 import { useTx } from '../services/uiLang';
 
@@ -163,8 +163,8 @@ const ReuseDensityLandscape: React.FC<ReuseDensityLandscapeProps> = ({
     [0, 25, 50, 75, 100].forEach(p =>
       addText(g, x(p), height + 13, `${p}%`, { anchor: p === 0 ? 'start' : p === 100 ? 'end' : 'middle', size: 10.5, weight: 500, color: INK.muted })
     );
-    addSwatchLabel(g, 0, -13, WITNESS.alpha, clipText(witnessAlphaName, width - 120), { suffix: L('viz.densUp'), size: 10 });
-    addSwatchLabel(g, 0, height + 30, WITNESS.beta, clipText(witnessBetaName, width - 120), { suffix: L('viz.densDown'), size: 10 });
+    addSwatchLabel(g, 0, -13, WITNESS.alpha, clipWitness(witnessAlphaName, width - 120), { suffix: L('viz.densUp'), size: 10 });
+    addSwatchLabel(g, 0, height + 30, WITNESS.beta, clipWitness(witnessBetaName, width - 120), { suffix: L('viz.densDown'), size: 10 });
 
     // Hover readout + click-to-jump
     const hoverLine = g.append('line').attr('y1', 0).attr('y2', height).attr('stroke', INK.secondary).attr('stroke-width', 1).attr('opacity', 0.5).style('display', 'none').style('pointer-events', 'none');

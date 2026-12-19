@@ -1,6 +1,7 @@
 import React, { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Match, Token } from '../types';
-import { findOccurrences, HIT_CAP, isRtl, kwic, type SideHits } from '../services/concordance';
+import { findOccurrences, HIT_CAP, isRtl, kwic, type FindForm, type SideHits } from '../services/concordance';
+import { NORMALIZE_KEYS, type NormalizeOptions } from '../services/normalize';
 import { useTx } from '../services/uiLang';
 import { useRefs } from '../services/workspace';
 import { similarityColor } from './chartTheme';
@@ -16,9 +17,11 @@ import { saveBlob } from '../services/export/exportService';
  * Marks are set as classes on the word elements (as the hover cross-links are), not through
  * React state, so typing a query never re-renders the text.
  *
- * Two options: the exact form (case and diacritics count; remembered in this browser) and the
- * witness searched (both, α only, β only; for this visit). The witness left out is still
- * counted, so that "none in α" can say how many there are in β.
+ * Two options: how words are compared — case and diacritics ignored (the default), the exact
+ * form (case and diacritics count), or normalised as the collation was (its profiles, case
+ * ignored); remembered in this browser — and the witness searched (both, α only, β only; for
+ * this visit). The witness left out is still counted, so that "none in α" can say how many
+ * there are in β.
  */
 export type Side = 'A' | 'B';
 /** The witnesses searched. */
@@ -34,6 +37,7 @@ export interface FindHits {
   hidden: SideHits | null;
   scope: FindScope;
   exact: boolean;
+  form: FindForm;
 }
 
 export interface ReaderFind {
@@ -47,11 +51,21 @@ export interface ReaderFind {
   locate: (k: number) => { side: Side; start: number; len: number };
   exact: boolean;
   setExact: (v: boolean) => void;
+  /** Normalised as the collation was (its profiles; case ignored). */
+  collated: boolean;
+  setCollated: (v: boolean) => void;
+  form: FindForm;
+  /** The normalisation of the collation shown (null: none). */
+  norm: NormalizeOptions | null;
   scope: FindScope;
   setScope: (s: FindScope) => void;
 }
 
+/** 'true' when the exact form is chosen (3.13.5; still written, for that version). */
 const EXACT_KEY = 'icoma-find-exact';
+/** How words are compared: 'folded' | 'collated' | 'exact' (3.13.6). */
+const FORM_KEY = 'icoma-find-form';
+const isForm = (v: unknown): v is FindForm => v === 'folded' || v === 'collated' || v === 'exact';
 const NO_HITS: SideHits = { starts: new Int32Array(0), len: 0, capped: false };
 
 export function useReaderFind(o: {
@@ -65,33 +79,41 @@ export function useReaderFind(o: {
   /** Values that change whenever React may have rewritten the classes of the words. */
   repaint: readonly unknown[];
 }): ReaderFind {
-  const { refA, refB } = useRefs();
+  const { refA, refB, norm: normRaw } = useRefs();
+  const norm = normRaw ?? null;
   const [query, setQuery] = useState('');
   const [cur, setCur] = useState(-1);
   const [nav, setNav] = useState(0); // bumped on every jump, so repeating a jump scrolls again
-  const [exact, setExactState] = useState(() => {
+  const [form, setFormState] = useState<FindForm>(() => {
     try {
-      return localStorage.getItem(EXACT_KEY) === 'true';
+      const f = localStorage.getItem(FORM_KEY);
+      if (isForm(f)) return f;
+      return localStorage.getItem(EXACT_KEY) === 'true' ? 'exact' : 'folded';
     } catch {
-      return false;
+      return 'folded';
     }
   });
-  const setExact = useCallback((v: boolean) => {
-    setExactState(v);
+  const setForm = useCallback((f: FindForm) => {
+    setFormState(f);
     try {
-      localStorage.setItem(EXACT_KEY, String(v));
+      localStorage.setItem(FORM_KEY, f);
+      localStorage.setItem(EXACT_KEY, String(f === 'exact'));
     } catch {
       /* storage unavailable: the option lasts for this visit */
     }
   }, []);
+  const exact = form === 'exact';
+  const collated = form === 'collated';
+  const setExact = useCallback((v: boolean) => setForm(v ? 'exact' : 'folded'), [setForm]);
+  const setCollated = useCallback((v: boolean) => setForm(v ? 'collated' : 'folded'), [setForm]);
   const [scope, setScope] = useState<FindScope>('both');
 
   const hits = useMemo<FindHits | null>(() => {
     // searched as typed: a pass over both witnesses takes a few milliseconds even at 100,000 words each
     const q = query.trim();
     if (!q) return null;
-    let a = findOccurrences(o.tokensA, q, HIT_CAP, exact);
-    let b = findOccurrences(o.tokensB, q, HIT_CAP, exact);
+    let a = findOccurrences(o.tokensA, q, HIT_CAP, form, norm);
+    let b = findOccurrences(o.tokensB, q, HIT_CAP, form, norm);
     if (a.starts.length + b.starts.length === 0) {
       // not a word of either text: perhaps a reference ("1:3", "§ 5") — go to the lines that bear it
       const at = (ref: typeof refA): SideHits => {
@@ -104,8 +126,8 @@ export function useReaderFind(o: {
     const hidden = scope === 'A' ? b : scope === 'B' ? a : null;
     if (scope === 'A') b = NO_HITS;
     else if (scope === 'B') a = NO_HITS;
-    return { query: q, a, b, total: a.starts.length + b.starts.length, hidden, scope, exact };
-  }, [query, o.tokensA, o.tokensB, refA, refB, exact, scope]);
+    return { query: q, a, b, total: a.starts.length + b.starts.length, hidden, scope, exact: form === 'exact', form };
+  }, [query, o.tokensA, o.tokensB, refA, refB, form, norm, scope]);
   useEffect(() => setCur(-1), [hits]);
 
   const locate = useCallback(
@@ -194,8 +216,14 @@ export function useReaderFind(o: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav]);
 
-  return { query, setQuery, hits, cur, go, goTo, locate, exact, setExact, scope, setScope };
+  return { query, setQuery, hits, cur, go, goTo, locate, exact, setExact, collated, setCollated, form, norm, scope, setScope };
 }
+
+/** The profiles of the collation's normalisation, by their names under Advanced settings (or “none”). */
+export const normRules = (L: (k: string, v?: Record<string, string | number>) => string, norm: NormalizeOptions | null) =>
+  NORMALIZE_KEYS.filter(k => norm?.[k])
+    .map(k => L(`norm.ui.${k}`))
+    .join(', ') || L('find.collated.none');
 
 const countText = (h: SideHits) => `${h.starts.length.toLocaleString()}${h.capped ? '+' : ''}`;
 
@@ -256,6 +284,11 @@ export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setList
   );
   // the witness searched, and the one left out (when only one is searched)
   const shown: Side | null = hits.scope === 'both' ? null : hits.scope;
+  // “Witness α only (Psalms, Sahidic)”; a witness without a name of its own is not named twice
+  const scopeTitle = (s: Side) => {
+    const name = s === 'A' ? nameA : nameB;
+    return !name || name === L(s === 'A' ? 'wit.a' : 'wit.b') ? L(`find.scope.${s}0`) : L(`find.scope.${s}`, { name });
+  };
   const other: Side | null = shown === 'A' ? 'B' : shown === 'B' ? 'A' : null;
   return (
     <div className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5 border-b border-violet-100 bg-violet-50 font-sans text-[0.75rem] text-slate-700" data-testid="find-status">
@@ -277,7 +310,7 @@ export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setList
           </button>
         ) : (
           <span className="text-slate-600" data-testid="find-none-hint">
-            {L(hits.exact ? 'find.noneHint.exact' : 'find.noneHint')}
+            {hits.form === 'collated' ? L('find.noneHint.collated', { rules: normRules(L, find.norm) }) : L(hits.exact ? 'find.noneHint.exact' : 'find.noneHint')}
           </span>
         )
       ) : (
@@ -317,6 +350,16 @@ export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setList
           </span>{' '}
           {L('find.exact')}
         </button>
+        <button
+          type="button"
+          className={`${btn} ${find.collated ? on : ''}`}
+          onClick={() => find.setCollated(!find.collated)}
+          aria-pressed={find.collated}
+          title={L('find.collated.hint', { rules: normRules(L, find.norm) })}
+          data-testid="find-collated"
+        >
+          <span aria-hidden="true">≈</span> {L('find.collated')}
+        </button>
         <span className="flex items-center gap-1.5">
           <span className="text-slate-600 hidden sm:inline">{L('find.scope')}</span>
           <span role="group" aria-label={L('find.scope')} className="inline-flex" data-testid="find-scope">
@@ -326,7 +369,7 @@ export const FindStatus: React.FC<{ find: ReaderFind; listOpen: boolean; setList
                 type="button"
                 onClick={() => find.setScope(s)}
                 aria-pressed={find.scope === s}
-                title={s === 'both' ? L('find.scope.both') : L(`find.scope.${s}`, { name: s === 'A' ? nameA : nameB })}
+                title={s === 'both' ? L('find.scope.both') : scopeTitle(s)}
                 data-testid={`find-scope-${s}`}
                 className={`${btn} ${i === 0 ? 'rounded-r-none' : i === 2 ? 'rounded-l-none -ml-px' : 'rounded-none -ml-px'} ${find.scope === s ? on : ''}`}
               >
@@ -424,6 +467,7 @@ export const ConcordanceList: React.FC<{
           {L(capped ? 'find.summary.capped' : 'find.summary', { n: hits.total.toLocaleString(), q: hits.query })}
           {hits.scope !== 'both' && ` · ${L('find.only', { w: SIGLUM[hits.scope] })}`}
           {hits.exact && ` · ${L('find.exact')}`}
+          {hits.form === 'collated' && ` · ${L('find.collated')}`}
         </span>
         <span className="flex items-center gap-1.5">
           <button type="button" onClick={saveCsv} title={L('find.csv.hint')} data-testid="conc-csv" className="px-2 py-0.5 rounded border border-gray-300 bg-white text-slate-700 font-semibold hover:border-academic-blue hover:text-academic-blue">

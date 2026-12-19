@@ -13,7 +13,7 @@ import AIAnalysisPanel from './components/AIAnalysisPanel';
 import ChartToolbar, { ZoomControls, FullscreenButton } from './components/ChartControls';
 import { ChipToggle, VizPanel } from './components/VizUI';
 import { rt } from './services/export/reportStrings';
-import { NORMALIZE_KEYS } from './services/normalize';
+import { hasNormalization, NORMALIZE_KEYS, type NormalizeOptions } from './services/normalize';
 import { buildEvidence } from './services/ai/evidence';
 import { INK, SIMILARITY_BANDS, similarityBandColor } from './components/chartTheme';
 import { getHelpContent, getAlgorithmHelp, getIntertextualityCategoryHelp } from './services/helpContent';
@@ -52,6 +52,7 @@ import { setChartLang } from './components/chartTheme';
 import { buildRefIndex, labelTokenMask } from './services/refs';
 import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
 import { WorkspaceProvider, type Workspace } from './services/workspace';
+import { ownName, witnessName } from './services/witnessName';
 import { useToasts, ToastStack } from './components/Toasts';
 import { decodeShare, readShareParam, shareUrl, SHARE_LONG, SHARE_MAX, SHARE_TEXT_MAX, type SharedState } from './services/shareLink';
 
@@ -400,6 +401,10 @@ function sanitizeConfig(prev: AnalysisConfig, c: Partial<AnalysisConfig>): Analy
 }
 
 /** Whitespace-separated word count without splitting the whole text into an array. */
+/** The normalisation a collation with these settings applies to word forms (none for the semantic method, which compares no forms). */
+const normOfConfig = (c: AnalysisConfig): NormalizeOptions | null =>
+  c.algorithm === 'onnx-semantic' || !hasNormalization(c.normalize) ? null : { ...c.normalize };
+
 function countWords(s: string): number {
   let n = 0;
   let inWord = false;
@@ -531,8 +536,12 @@ const App: React.FC = () => {
   const [galleryZoom, setGalleryZoom] = useState<number>(1.0);
   const [activeHelpModal, setActiveHelpModal] = useState<string | null>(null);
   const closeHelp = useCallback(() => setActiveHelpModal(null), []);
-  const [witnessAlphaName, setWitnessAlphaName] = useState<string>(() => INITIAL_SHARE.state?.an ?? 'Source Text');
-  const [witnessBetaName, setWitnessBetaName] = useState<string>(() => INITIAL_SHARE.state?.bn ?? 'Target Text');
+  // The names the reader gave the witnesses ('' when none: shown as “Witness α / β” in the interface language)
+  const [witnessAlphaName, setWitnessAlphaName] = useState<string>(() => INITIAL_SHARE.state?.an ?? '');
+  const [witnessBetaName, setWitnessBetaName] = useState<string>(() => INITIAL_SHARE.state?.bn ?? '');
+  /** The names shown (figures, reader, quick exports, History label). */
+  const nameA = witnessName(lang, 'a', witnessAlphaName);
+  const nameB = witnessName(lang, 'b', witnessBetaName);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [onnxProgress, setOnnxProgress] = useState<OnnxAnalysisProgress | null>(null);
   const [collationProgress, setCollationProgress] = useState<CollationProgress | null>(null);
@@ -677,7 +686,7 @@ const App: React.FC = () => {
     const big = res.tokensA.length + res.tokensB.length > HISTORY_FULL_LIMIT;
     const session = {
       timestamp: Date.now(),
-      label: `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`,
+      label: `${nameA} ↔ ${nameB} — ${new Date().toLocaleString()}`,
       witnessAlphaName,
       witnessBetaName,
       sourceText,
@@ -723,6 +732,9 @@ const App: React.FC = () => {
   const cancelAnalysis = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+
+  /** The normalisation each result was collated with (the reader's search “As collated” compares as it did). */
+  const resultNorms = useRef(new WeakMap<AnalysisResult, NormalizeOptions | null>());
 
   /** Why the last collation failed (shown above the texts until the next run or until closed). */
   const [runError, setRunError] = useState<{ kind: RunErrorKind; message: string } | null>(null);
@@ -778,6 +790,7 @@ const App: React.FC = () => {
         });
       }
       if (controller.signal.aborted) return;
+      resultNorms.current.set(res, normOfConfig(config));
       setResult(res);
       setSelectedMatch(null);
       setCollationTrigger(prev => prev + 1);
@@ -800,7 +813,7 @@ const App: React.FC = () => {
       setCollationProgress(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, lang, autoCollapse]);
+  }, [sourceText, targetText, config, witnessAlphaName, witnessBetaName, nameA, nameB, lang, autoCollapse]);
 
   /** A collation the reader starts (button, shortcut, palette): the AI analysis may follow again. */
   const runByUser = useCallback(() => {
@@ -810,7 +823,7 @@ const App: React.FC = () => {
 
   const handleSaveSession = useCallback(async () => {
     if (!result) return;
-    const label = `${witnessAlphaName} ↔ ${witnessBetaName} — ${new Date().toLocaleString()}`;
+    const label = `${nameA} ↔ ${nameB} — ${new Date().toLocaleString()}`;
     try {
       await saveSessionBounded({
         timestamp: Date.now(),
@@ -831,7 +844,7 @@ const App: React.FC = () => {
       console.error('Failed to save session:', err);
       notify(tx(lang, 'hist.saveFailed'), undefined, 9000, 'history-error');
     }
-  }, [result, witnessAlphaName, witnessBetaName, sourceText, targetText, config, lang, reviews]);
+  }, [result, witnessAlphaName, witnessBetaName, nameA, nameB, sourceText, targetText, config, lang, reviews]);
 
   const handleLoadSession = useCallback((session: HistorySession) => {
     if (session.reviews && Object.keys(session.reviews).length) {
@@ -849,6 +862,7 @@ const App: React.FC = () => {
     setSelectedMatch(null);
     setEditFull({ A: false, B: false });
     if (session.result) {
+      resultNorms.current.set(session.result, normOfConfig(session.config));
       setResult(session.result);
       setCollationTrigger(prev => prev + 1);
     } else {
@@ -925,8 +939,16 @@ const App: React.FC = () => {
   // load the reviews stored for this pair of witnesses.
   // The texts a result was computed from, captured in the render that first shows it
   // (no extra render: long witnesses make every render of the reader count).
-  const resultTextsRef = useRef<{ r: AnalysisResult | null; a: string; b: string }>({ r: null, a: '', b: '' });
-  if (resultTextsRef.current.r !== result) resultTextsRef.current = { r: result, a: sourceText, b: targetText };
+  const resultTextsRef = useRef<{ r: AnalysisResult | null; a: string; b: string; norm: NormalizeOptions | null }>({ r: null, a: '', b: '', norm: null });
+  if (resultTextsRef.current.r !== result)
+    resultTextsRef.current = {
+      r: result,
+      a: sourceText,
+      b: targetText,
+      // recorded when the result was made (settings changed during a run do not count); else the settings shown with it
+      norm: result && resultNorms.current.has(result) ? resultNorms.current.get(result)! : normOfConfig(config),
+    };
+  const resultNorm = resultTextsRef.current.norm;
   const latestConfig = useRef(config);
   latestConfig.current = config;
   useEffect(() => {
@@ -1010,7 +1032,7 @@ const App: React.FC = () => {
     });
   }, []);
   const reviewCounts = useMemo(() => (result ? countReviews(result.matches, reviews) : null), [result, reviews]);
-  const workspace = useMemo<Workspace>(() => ({ refA, refB, reviews, setReview }), [refA, refB, reviews, setReview]);
+  const workspace = useMemo<Workspace>(() => ({ refA, refB, norm: resultNorm, reviews, setReview }), [refA, refB, resultNorm, reviews, setReview]);
 
   // Passage-level findings follow the current filter; deferred so typing in the
   // search box never waits for them.
@@ -1057,8 +1079,9 @@ const App: React.FC = () => {
         const notes = [exportScope, reviewNote(sortedMatches, kept)].filter(Boolean);
         const model = buildReportModel({
           lang,
-          witnessA: witnessAlphaName,
-          witnessB: witnessBetaName,
+          witnessA: nameA,
+          witnessB: nameB,
+          witnessNamed: { a: !!witnessAlphaName.trim(), b: !!witnessBetaName.trim() },
           textA: sourceText,
           textB: targetText,
           config,
@@ -1073,13 +1096,13 @@ const App: React.FC = () => {
           reviews,
         });
         const diffs = format === 'csv-matches' ? new Map() : passageDiffs(ins.passages, result.tokensA, result.tokensB);
-        saveBlob(await produce(format, { model, diffs, stem: safeStem(witnessAlphaName, witnessBetaName) }));
+        saveBlob(await produce(format, { model, diffs, stem: safeStem(nameA, nameB) }));
       } catch (e) {
         console.error('Export failed:', e);
         notify(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }), undefined, 12000, 'export-error');
       }
     },
-    [result, insights, lang, witnessAlphaName, witnessBetaName, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults, dropRejected, reviewNote, refA, refB, reviews]
+    [result, insights, lang, witnessAlphaName, witnessBetaName, nameA, nameB, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults, dropRejected, reviewNote, refA, refB, reviews]
   );
   const exportActions = useMemo(
     () => [
@@ -1229,7 +1252,7 @@ const App: React.FC = () => {
       });
       const back = prev;
       notify(
-        tx(lang, 'share.opened', { a: st.an, b: st.bn }),
+        tx(lang, 'share.opened', { a: witnessName(lang, 'a', st.an), b: witnessName(lang, 'b', st.bn) }),
         back
           ? {
               label: tx(lang, 'share.restorePrev'),
@@ -1242,8 +1265,8 @@ const App: React.FC = () => {
                 setImportNotice({});
                 setSourceText(back.a);
                 setTargetText(back.b);
-                if (back.an) setWitnessAlphaName(back.an);
-                if (back.bn) setWitnessBetaName(back.bn);
+                if (back.an !== undefined) setWitnessAlphaName(ownName('a', back.an));
+                if (back.bn !== undefined) setWitnessBetaName(ownName('b', back.bn));
               },
             }
           : undefined,
@@ -1465,8 +1488,9 @@ const App: React.FC = () => {
       if (!d.a && !d.b) return;
       setSourceText(d.a ?? '');
       setTargetText(d.b ?? '');
-      if (d.an) setWitnessAlphaName(d.an);
-      if (d.bn) setWitnessBetaName(d.bn);
+      // the English names earlier versions gave unnamed witnesses are no names (witnessName.ts)
+      if (d.an !== undefined) setWitnessAlphaName(ownName('a', d.an));
+      if (d.bn !== undefined) setWitnessBetaName(ownName('b', d.bn));
       setDraftRestored(d.t ?? Date.now());
     } catch {
       /* malformed or unavailable */
@@ -1957,11 +1981,11 @@ const App: React.FC = () => {
           <div className="bg-white px-5 py-3 border border-gray-200 rounded-md shadow-sm flex flex-wrap items-center justify-between gap-4 animate-fade-in">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
-                <span className="w-2 h-2 rounded-full bg-blue-600" /> {witnessAlphaName}
+                <span className="w-2 h-2 rounded-full bg-blue-600" /> {nameA}
               </span>
               <span className="text-gray-500 font-bold">↔</span>
               <span className="inline-flex items-center gap-1.5 font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-100">
-                <span className="w-2 h-2 rounded-full bg-amber-600" /> {witnessBetaName}
+                <span className="w-2 h-2 rounded-full bg-amber-600" /> {nameB}
               </span>
               <span className="text-gray-300 hidden sm:inline">|</span>
               <span className="font-mono text-[0.75rem] text-gray-600 bg-gray-100 px-2 py-0.5 rounded">
@@ -2098,9 +2122,10 @@ const App: React.FC = () => {
                          type="text"
                          value={witnessAlphaName}
                          onChange={(e) => setWitnessAlphaName(e.target.value)}
+                         placeholder={tx(lang, 'wit.a')}
                          aria-label={tx(lang, 'in.name.a')}
                          data-testid="name-a"
-                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-blue-50/50 border border-dashed border-blue-200 hover:border-blue-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full placeholder:text-blue-800/80 placeholder:font-semibold"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
@@ -2153,9 +2178,10 @@ const App: React.FC = () => {
                          type="text"
                          value={witnessBetaName}
                          onChange={(e) => setWitnessBetaName(e.target.value)}
+                         placeholder={tx(lang, 'wit.b')}
                          aria-label={tx(lang, 'in.name.b')}
                          data-testid="name-b"
-                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full"
+                         className="text-[0.75rem] font-bold text-academic-blue tracking-wide bg-amber-50/50 border border-dashed border-amber-200 hover:border-amber-400 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 transition-all px-2 py-1 pr-6 rounded min-w-0 w-full placeholder:text-amber-900/80 placeholder:font-semibold"
                          style={{ maxWidth: '185px' }}
                          title={t(lang, 'Click to rename')}
                        />
@@ -2463,8 +2489,8 @@ const App: React.FC = () => {
                     <HelpButton topic="totalTokenCount" onClick={setActiveHelpModal} />
                   </div>
                   <div className="flex gap-2">
-                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#2563eb'}} title={tx(lang, 'tok.title', { w: witnessAlphaName, n: fmtInt(lang, result.tokensA.length) })} data-testid="tokens-a">α {fmtInt(lang, result.tokensA.length)}</div>
-                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#b45309'}} title={tx(lang, 'tok.title', { w: witnessBetaName, n: fmtInt(lang, result.tokensB.length) })} data-testid="tokens-b">β {fmtInt(lang, result.tokensB.length)}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#2563eb'}} title={tx(lang, 'tok.title', { w: nameA, n: fmtInt(lang, result.tokensA.length) })} data-testid="tokens-a">α {fmtInt(lang, result.tokensA.length)}</div>
+                    <div className="px-3 py-1 text-white rounded-full text-[0.71875rem] font-mono font-semibold shadow-sm tabular-nums" style={{background:'#b45309'}} title={tx(lang, 'tok.title', { w: nameB, n: fmtInt(lang, result.tokensB.length) })} data-testid="tokens-b">β {fmtInt(lang, result.tokensB.length)}</div>
                   </div>
                </div>
             </div>
@@ -2700,7 +2726,7 @@ const App: React.FC = () => {
                 toolbar={<ChartToolbar containerRef={alignmentFlowRef} filename="icoma-alignment-flow" />}
                 className="max-w-full"
               >
-                <AlignmentFlow matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                <AlignmentFlow matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={nameA} witnessBetaName={nameB} />
               </VizPanel>
             )}
 
@@ -2716,8 +2742,8 @@ const App: React.FC = () => {
                     matches={sortedMatches}
                     onSelectMatch={setSelectedMatch}
                     selectedMatch={selectedMatch}
-                    witnessAlphaName={witnessAlphaName}
-                    witnessBetaName={witnessBetaName}
+                    witnessAlphaName={nameA}
+                    witnessBetaName={nameB}
                     fontSize={fontSize}
                     onInspectMatch={m => setDetailModalMatch(m)}
                     help={<HelpButton topic="reader" onClick={setActiveHelpModal} />}
@@ -2757,8 +2783,8 @@ const App: React.FC = () => {
                       onSelect={setSelectedMatch}
                       onInspect={inspectMatch}
                       fontSize={fontSize}
-                      witnessAlphaName={witnessAlphaName}
-                      witnessBetaName={witnessBetaName}
+                      witnessAlphaName={nameA}
+                      witnessBetaName={nameB}
                       lang={lang}
                       mode={galleryFullscreen ? 'ranking' : 'compact'}
                       zoom={galleryZoom}
@@ -2782,8 +2808,8 @@ const App: React.FC = () => {
                 passages={insights.passages}
                 tokensA={result.tokensA}
                 tokensB={result.tokensB}
-                witnessAlphaName={witnessAlphaName}
-                witnessBetaName={witnessBetaName}
+                witnessAlphaName={nameA}
+                witnessBetaName={nameB}
                 lang={lang}
                 fontSize={fontSize}
                 selectedMatch={selectedMatch}
@@ -2803,8 +2829,8 @@ const App: React.FC = () => {
                 matches={deferredMatches}
                 selectedMatch={selectedMatch}
                 onSelectMatch={setSelectedMatch}
-                witnessAlphaName={witnessAlphaName}
-                witnessBetaName={witnessBetaName}
+                witnessAlphaName={nameA}
+                witnessBetaName={nameB}
                 lang={lang}
                 onOpenTable={
                   activeWorkspaceTab === 'overview'
@@ -2836,8 +2862,8 @@ const App: React.FC = () => {
                     targetLength={result.tokensB.length}
                     onSelectMatch={setSelectedMatch}
                     selectedMatch={selectedMatch}
-                    witnessAlphaName={witnessAlphaName}
-                    witnessBetaName={witnessBetaName}
+                    witnessAlphaName={nameA}
+                    witnessBetaName={nameB}
                   />
                 </VizPanel>
 
@@ -2856,8 +2882,8 @@ const App: React.FC = () => {
                     selectedMatch={selectedMatch}
                     onHelpClick={setActiveHelpModal}
                     lang={lang}
-                    witnessAlphaName={witnessAlphaName}
-                    witnessBetaName={witnessBetaName}
+                    witnessAlphaName={nameA}
+                    witnessBetaName={nameB}
                   />
                 </VizPanel>
 
@@ -2874,8 +2900,8 @@ const App: React.FC = () => {
                     targetLength={result.tokensB.length}
                     onSelectMatch={setSelectedMatch}
                     selectedMatch={selectedMatch}
-                    witnessAlphaName={witnessAlphaName}
-                    witnessBetaName={witnessBetaName}
+                    witnessAlphaName={nameA}
+                    witnessBetaName={nameB}
                   />
                 </VizPanel>
 
@@ -2892,8 +2918,8 @@ const App: React.FC = () => {
                     targetLength={result.tokensB.length}
                     onSelectMatch={setSelectedMatch}
                     selectedMatch={selectedMatch}
-                    witnessAlphaName={witnessAlphaName}
-                    witnessBetaName={witnessBetaName}
+                    witnessAlphaName={nameA}
+                    witnessBetaName={nameB}
                   />
                 </VizPanel>
 
@@ -2904,7 +2930,7 @@ const App: React.FC = () => {
                   help={<HelpButton topic="clusterView" onClick={setActiveHelpModal} />}
                   toolbar={<ChartToolbar containerRef={networkRef} filename="icoma-network-graph" />}
                 >
-                  <NetworkGraph matches={sortedMatches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                  <NetworkGraph matches={sortedMatches} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={nameA} witnessBetaName={nameB} />
                 </VizPanel>
 
                 <VizPanel
@@ -2925,7 +2951,7 @@ const App: React.FC = () => {
                   toolbar={<ChartToolbar containerRef={dispersionRef} filename="icoma-dispersion-plot" />}
                   className="lg:col-span-2"
                 >
-                  <DispersionPlot matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
+                  <DispersionPlot matches={sortedMatches} sourceLength={result.tokensA.length} targetLength={result.tokensB.length} onSelectMatch={setSelectedMatch} selectedMatch={selectedMatch} witnessAlphaName={nameA} witnessBetaName={nameB} />
                 </VizPanel>
               </div>
             )}
@@ -2978,6 +3004,13 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.6 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Witnesses without a name are called “Witness α” and “Witness β” in your language</strong> (decided by the author on 2026-12-15): the name fields start empty and show that name in grey; the figures, the reader, the token count, the History, the link and the reports use it, in the interface language — 証拠文本 α, Textzeuge α, Testis α … — and follow it when the language changes (a report: in the report’s language). Until now an unnamed witness was called “Source Text” / “Target Text” in English, in every language. A name you type is used as before. In a draft or a link of an earlier version these two English defaults count as no name; saved sessions and packages keep the names they were saved with, and a package now records that a witness had no name, so that it reopens without one. A name cut short in a figure keeps its siglum (“Witnes… α”).</li>
+                  <li><strong>Search normalised as collated</strong> (decided by the author on 2026-12-15): a third way of comparing in the bar under the reader’s search box, <strong>≈ Normalised as collated</strong>, beside Exact form (one of the two at a time). Words are compared as the collation compared them — case ignored, and the normalisation chosen under Advanced settings applied to the text and to the query — so the forms the collation counted as one word are found together: with Coptic spellings ϯⲛⲟⲩ finds ⲧⲓⲛⲟⲩ and ⲡⲉⲓⲣⲱⲙⲉ finds ⲡⲓⲣⲱⲙⲉ; with Latin u/v · i/j Iesus finds Jesus. With no normalisation chosen it is the middle way between the default and Exact form: case ignored, diacritics and strokes counted (ϩⲛ̄ is not ϩⲛ). The normalisation is that of the collation shown; the button’s tooltip names it. The choice is remembered in this browser, and the concordance says when it was used.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.5 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
@@ -3276,8 +3309,8 @@ const App: React.FC = () => {
       <MatchDetailModal
         match={detailModalMatch}
         onClose={() => setDetailModalMatch(null)}
-        witnessAlphaName={witnessAlphaName}
-        witnessBetaName={witnessBetaName}
+        witnessAlphaName={nameA}
+        witnessBetaName={nameB}
         tokensA={result?.tokensA}
         tokensB={result?.tokensB}
         onPrev={sortedMatches.length > 1 ? () => {

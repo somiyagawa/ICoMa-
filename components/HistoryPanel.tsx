@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { HistorySession, HistoryEntry, listSessions, getSession, deleteSession, renameSession, clearAllSessions } from '../services/historyDB';
 import { t, type Language } from '../services/i18n';
 import { tx, fmtInt } from '../services/i18nExtra';
+import { witnessName } from '../services/witnessName';
 
 interface HistoryPanelProps {
   lang: Language;
@@ -258,14 +259,14 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ lang, onLoadSession, isOpen
 
                   {/* Witness names preview */}
                   <div className="flex gap-2 mb-3 text-[0.71875rem] text-gray-500 min-w-0">
-                    <span className="truncate" title={session.witnessAlphaName}>
-                      <strong style={{ color: '#2563eb' }}>{tx(lang, 'hist.alpha')}</strong> {session.witnessAlphaName}
+                    <span className="truncate" title={witnessName(lang, 'a', session.witnessAlphaName)}>
+                      <strong style={{ color: '#2563eb' }}>{tx(lang, 'hist.alpha')}</strong> {witnessName(lang, 'a', session.witnessAlphaName)}
                     </span>
                     <span className="text-gray-300" aria-hidden="true">
                       |
                     </span>
-                    <span className="truncate" title={session.witnessBetaName}>
-                      <strong style={{ color: '#b45309' }}>{tx(lang, 'hist.beta')}</strong> {session.witnessBetaName}
+                    <span className="truncate" title={witnessName(lang, 'b', session.witnessBetaName)}>
+                      <strong style={{ color: '#b45309' }}>{tx(lang, 'hist.beta')}</strong> {witnessName(lang, 'b', session.witnessBetaName)}
                     </span>
                   </div>
 

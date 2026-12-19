@@ -10,7 +10,7 @@ import {
   SELECTION,
   WITNESS,
   addSwatchLabel,
-  clipText,
+  clipWitness,
   drawSimilarityLegend,
   isSameMatch,
   similarityColor,
@@ -359,9 +359,9 @@ const Heatmap: React.FC<HeatmapProps> = ({
     };
 
     // ---- Axis titles + legend (inside the SVG so exports keep them) ---------------
-    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipText(witnessAlphaName, width - 200), { suffix: L('viz.tokenPos'), size: 10 });
+    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipWitness(witnessAlphaName, width - 200), { suffix: L('viz.tokenPos'), size: 10 });
     const yTitle = rootG.append('g').attr('transform', `translate(${-34}, ${height}) rotate(-90)`);
-    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipText(witnessBetaName, height - 110), { suffix: L('viz.tokenPos'), size: 10 });
+    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipWitness(witnessBetaName, height - 110), { suffix: L('viz.tokenPos'), size: 10 });
     drawSimilarityLegend(rootG, width + margin.right - 4, height + 30, { anchor: 'end', width: 84 });
   }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName, L]);
 

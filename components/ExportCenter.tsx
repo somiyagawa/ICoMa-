@@ -3,6 +3,7 @@ import type { AnalysisConfig, AnalysisResult, Match } from '../types';
 import type { AIAnalysisResult } from '../services/aiAnalysisService';
 import type { Language } from '../services/i18n';
 import { fmtInt, tx } from '../services/i18nExtra';
+import { witnessName } from '../services/witnessName';
 import { computeInsights } from '../services/insights';
 import type { Figure } from '../services/export/figureCapture';
 import { buildReportModel, detectComplexScripts, safeStem } from '../services/export/reportModel';
@@ -24,6 +25,7 @@ interface Props {
   shownMatches: readonly Match[];
   /** Human-readable description of the current filter, or undefined when nothing is filtered. */
   filterNote?: string;
+  /** The names the reader gave the witnesses ('' when none: “Witness α / β” in the report's language). */
   witnessA: string;
   witnessB: string;
   textA: string;
@@ -138,8 +140,9 @@ const ExportCenter: React.FC<Props> = props => {
       const notes = [scope === 'filtered' ? filterNote : undefined, props.reviewNote?.(listed, matches)].filter(Boolean);
       const model = buildReportModel({
         lang: reportLang,
-        witnessA: props.witnessA,
-        witnessB: props.witnessB,
+        witnessA: witnessName(reportLang, 'a', props.witnessA),
+        witnessB: witnessName(reportLang, 'b', props.witnessB),
+        witnessNamed: { a: !!props.witnessA.trim(), b: !!props.witnessB.trim() },
         textA: props.textA,
         textB: props.textB,
         config: props.config,
@@ -154,7 +157,7 @@ const ExportCenter: React.FC<Props> = props => {
         reviews: props.reviews,
       });
       const diffs = NEEDS_DIFFS.includes(format) ? passageDiffs(insights.passages, result.tokensA, result.tokensB) : new Map();
-      const file = await produce(format, { model, diffs, stem: safeStem(props.witnessA, props.witnessB), onStatus: s => setStatus(`${tx(lang, 'xc.status.build', { f: label })} ${s}`) });
+      const file = await produce(format, { model, diffs, stem: safeStem(witnessName(reportLang, 'a', props.witnessA), witnessName(reportLang, 'b', props.witnessB)), onStatus: s => setStatus(`${tx(lang, 'xc.status.build', { f: label })} ${s}`) });
       saveBlob(file);
       setMessage({ ok: true, text: tx(lang, 'xc.done', { name: file.name }) });
     } catch (e) {
@@ -330,7 +333,7 @@ const ExportCenter: React.FC<Props> = props => {
                 {message.text}
               </span>
             ) : (
-              <span className="text-slate-500">{props.witnessA} · {props.witnessB}</span>
+              <span className="text-slate-500">{witnessName(lang, 'a', props.witnessA)} · {witnessName(lang, 'b', props.witnessB)}</span>
             )}
           </div>
         </div>

@@ -10,7 +10,7 @@ import {
   WITNESS,
   addSwatchLabel,
   addText,
-  clipText,
+  clipWitness,
   drawSimilarityLegend,
   drawTranspositionLegend,
   isSameMatch,
@@ -82,8 +82,8 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
     // ---- Witness keys (ink text + identity swatch) and legend ----------------
     const legendW = colorMode === 'similarity' ? 170 : 250;
     const labelRoom = Math.max(120, width - legendW - 24);
-    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipText(witnessAlphaName, labelRoom - 80), { suffix: L('viz.nTokens', { n: sourceLength }) });
-    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipText(witnessBetaName, width - 100), { suffix: L('viz.nTokens', { n: targetLength }) });
+    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipWitness(witnessAlphaName, labelRoom - 80), { suffix: L('viz.nTokens', { n: sourceLength }) });
+    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipWitness(witnessBetaName, width - 100), { suffix: L('viz.nTokens', { n: targetLength }) });
 
     if (colorMode === 'similarity') drawSimilarityLegend(g, width, 4, { anchor: 'end' });
     else drawTranspositionLegend(g, width, 10, { anchor: 'end' });

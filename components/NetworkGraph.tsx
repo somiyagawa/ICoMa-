@@ -3,7 +3,7 @@ import * as d3 from 'd3';
 import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
 import useChartSize from './useChartSize';
-import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipText, drawSimilarityLegend, estTextW, similarityColor, styleSvgRoot } from './chartTheme';
+import { CHROME, INK, SELECTION, WITNESS, addSwatchLabel, clipWitness, drawSimilarityLegend, estTextW, similarityColor, styleSvgRoot } from './chartTheme';
 import { ChartControlsRow, ChipToggle, SegmentedControl } from './VizUI';
 import { useTx } from '../services/uiLang';
 
@@ -487,9 +487,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     // Keys (top-left) and similarity legend (bottom-left) stay fixed while the graph pans
     const keys = svg.append('g').style('pointer-events', 'none');
     const witnessKeys = keys.append('g');
-    const keyA = addSwatchLabel(witnessKeys, 4, 10, WITNESS.alpha, clipText(witnessAlphaName, width / 2 - 40), { size: 10 });
+    const keyA = addSwatchLabel(witnessKeys, 4, 10, WITNESS.alpha, clipWitness(witnessAlphaName, width / 2 - 40), { size: 10 });
     const keyAWidth = (keyA.node() as SVGGElement | null)?.getBBox().width ?? 120;
-    addSwatchLabel(witnessKeys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipText(witnessBetaName, width / 2 - 40), { size: 10 });
+    addSwatchLabel(witnessKeys, 4 + keyAWidth + 16, 10, WITNESS.beta, clipWitness(witnessBetaName, width / 2 - 40), { size: 10 });
     const legend = keys.append('g');
     drawSimilarityLegend(legend, 4, height - 18, { caption: L('viz.net.linkSim') });
     // a plate behind each, so nodes and labels that pan beneath do not run into their text

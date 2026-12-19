@@ -216,6 +216,17 @@ export function clipText(s: string, maxWidth: number, size = TYPE.label): string
   return out + '…';
 }
 
+/** A witness's name clipped to `maxWidth`, keeping a final siglum: “Witness α” → “Witnes… α”, not “Witnes…”. */
+export function clipWitness(s: string, maxWidth: number, size = TYPE.label): string {
+  if (estTextW(s, size * 1.04) <= maxWidth) return s;
+  const m = /\s([αβ])$/.exec(s);
+  if (!m) return clipText(s, maxWidth, size);
+  const head = s.slice(0, m.index);
+  const clipped = clipText(head, maxWidth - size * 1.2, size);
+  // nothing of the name itself would go: keep it whole rather than write “証拠文本… β”
+  return clipped === `${head}…` ? s : `${clipped} ${m[1]}`;
+}
+
 /** Path for a vertical bar with 4px rounded data-end and a square baseline. */
 export function topRoundedBar(x: number, y: number, w: number, h: number, r = 4): string {
   if (h <= 0 || w <= 0) return '';

@@ -225,7 +225,11 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
             {
               icoma: m.version,
               generated: m.generated.toISOString(),
-              witnesses: { alpha: { name: m.witnessA, file: 'texts/alpha.txt' }, beta: { name: m.witnessB, file: 'texts/beta.txt' } },
+              // `unnamed`: the reader gave no name, `name` is the default (“Witness α”) in the report's language
+              witnesses: {
+                alpha: { name: m.witnessA, file: 'texts/alpha.txt', ...(m.witnessNamed && !m.witnessNamed.a ? { unnamed: true } : {}) },
+                beta: { name: m.witnessB, file: 'texts/beta.txt', ...(m.witnessNamed && !m.witnessNamed.b ? { unnamed: true } : {}) },
+              },
               config: m.config,
               engine: m.result.stats.engine ?? null,
               scope: m.scopeNote ?? 'all matches',

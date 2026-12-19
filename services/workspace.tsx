@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo } from 'react';
 import type { Match } from '../types';
+import type { NormalizeOptions } from './normalize';
 import type { RefIndex } from './refs';
 import type { Review, Reviews } from './review';
 
@@ -8,6 +9,8 @@ import type { Review, Reviews } from './review';
 export interface RefsValue {
   refA: RefIndex | null;
   refB: RefIndex | null;
+  /** The normalisation the result was collated with (null: none; the semantic method compares no forms). */
+  norm?: NormalizeOptions | null;
 }
 export interface ReviewsValue {
   reviews: Reviews;
@@ -15,11 +18,11 @@ export interface ReviewsValue {
 }
 export type Workspace = RefsValue & ReviewsValue;
 
-const RefsContext = createContext<RefsValue>({ refA: null, refB: null });
+const RefsContext = createContext<RefsValue>({ refA: null, refB: null, norm: null });
 const ReviewsContext = createContext<ReviewsValue>({ reviews: {}, setReview: () => undefined });
 
 export const WorkspaceProvider: React.FC<{ value: Workspace; children: React.ReactNode }> = ({ value, children }) => {
-  const refs = useMemo(() => ({ refA: value.refA, refB: value.refB }), [value.refA, value.refB]);
+  const refs = useMemo(() => ({ refA: value.refA, refB: value.refB, norm: value.norm ?? null }), [value.refA, value.refB, value.norm]);
   const rv = useMemo(() => ({ reviews: value.reviews, setReview: value.setReview }), [value.reviews, value.setReview]);
   return (
     <RefsContext.Provider value={refs}>

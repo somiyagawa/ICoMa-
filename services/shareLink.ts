@@ -2,6 +2,7 @@ import { Inflate, deflateSync, strFromU8, strToU8 } from 'fflate';
 import type { AnalysisConfig } from '../types';
 import { isLongExampleId } from './longExamples';
 import type { Review, Reviews, Verdict } from './review';
+import { ownName } from './witnessName';
 
 /**
  * A comparison in a link: both witnesses, their names, the settings and the review,
@@ -112,8 +113,9 @@ export function decodeShare(param: string): SharedState | null {
       a: example ? '' : o.a,
       b: example ? '' : o.b,
       ...(example ? { e: example } : {}),
-      an: name(o.an, 'Source Text'),
-      bn: name(o.bn, 'Target Text'),
+      // no name: “Witness α / β” in the interface language (also for the English defaults of ≤ 3.13.5)
+      an: ownName('a', name(o.an, '')),
+      bn: ownName('b', name(o.bn, '')),
       c: o.c && typeof o.c === 'object' ? (o.c as Partial<AnalysisConfig>) : undefined,
       r: cleanReviews(o.r),
       ...(o.x === 1 ? { x: 1 as const } : {}),

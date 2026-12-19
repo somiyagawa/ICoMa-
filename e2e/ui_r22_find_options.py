@@ -134,7 +134,7 @@ def main():
         check('scope_group_named', pg.locator('[data-testid=find-scope]').get_attribute('role') == 'group'
               and pg.locator('[data-testid=find-scope]').get_attribute('aria-label') == 'Search in')
         ta = pg.locator('[data-testid=find-scope-A]').get_attribute('title')
-        check('scope_titles_name_witness', ta == 'Witness α only (Source Text)', ta)
+        check('scope_titles_name_witness', ta == 'Witness α only', ta)  # unnamed witnesses are not named twice (3.13.6)
         check('exact_title', 'θεός is then not θεὸς' in (pg.locator('[data-testid=find-exact]').get_attribute('title') or ''))
         check('input_hint_mentions_exact', 'unless Exact form is on' in (pg.locator('[data-testid=reader-find]').get_attribute('title') or ''))
 
@@ -214,6 +214,7 @@ def main():
         pg.keyboard.press('Space')
         pg.wait_for_timeout(200)
         check('keyboard_exact', pg.evaluate(STATE)['exact'] == 'true' and pg.locator('[data-testid=find-count]').inner_text().strip() == 'α 2 · β 2')
+        pg.keyboard.press('Tab')  # Normalised as collated (3.13.6)
         pg.keyboard.press('Tab')
         pg.keyboard.press('Tab')
         focused = pg.evaluate("document.activeElement && document.activeElement.dataset.testid")

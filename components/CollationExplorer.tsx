@@ -9,7 +9,7 @@ import {
   SELECTION,
   TYPE,
   addText,
-  clipText,
+  clipWitness,
   drawSimilarityLegend,
   isSameMatch,
   similarityColor,
@@ -167,7 +167,7 @@ const CollationExplorer: React.FC<CollationExplorerProps> = ({
       const tPct = (d: Match) => (d.targetPosition / Math.max(1, targetLength)) * 100;
 
       g.append('rect').attr('x', 0).attr('y', y(10)).attr('width', width).attr('height', y(-10) - y(10)).attr('fill', '#f3f7fb');
-      drawAxes(x, y, d => `${d}%`, d => `${Number(d) > 0 ? '+' : ''}${d}`, L('viz.ex.xPos', { w: clipText(witnessAlphaName, width - 80) }), L('viz.ex.yShift'));
+      drawAxes(x, y, d => `${d}%`, d => `${Number(d) > 0 ? '+' : ''}${d}`, L('viz.ex.xPos', { w: clipWitness(witnessAlphaName, width - 80) }), L('viz.ex.yShift'));
       g.append('line').attr('x1', 0).attr('x2', width).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', CHROME.reference);
 
       const q = { size: TYPE.annotation, weight: 600, color: INK.secondary };

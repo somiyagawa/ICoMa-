@@ -11,7 +11,10 @@ import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPat
 import { collate, collateParallel, tokenize } from '../services/collationEngine';
 import { classifyRunError } from '../services/collationClient';
 import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
-import { findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
+import { collatedForms, findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
+import type { NormalizeOptions } from '../services/normalize';
+import { ownName, witnessName } from '../services/witnessName';
+import { clipWitness } from '../components/chartTheme';
 import { buildPassages } from '../services/insights';
 import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
@@ -71,6 +74,43 @@ eq('exact-greek-nfd-query', ex(grk, 'θεο\u0300ς'), [13]);
 eq('exact-coptic', [ex(cop, 'ϩⲛ̄'), ex(cop, 'ϩⲛ'), ex(cop, 'ⲡϣⲁϫⲉ')], [[0], [], [5]]);
 eq('exact-cjk', ex(zh, '非常'), [3, 9]);
 eq('exact-folded-unchanged', Array.from(findOccurrences(grk, 'θεός').starts), [13]);
+
+// normalised as collated: case ignored, the collation's profiles applied to the text and the query
+const co = (t: typeof lat, q: string, norm: NormalizeOptions | null) => Array.from(findOccurrences(t, q, 5000, 'collated', norm).starts);
+eq('collated-none-greek', [co(grk, 'λογος', null), co(grk, 'λόγος', null), co(grk, 'ΘΕῸΣ', null), co(grk, 'θεός', null)], [[], [4, 7, 16], [13], []]);
+eq('collated-none-case', [co(lat, 'VERBUM', null), co(lat, 'Princip*', null)], [[3, 5], [1, 9]]);
+eq('collated-marks', [co(grk, 'λογος', { marks: true }), co(grk, 'θεος', { marks: true }), co(cop, 'ϩⲛ', { marks: true })], [[4, 7, 16], [13], [0]]);
+eq('collated-none-coptic-stroke', co(cop, 'ϩⲛ', null), []);
+const cop2 = tokenize('ϯⲛⲟⲩ ⲧⲓⲛⲟⲩ ⲁⲩⲱ ⲡⲉⲓⲣⲱⲙⲉ ⲡⲓⲣⲱⲙⲉ ⲑⲉ ⲧϩⲉ');
+eq('collated-coptic', [co(cop2, 'ϯⲛⲟⲩ', { coptic: true }), co(cop2, 'ⲧⲓⲛⲟⲩ', { coptic: true }), co(cop2, 'ⲡⲓⲣⲱⲙⲉ', { coptic: true }), co(cop2, 'ⲑⲉ', { coptic: true })], [[0, 1], [0, 1], [3, 4], [5, 6]]);
+eq('collated-coptic-wildcard', co(cop2, 'ϯ*', { coptic: true }), [0, 1]);
+eq('folded-coptic-unchanged', Array.from(findOccurrences(cop2, 'ϯⲛⲟⲩ').starts), [0]);
+const lat2 = tokenize('Iesus et iustus vivit; Jesus et justus uiuit');
+eq('collated-latin', [co(lat2, 'iesus', { latin: true }), co(lat2, 'vivit', { latin: true }), co(lat2, 'justus vivit', { latin: true })], [[0, 4], [3, 7], [2, 6]]);
+eq('collated-latin-off', co(lat2, 'iesus', null), [0]);
+const heb = tokenize('שלום עולם שלומ עולמ');
+eq('collated-semitic', [co(heb, 'שלום', { semitic: true }), co(heb, 'שלום', null)], [[0, 2], [0]]);
+// the forms searched are the collation's own keys (tokenised with the same profiles)
+const keysAgree = (text: string, norm: NormalizeOptions) => {
+  const t = tokenize(text, 'auto', norm);
+  const f = collatedForms(t, norm);
+  return t.every((tok, i) => tok.normalized === f[i]);
+};
+eq('collated-equals-collation-keys', [
+  keysAgree('Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν', { marks: true }),
+  keysAgree('ϯⲛⲟⲩ ⲧⲓⲛⲟⲩ ⲡⲉⲓⲣⲱⲙⲉ ϩⲛ̄ ⲧⲉϩⲟⲩⲉⲓⲧⲉ', { marks: true, coptic: true }),
+  keysAgree('Iesus et iustus vivit; Jesus et justus uiuit', { latin: true }),
+  keysAgree('שלום עולם שלומ עולמ', { semitic: true, marks: true }),
+], [true, true, true, true]);
+eq('collated-signature-cache', [co(cop2, 'ϯⲛⲟⲩ', { coptic: true }), co(cop2, 'ϯⲛⲟⲩ', null), co(cop2, 'ϯⲛⲟⲩ', { coptic: true })], [[0, 1], [0], [0, 1]]);
+
+// ── witness names: none of their own → “Witness α / β” in the language asked for ──
+eq('wit-default', [witnessName('en', 'a', ''), witnessName('ja', 'b', '  '), witnessName('de', 'a', undefined), witnessName('la', 'b', null)], ['Witness α', '証拠文本 β', 'Textzeuge α', 'Testis β']);
+eq('wit-own', [witnessName('ja', 'a', 'Psalms (Sahidic)'), witnessName('en', 'b', ' Mark ')], ['Psalms (Sahidic)', 'Mark']);
+eq('wit-old-default', [ownName('a', 'Source Text'), ownName('b', 'Target Text'), ownName('a', 'Target Text'), ownName('b', 'Mark'), ownName('a', undefined)], ['', '', 'Target Text', 'Mark', '']);
+// a name clipped in a figure keeps its siglum
+const cw = [clipWitness('Witness α', 56), clipWitness('Textzeuge β', 50), clipWitness('Witness α', 400), clipWitness('Psalms, Sahidic version', 56)];
+eq('wit-clip-siglum', [cw[0].endsWith('… α') && cw[0].startsWith('Wit'), cw[1].endsWith('… β'), cw[2], cw[3].endsWith('…') && !cw[3].includes('α')], [true, true, 'Witness α', true]);
 
 // ── references: a label repeated on another line is another place ──
 const textA = '1 In principio erat verbum\n2 et verbum erat apud deum\n\n1 omnia per ipsum facta sunt\n2 et sine ipso factum est nihil';
@@ -147,6 +187,12 @@ eq('link-param', readShareParam('#' + shareUrl(st, 'https://example.org/').split
 eq('link-param-none', [readShareParam(''), readShareParam('#foo=1'), readShareParam('#x=1&c=abc')], [null, null, 'abc']);
 eq('link-damaged', [decodeShare(enc.slice(0, 30)), decodeShare('!!!'), decodeShare(''), decodeShare('AAAA')], [null, null, null, null]);
 eq('link-empty-texts', decodeShare(encodeShare({ a: '', b: '', an: '', bn: '' })), null);
+// a witness without a name of its own travels without one; the English defaults of ≤ 3.13.5 count as none
+const nm = (an: string, bn: string) => {
+  const d = decodeShare(encodeShare({ a: 'x', b: 'y', an, bn }))!;
+  return [d.an, d.bn];
+};
+eq('link-names', [nm('', ''), nm('Source Text', 'Target Text'), nm('Mark', 'Matthew'), nm('Target Text', 'Source Text')], [['', ''], ['', ''], ['Mark', 'Matthew'], ['Target Text', 'Source Text']]);
 const long = { a: 'ⲡϣⲁϫⲉ ⲛⲉϥϣⲟⲟⲡ '.repeat(20000), b: '道可道非常道'.repeat(20000), an: 'A', bn: 'B' };
 const back = decodeShare(encodeShare(long))!;
 eq('link-large-unicode', [back.a.length, back.b.length, back.a === long.a], [long.a.length, long.b.length, true]);

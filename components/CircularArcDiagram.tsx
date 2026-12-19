@@ -9,7 +9,7 @@ import {
   WITNESS,
   addSwatchLabel,
   addText,
-  clipText,
+  clipWitness,
   drawSimilarityLegend,
   drawTranspositionLegend,
   isSameMatch,
@@ -134,8 +134,8 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
 
     // ---- Corner keys + legend (inside the SVG so exported figures keep them) -
     const keyRoom = width / 2 - 70;
-    addSwatchLabel(svg, 6, 12, WITNESS.alpha, clipText(witnessAlphaName, keyRoom - 60), { suffix: L('viz.nTok', { n: sourceLength }) });
-    addSwatchLabel(svg, width - 6, 12, WITNESS.beta, clipText(witnessBetaName, keyRoom - 60), { anchor: 'end', suffix: L('viz.nTok', { n: targetLength }) });
+    addSwatchLabel(svg, 6, 12, WITNESS.alpha, clipWitness(witnessAlphaName, keyRoom - 60), { suffix: L('viz.nTok', { n: sourceLength }) });
+    addSwatchLabel(svg, width - 6, 12, WITNESS.beta, clipWitness(witnessBetaName, keyRoom - 60), { anchor: 'end', suffix: L('viz.nTok', { n: targetLength }) });
     if (colorMode === 'similarity') drawSimilarityLegend(svg, 6, height - 18);
     else drawTranspositionLegend(svg, 6, height - 12);
 
