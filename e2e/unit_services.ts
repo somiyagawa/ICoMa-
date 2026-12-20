@@ -56,6 +56,10 @@ const zh = tokenize('道可道，非常道。名可名，非常名。無名天�
 eq('cjk-phrase', Array.from(findOccurrences(zh, '非常').starts), [3, 9]);
 eq('cjk-punctuation-in-query', Array.from(findOccurrences(zh, '道，非').starts), [2]);
 eq('cjk-kwic', kwic(zh, 3, 2, 3), { left: '道可道', keyword: '非常', right: '道名可' });
+// 3.14.0: Japanese written mostly in kana is tokenised by character; no punctuation mark is a token
+eq('kana-by-character', tokenize('アハブが死んだ後、モアブはイスラエルにそむいた。').map(t => t.text).join('|'), 'ア|ハ|ブ|が|死|ん|だ|後|モ|ア|ブ|は|イ|ス|ラ|エ|ル|に|そ|む|い|た');
+eq('cjk-no-punctuation', tokenize('彼等問曰：「何也？」耶穌曰、《經》云！').map(t => t.text).join(''), '彼等問曰何也耶穌曰經云');
+eq('latin-not-cjk', tokenize('Amen dico vobis 阿們').map(t => t.text), ['Amen', 'dico', 'vobis', '阿們']);
 
 const ar = tokenize('اعلم أن فن التاريخ فن عزيز المذهب جم الفوائد');
 eq('arabic', Array.from(findOccurrences(ar, 'فن').starts), [2, 4]);
@@ -521,6 +525,8 @@ const pseudo = (seed: number) => {
   const path = await import('node:path');
   const LINE = /^\d+:\d+ \S/;
   const words = (text: string) => text.split('\n').reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length - 1, 0);
+  // texts in Chinese characters and kana: characters after the reference, without spaces and punctuation (ICoMa's tokens)
+  const chars = (text: string) => text.split('\n').reduce((n, l) => n + Array.from(l.replace(/^\S+\s/, '')).filter(c => !/[\s\p{P}]/u.test(c)).length, 0);
   const report: Record<string, unknown> = {};
   for (const ex of LONG_EXAMPLES) {
     const file = path.join(process.cwd(), 'public', 'examples', `${ex.id}.json`);
@@ -530,7 +536,8 @@ const pseudo = (seed: number) => {
     report[ex.id] = {
       file: d.v === 1 && d.id === ex.id,
       names: d.alphaName === ex.alphaName && d.betaName === ex.betaName,
-      words: words(d.a) === ex.words[0] && words(d.b) === ex.words[1] && d.words[0] === ex.words[0] && d.words[1] === ex.words[1],
+      words: (ex.unit === 'chars' ? chars(d.a) === ex.words[0] && chars(d.b) === ex.words[1] && d.unit === 'chars' : words(d.a) === ex.words[0] && words(d.b) === ex.words[1])
+        && d.words[0] === ex.words[0] && d.words[1] === ex.words[1],
       verses: la.length === ex.verses[0] && lb.length === ex.verses[1],
       // every line opens with its reference, so the witnesses cite by verse and the references are not collated
       labelled: la.every((l: string) => LINE.test(l)) && lb.every((l: string) => LINE.test(l)) && scanLines(d.a).useLabels && scanLines(d.b).useLabels,

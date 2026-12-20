@@ -44,7 +44,7 @@ import { SIA_LEVELS, formatE } from './services/sia';
 import SiaSummary from './components/SiaSummary';
 import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
 import ExamplesMenu from './components/ExamplesMenu';
-import { LONG_EXAMPLES, fetchLongExample, isLongExampleId, longExampleMeta, type LongExample } from './services/longExamples';
+import { LONG_EXAMPLES, fetchLongExample, isLongExampleId, longExampleMeta, sizeKey, type LongExample } from './services/longExamples';
 import CommandPalette, { type Command } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useLang, useTx } from './services/uiLang';
@@ -1759,6 +1759,7 @@ const App: React.FC = () => {
     }
     list.push(
       { id: 'history', group: g('app'), label: t(lang, 'Session History'), run: () => setIsHistoryOpen(true) },
+      { id: 'video-tour', group: g('app'), label: tx(lang, 'ui.videoTour'), hint: 'video tour tutorial', run: () => void window.open('/tour.html', '_blank', 'noopener') },
       { id: 'ai', group: g('app'), label: tx(lang, 'ai.connect'), run: () => setApiSetup('settings') },
       { id: 'ai-panel', group: g('app'), label: tx(lang, aiOpen ? 'ai.dock.hide' : 'ai.dock.show'), run: () => { const next = !aiOpen; setAiOpen(next); if (next) setTimeout(() => document.querySelector('[data-testid=ai-dock]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } },
       { id: 'guide', group: g('app'), label: tx(lang, 'ui.guide'), run: () => setShowOnboarding(true) },
@@ -2075,7 +2076,7 @@ const App: React.FC = () => {
             {exampleInEditor && (
               <div className="-mt-2 mb-3 px-3 py-2 rounded-md border border-amber-200 bg-amber-50/60 text-[0.78125rem] leading-snug text-gray-900 space-y-1" data-testid="example-source">
                 <div className="font-semibold text-academic-blue">
-                  {exampleInEditor.label} · {tx(lang, 'ex.words', { a: fmtInt(lang, exampleInEditor.words[0]), b: fmtInt(lang, exampleInEditor.words[1]) })}
+                  {exampleInEditor.label} · {tx(lang, sizeKey(exampleInEditor), { a: fmtInt(lang, exampleInEditor.words[0]), b: fmtInt(lang, exampleInEditor.words[1]) })}
                 </div>
                 <div>{tx(lang, `exl.${exampleInEditor.id}`)}</div>
                 <div>
@@ -2983,6 +2984,11 @@ const App: React.FC = () => {
               {t(lang, 'Changelog')}
             </button>
             <span className="text-gray-300">|</span>
+            <a href="/tour.html" target="_blank" rel="noopener" title={tx(lang, 'ui.videoTour.hint')} data-testid="video-tour-link" className="hover:text-academic-blue transition-colors flex items-center gap-1">
+              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              {tx(lang, 'ui.videoTour')}
+            </a>
+            <span className="text-gray-300">|</span>
             <a href="https://github.com/somiyagawa/ICoMa-" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue transition-colors flex items-center gap-1">
               <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
               GitHub
@@ -3005,6 +3011,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.0 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Six more complete texts, in six more languages and scripts</strong> (Example menu): 1 Kings and 2 Chronicles in Hebrew (Leningrad Codex, read right to left), Mark and Matthew in Syriac (Peshitta), John in the Sistine (1590) and the Clementine Vulgate (1592), John in the Geneva Bible (1669) and David Martin’s revision (1744), Mark in literary and in Mandarin Chinese (Union Version, 1919) and in literary and colloquial Japanese (1917, 1954). All are public domain, with their sources above the text boxes. With the Chinese pair SIA learns the correspondences of the two registers from the texts alone: 曰 ~ 說, 之 ~ 的, 於 ~ 在, 爾 ~ 你.</li>
+                  <li><strong>A video tour</strong> of five minutes, in English with captions and chapters: <a href="/tour.html" target="_blank" rel="noopener" className="underline">open it</a>, or use the link at the foot of the page.</li>
+                  <li><strong>Japanese is compared character by character</strong>, like Chinese: a modern Japanese text, mostly in kana, used to be cut into whole phrases. Punctuation marks of texts in Chinese characters or kana (？ ！ 《》 『』 …) are no longer counted as words.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.7 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

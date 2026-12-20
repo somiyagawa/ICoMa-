@@ -4,10 +4,12 @@ ICoMa is a web-based computational linguistics tool developed for analyzing text
 
 Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsukuba**.
 
+**Video tour (5 min, English, with captions):** <https://i-co-ma.vercel.app/tour.html> — entering texts, the examples, SIA, the reader, verdicts, search, visual analytics, findings and export.
+
 ## Features
 
-*   **Multilingual Support:** Built-in tokenization and normalization for various scripts (Latin, Greek, Coptic, CJK, Arabic, Hebrew, Syriac, Devanagari, etc.).
-*   **Examples:** four complete texts (9,600 to 25,600 words a witness): the Coptic Psalter in Sahidic and Bohairic, Mark and Matthew in Bohairic and in Greek (Nestle 1904), and John in Tyndale's and the King James Version; fetched when chosen, with their sources and licences ([docs/examples.md](docs/examples.md)). Ten short pairs in ten languages for a first look.
+*   **Multilingual Support:** Built-in tokenization and normalization for various scripts (Latin, Greek, Coptic, CJK, Arabic, Hebrew, Syriac, Devanagari, etc.). Texts written mostly in Chinese characters or Japanese kana are compared character by character, punctuation left out.
+*   **Examples:** ten complete texts in nine languages (9,000 to 32,000 words or characters a witness): the Coptic Psalter in Sahidic and Bohairic; Mark and Matthew in Bohairic, in Greek (Nestle 1904) and in Syriac (Peshitta); John in Tyndale's and the King James Version, in the Sistine (1590) and the Clementine Vulgate (1592), and in the Geneva Bible (1669) and David Martin's revision (1744); 1 Kings and 2 Chronicles in Hebrew (Leningrad Codex); Mark in literary and in Mandarin Chinese (Union Version) and in literary and colloquial Japanese (1917, 1954). Fetched when chosen, with their sources and licences ([docs/examples.md](docs/examples.md)). Ten short pairs in ten languages for a first look.
 *   **Multiple Algorithms:**
     *   **SIA — Significance-tested, Information-weighted Alignment** - *Default* (see [docs/SIA.md](docs/SIA.md)): variable-length local alignment weighted by word information, tolerant of different word division, with E-values from a shuffled-text null model, word correspondences (e.g. dialect forms) learned from the texts themselves, matches that end where the parallel ends and never overlap, and a second pass that searches the gaps between neighbouring parallels
     *   Jaccard (Set Similarity)

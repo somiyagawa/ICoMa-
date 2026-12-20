@@ -105,6 +105,7 @@ const RANGES = {
   greek: { start: 0x0370, end: 0x03ff },
   greekExtended: { start: 0x1f00, end: 0x1fff },
   cjk: { start: 0x4e00, end: 0x9fff },
+  kana: { start: 0x3040, end: 0x30ff },
   hebrew: { start: 0x0590, end: 0x05ff },
   arabic: { start: 0x0600, end: 0x06ff },
   syriac: { start: 0x0700, end: 0x074f },
@@ -118,11 +119,15 @@ const inRange = (char: string, r: { start: number; end: number }) => {
 const isCoptic = (ch: string) => inRange(ch, RANGES.coptic) || inRange(ch, RANGES.copticSupplement);
 const isGreek = (ch: string) => inRange(ch, RANGES.greek) || inRange(ch, RANGES.greekExtended);
 const isCJK = (ch: string) => inRange(ch, RANGES.cjk);
+/** Hiragana and katakana (3.14.0): Japanese written mostly in kana is tokenised by character, as
+ *  Chinese is; before, a modern Japanese text fell below the 30 % of Chinese characters and each run of
+ *  kana and kanji between punctuation marks became one "word". */
+const isKana = (ch: string) => inRange(ch, RANGES.kana);
 
 export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: NormalizeOptions | null): Token[] => {
   const normalizedText = text.normalize('NFC');
   let cjkCount = 0;
-  for (const char of normalizedText) if (isCJK(char)) cjkCount++;
+  for (const char of normalizedText) if (isCJK(char) || isKana(char)) cjkCount++;
   const isPredominantlyCJK = cjkCount > normalizedText.length * 0.3;
   const tokens: Token[] = [];
 
@@ -130,7 +135,8 @@ export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: Normal
     let index = 0;
     for (let i = 0; i < normalizedText.length; i++) {
       const char = normalizedText[i];
-      if (!/\s/.test(char) && !/、|。|，|：|；|「|」/.test(char)) {
+      // punctuation is no word (3.14.0: every mark, not only 、。，：；「」 — ？ ！ 《》 『』 （） ・ were tokens)
+      if (!/\s/.test(char) && !/\p{P}/u.test(char)) {
         tokens.push({ text: char, normalized: normalizeKey(char, norm), start: i, end: i + 1, type: 'mixed', index: index++ });
       }
     }

@@ -43,7 +43,8 @@ with sync_playwright() as p:
 
     # 2. examples menu
     pg.locator('[data-testid=examples-menu]').click()
-    check('examples_count', [pg.locator('[data-testid=examples-short] [role=option]').count(), pg.locator('[data-testid=examples-long] [role=option]').count()] == [10, 4], [pg.locator('[data-testid=examples-short] [role=option]').count(), pg.locator('[data-testid=examples-long] [role=option]').count()])
+    # ten short examples and ten complete texts (3.14.0)
+    check('examples_count', [pg.locator('[data-testid=examples-short] [role=option]').count(), pg.locator('[data-testid=examples-long] [role=option]').count()] == [10, 10], [pg.locator('[data-testid=examples-short] [role=option]').count(), pg.locator('[data-testid=examples-long] [role=option]').count()])
     pg.keyboard.press('Escape')
     check('examples_esc_closes', pg.locator('[role=option]').count() == 0)
     pick_example(pg, 'Coptic')

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Language } from '../services/i18n';
 import { fmtInt, tx } from '../services/i18nExtra';
-import type { LongExampleMeta } from '../services/longExamples';
+import { sizeKey, type LongExampleMeta } from '../services/longExamples';
 import { useKeepInViewport } from './useKeepInViewport';
 
 /** The sample texts, in a compact menu instead of a wall of buttons: short ones that are part of
@@ -97,7 +97,7 @@ const ExamplesMenu: React.FC<{
                   {ex.alphaName} ↔ {ex.betaName}
                 </div>
                 <div className="text-[0.71875rem] text-gray-800">
-                  {tx(lang, 'ex.words', { a: fmtInt(lang, ex.words[0]), b: fmtInt(lang, ex.words[1]) })} · {ex.license}
+                  {tx(lang, sizeKey(ex), { a: fmtInt(lang, ex.words[0]), b: fmtInt(lang, ex.words[1]) })} · {ex.license}
                 </div>
                 <div className="text-[0.71875rem] leading-snug text-gray-800">{tx(lang, `exl.${ex.id}`)}</div>
               </button>

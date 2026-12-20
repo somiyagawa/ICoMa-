@@ -10,8 +10,10 @@ export interface LongExampleMeta {
   label: string;
   alphaName: string;
   betaName: string;
-  /** Words of α and of β (without the references). */
+  /** Words of α and of β (without the references); characters where `unit` is 'chars'. */
   words: [number, number];
+  /** Texts in Chinese characters or kana are counted in characters (punctuation left out), as ICoMa tokenises them. */
+  unit?: 'chars';
   verses: [number, number];
   license: string;
 }
@@ -61,7 +63,67 @@ export const LONG_EXAMPLES: readonly LongExampleMeta[] = [
     verses: [879, 879],
     license: 'Public domain',
   },
+  // 3.14.0: more languages and scripts
+  {
+    id: 'hebrew_kings',
+    label: 'Hebrew Bible (1 Kings & 2 Chronicles, Leningrad Codex, complete)',
+    alphaName: '1 Kings (Leningrad Codex)',
+    betaName: '2 Chronicles (Leningrad Codex)',
+    words: [11352, 11511],
+    verses: [817, 822],
+    license: 'Public domain',
+  },
+  {
+    id: 'syriac_gospels',
+    label: 'Syriac Gospels (Mark & Matthew, Peshitta, complete)',
+    alphaName: 'Mark, Peshitta',
+    betaName: 'Matthew, Peshitta',
+    words: [9490, 15071],
+    verses: [677, 1071],
+    license: 'Public domain',
+  },
+  {
+    id: 'latin_vulgates',
+    label: 'Latin Vulgate (John: Sistine 1590 & Clementine 1592, complete)',
+    alphaName: 'John, Sistine Vulgate (1590)',
+    betaName: 'John, Clementine Vulgate (1592)',
+    words: [14119, 14092],
+    verses: [880, 879],
+    license: 'Public domain',
+  },
+  {
+    id: 'french_bibles',
+    label: 'French Bibles (John: Geneva 1669 & Martin 1744, complete)',
+    alphaName: 'John, Geneva (1669)',
+    betaName: 'John, Martin (1744)',
+    words: [18632, 19111],
+    verses: [879, 879],
+    license: 'Public domain',
+  },
+  {
+    id: 'chinese_union',
+    label: 'Chinese Bibles (Mark: Wenli & Mandarin Union Version, complete)',
+    alphaName: 'Mark, Wenli Union (文理和合)',
+    betaName: 'Mark, Mandarin Union (官話和合)',
+    words: [11597, 17707],
+    unit: 'chars',
+    verses: [678, 678],
+    license: 'Public domain',
+  },
+  {
+    id: 'japanese_bibles',
+    label: 'Japanese Bibles (Mark: 文語訳 1917 & 口語訳 1954, complete)',
+    alphaName: 'Mark, Taishō (文語訳 1917)',
+    betaName: 'Mark, Colloquial (口語訳 1954)',
+    words: [24191, 31800],
+    unit: 'chars',
+    verses: [678, 678],
+    license: 'Public domain',
+  },
 ];
+
+/** “11,352 + 11,511 words”, or characters for texts in Chinese characters and kana. */
+export const sizeKey = (e: Pick<LongExampleMeta, 'unit'>) => (e.unit === 'chars' ? 'ex.chars' : 'ex.words');
 
 export const longExampleMeta = (id: string | null | undefined): LongExampleMeta | undefined =>
   id ? LONG_EXAMPLES.find(e => e.id === id) : undefined;

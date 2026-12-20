@@ -79,6 +79,11 @@ const OB: Record<string, Record<Language, string>> = {
     en: 'Start Tour', ja: 'ツアーを開始', zh: '开始导览',
     ko: '투어 시작', de: 'Tour starten', la: 'Iter incipe', it: 'Inizia il tour',
   },
+  video_tour: {
+    en: '▶ Or watch the video tour (5 min, English)', ja: '▶ または動画ツアーを見る（5 分・英語）', zh: '▶ 或观看视频导览（5 分钟，英语）',
+    ko: '▶ 또는 동영상 둘러보기 보기(5분, 영어)', de: '▶ Oder die Videotour ansehen (5 Min., Englisch)',
+    la: '▶ Aut iter per video specta (5 min., Anglice)', it: '▶ Oppure guarda il video tour (5 min, in inglese)',
+  },
   skip: {
     en: 'Skip', ja: 'スキップ', zh: '跳过',
     ko: '건너뛰기', de: 'Überspringen', la: 'Praeterire', it: 'Salta',
@@ -466,6 +471,15 @@ const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ lang, onDismiss }) =>
             >
               {tx('start_tour', lang)}
             </button>
+            <a
+              href="/tour.html"
+              target="_blank"
+              rel="noopener"
+              data-testid="onboarding-video"
+              style={{ display: 'inline-block', marginTop: 12, fontSize: 13, color: '#1e40af', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}
+            >
+              {tx('video_tour', lang)}
+            </a>
           </div>
 
           {/* Skip + checkbox */}

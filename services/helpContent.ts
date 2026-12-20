@@ -631,7 +631,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "Total Token Count",
-      body: "The number of words of each witness as the collation counts them: α in blue, β in amber (pointing at a figure shows the witness’s name). A word is a run of letters, combining marks and digits; punctuation and spaces are not counted, and in a text written mostly in Chinese characters every character is a word. References at the beginning of lines (1:3, § 5) are not counted when they are taken as labels. The positions in the figures and the word numbers in the exports count the same words.",
+      body: "The number of words of each witness as the collation counts them: α in blue, β in amber (pointing at a figure shows the witness’s name). A word is a run of letters, combining marks and digits; punctuation and spaces are not counted, and in a text written mostly in Chinese characters or Japanese kana every character is a word. References at the beginning of lines (1:3, § 5) are not counted when they are taken as labels. The positions in the figures and the word numbers in the exports count the same words.",
       items: [
         { label: "Reuse Coverage", text: "Computed over both witnesses together: the words of α and β inside a reported parallel, divided by all the words of both (with the semantic method, those of α only). When one witness is much longer than the other, look at each on its own: the Witness Dispersion gives the share of each that parallels cover, and Findings → Unique material lists the stretches that no parallel touches.", colorClass: "blue" },
       ],
@@ -760,7 +760,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "トークン総数",
-      body: "照合が数える各証拠文本の語数で、α を青、β を琥珀色で示します（ポインターを重ねると名前が出ます）。語とは文字・結合記号・数字の連なりで、句読点と空白は数えません。大半が漢字で書かれたテクストでは、一字を一語と数えます。行頭の箇所番号（1:3、§ 5）は、箇所の表示として扱われる場合には数えません。図中の位置と書き出しの語番号も同じ語を数えています。",
+      body: "照合が数える各証拠文本の語数で、α を青、β を琥珀色で示します（ポインターを重ねると名前が出ます）。語とは文字・結合記号・数字の連なりで、句読点と空白は数えません。大半が漢字や仮名で書かれたテクストでは、一字を一語と数えます。行頭の箇所番号（1:3、§ 5）は、箇所の表示として扱われる場合には数えません。図中の位置と書き出しの語番号も同じ語を数えています。",
       items: [
         { label: "再利用カバレッジ", text: "二つの証拠文本をあわせて計算します。報告された並行箇所に含まれる α と β の語の数を、両者の語の総数で割ったものです（意味的手法では α のみ）。一方の証拠文本が他方よりずっと長いときは、それぞれを別に見てください。「証拠文本分散」の図には並行箇所が覆う割合が証拠文本ごとに示され、「所見」→「固有部分」には、どの並行箇所にも含まれない範囲が並びます。", colorClass: "blue" },
       ],
@@ -889,7 +889,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "令牌总数",
-      body: "校勘所计的各证据文本的词数，α 为蓝色，β 为琥珀色（指针停在上面可见其名称）。一个词是一串字母、组合附加符号和数字；标点和空格不计；主要由汉字写成的文本中，每个字计为一个词。行首的标号（1:3、§ 5）作为定位标记时不计。图中的位置和导出文件中的词序号所计的是同样的词。",
+      body: "校勘所计的各证据文本的词数，α 为蓝色，β 为琥珀色（指针停在上面可见其名称）。一个词是一串字母、组合附加符号和数字；标点和空格不计；主要由汉字或日文假名写成的文本中，每个字计为一个词。行首的标号（1:3、§ 5）作为定位标记时不计。图中的位置和导出文件中的词序号所计的是同样的词。",
       items: [
         { label: "重用覆盖率", text: "对两个证据文本合并计算：报告的平行段落内 α 和 β 的词数，除以两者的总词数（语义方法只计 α）。当一个证据文本远长于另一个时，请分别查看：“证人文本分散”图给出平行段落在每个证据文本中覆盖的比例，“发现”→“独有内容”列出任何平行段落都未涉及的片段。", colorClass: "blue" },
       ],
@@ -1018,7 +1018,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "전체 토큰 수",
-      body: "대조가 세는 각 증거 텍스트의 단어 수로, α는 파란색, β는 호박색으로 나타냅니다(포인터를 올리면 이름이 나옵니다). 단어는 문자, 결합 부호, 숫자가 이어진 것이며, 문장 부호와 공백은 세지 않습니다. 대부분 한자로 쓰인 텍스트에서는 한 글자를 한 단어로 셉니다. 행 첫머리의 위치 번호(1:3, § 5)는 위치 표시로 다룰 때 세지 않습니다. 그림의 위치와 내보내기의 단어 번호도 같은 단어를 셉니다.",
+      body: "대조가 세는 각 증거 텍스트의 단어 수로, α는 파란색, β는 호박색으로 나타냅니다(포인터를 올리면 이름이 나옵니다). 단어는 문자, 결합 부호, 숫자가 이어진 것이며, 문장 부호와 공백은 세지 않습니다. 대부분 한자나 일본어 가나로 쓰인 텍스트에서는 한 글자를 한 단어로 셉니다. 행 첫머리의 위치 번호(1:3, § 5)는 위치 표시로 다룰 때 세지 않습니다. 그림의 위치와 내보내기의 단어 번호도 같은 단어를 셉니다.",
       items: [
         { label: "재사용 범위", text: "두 증거 텍스트를 합쳐 계산합니다. 보고된 평행 구절 안에 있는 α와 β의 단어 수를 둘의 전체 단어 수로 나눈 값입니다(의미 기반 방법에서는 α만). 한쪽이 다른 쪽보다 훨씬 길면 각각을 따로 보십시오. \"증거 텍스트 분산\" 그림에는 평행 구절이 덮는 비율이 증거 텍스트마다 나오고, \"발견 사항\" → \"고유 부분\"에는 어떤 평행 구절에도 들지 않는 구간이 나열됩니다.", colorClass: "blue" },
       ],
@@ -1147,7 +1147,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "Gesamtanzahl Tokens",
-      body: "Die Zahl der Wörter jedes Zeugen, wie die Kollation sie zählt: α blau, β bernsteinfarben (der Name erscheint, wenn der Zeiger darauf ruht). Ein Wort ist eine Folge von Buchstaben, kombinierenden Zeichen und Ziffern; Satzzeichen und Leerzeichen zählen nicht, und in einem überwiegend in chinesischen Schriftzeichen geschriebenen Text ist jedes Zeichen ein Wort. Stellenangaben am Zeilenanfang (1:3, § 5) zählen nicht, wenn sie als Marken gelten. Die Positionen in den Abbildungen und die Wortnummern in den Exporten zählen dieselben Wörter.",
+      body: "Die Zahl der Wörter jedes Zeugen, wie die Kollation sie zählt: α blau, β bernsteinfarben (der Name erscheint, wenn der Zeiger darauf ruht). Ein Wort ist eine Folge von Buchstaben, kombinierenden Zeichen und Ziffern; Satzzeichen und Leerzeichen zählen nicht, und in einem überwiegend in chinesischen Schriftzeichen oder japanischen Kana geschriebenen Text ist jedes Zeichen ein Wort. Stellenangaben am Zeilenanfang (1:3, § 5) zählen nicht, wenn sie als Marken gelten. Die Positionen in den Abbildungen und die Wortnummern in den Exporten zählen dieselben Wörter.",
       items: [
         { label: "Wiederverwertungsabdeckung", text: "Wird über beide Zeugen zusammen berechnet: die Wörter von α und β innerhalb einer gemeldeten Parallele, geteilt durch alle Wörter beider (bei der semantischen Methode nur die von α). Ist ein Zeuge viel länger als der andere, betrachten Sie jeden für sich: Die Zeugentexte-Streuung gibt den Anteil an, den Parallelen in jedem abdecken, und Befunde → Sondergut verzeichnet die Abschnitte, die keine Parallele berührt.", colorClass: "blue" },
       ],
@@ -1266,7 +1266,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "Numerus Totalis Symbolorum",
-      body: "Numerus verborum utriusque testis, ut collatio ea numerat: α colore caeruleo, β electrino (nomen apparet cursore superposito). Verbum est series litterarum, signorum coniunctorum et numerorum; interpunctio et spatia non numerantur, et in textu plerumque litteris Sinicis scripto quaeque littera verbum est. Loci initio versuum positi (1:3, § 5) non numerantur, cum ut notae habentur. Positiones in figuris et numeri verborum in exportationibus eadem verba numerant.",
+      body: "Numerus verborum utriusque testis, ut collatio ea numerat: α colore caeruleo, β electrino (nomen apparet cursore superposito). Verbum est series litterarum, signorum coniunctorum et numerorum; interpunctio et spatia non numerantur, et in textu plerumque litteris Sinicis vel kana Iaponicis scripto quaeque littera verbum est. Loci initio versuum positi (1:3, § 5) non numerantur, cum ut notae habentur. Positiones in figuris et numeri verborum in exportationibus eadem verba numerant.",
       items: [
         { label: "Usus Reiterat Copertio", text: "In utroque teste simul computatur: verba α et β intra locum parallelum relatum, divisa per omnia verba utriusque (in methodo semantica sola α). Si alter testis multo longior est, utrumque seorsum inspice: Dispersio Testimoniorum partem cuiusque a locis parallelis obtectam dat, et Inventa → Propria tractus enumerant quos nullus locus parallelus tangit.", colorClass: "blue" },
       ],
@@ -1423,7 +1423,7 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     totalTokenCount: {
       title: "Conteggio Totale Token",
-      body: "Il numero delle parole di ciascun testimone come le conta la collazione: α in blu, β in ambra (il nome compare passando sopra con il puntatore). Una parola è una sequenza di lettere, segni combinanti e cifre; punteggiatura e spazi non contano, e in un testo scritto per lo più in caratteri cinesi ogni carattere è una parola. I riferimenti a inizio riga (1:3, § 5) non sono contati quando sono trattati come etichette. Le posizioni nelle figure e i numeri di parola nelle esportazioni contano le stesse parole.",
+      body: "Il numero delle parole di ciascun testimone come le conta la collazione: α in blu, β in ambra (il nome compare passando sopra con il puntatore). Una parola è una sequenza di lettere, segni combinanti e cifre; punteggiatura e spazi non contano, e in un testo scritto per lo più in caratteri cinesi o in kana giapponesi ogni carattere è una parola. I riferimenti a inizio riga (1:3, § 5) non sono contati quando sono trattati come etichette. Le posizioni nelle figure e i numeri di parola nelle esportazioni contano le stesse parole.",
       items: [
         { label: "Copertura di Riuso", text: "Si calcola sui due testimoni insieme: le parole di α e di β all’interno di un parallelo segnalato, divise per tutte le parole di entrambi (con il metodo semantico, solo quelle di α). Se un testimone è molto più lungo dell’altro, guardate ciascuno a parte: la Dispersione del Testimone dà la quota di ciascuno coperta dai paralleli, e Risultati → Materiale proprio elenca i tratti che nessun parallelo tocca.", colorClass: "blue" },
       ],

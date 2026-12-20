@@ -84,14 +84,15 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     long_opts = pg.locator('[data-testid=examples-long] [role=option]')
     short_opts = pg.locator('[data-testid=examples-short] [role=option]')
-    check('menu_groups', long_opts.count() == 4 and short_opts.count() == 10, [long_opts.count(), short_opts.count()])
+    check('menu_groups', long_opts.count() == 10 and short_opts.count() == 10, [long_opts.count(), short_opts.count()])  # 3.14.0: ten complete texts
     first = pg.evaluate("() => document.querySelector('[role=listbox] [role=option]').dataset.long")
     check('menu_long_first', first == 'coptic_psalter', first)
     box = pg.locator('[role=listbox]').bounding_box()
     lb, sb = pg.locator('[data-testid=examples-long]').bounding_box(), pg.locator('[data-testid=examples-short]').bounding_box()
     check('menu_two_columns', abs(lb['y'] - sb['y']) < 2 and lb['x'] < sb['x'] and box['x'] + box['width'] <= 1440, [lb, sb, box])
     infos = [o.inner_text() for o in long_opts.all()]
-    check('menu_long_details', all(re.search(r'\d{1,3}(,\d{3})* \+ \d{1,3}(,\d{3})* words', t) for t in infos) and 'CC BY-SA 4.0' in infos[0] and 'Public domain' in infos[3] and 'Tyndale' in infos[3], infos)
+    check('menu_long_details', all(re.search(r'\d{1,3}(,\d{3})* \+ \d{1,3}(,\d{3})* (words|characters)', t) for t in infos) and 'CC BY-SA 4.0' in infos[0] and 'Public domain' in infos[3] and 'Tyndale' in infos[3]
+          and sum('characters' in t for t in infos) == 2, infos)
     pg.add_script_tag(content=AXE)
     v = pg.evaluate(AXE_RUN)
     check('axe_menu', v == [], v)

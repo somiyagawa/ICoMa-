@@ -51,6 +51,16 @@ work, not by ease.
   many matches a saved session has reviewed; still to do: export or import all reviews of the browser.
 
 ### Examples
+- **The video tour** (`public/tour.html`, 3.14.0) is in English only and shows 3.14.0. Captions in the other six
+  interface languages (WebVTT tracks translated from the transcript) would serve most users; re-record it when
+  the interface changes visibly. The capture and assembly scripts are not in the repository yet (Playwright
+  screenshots + ffmpeg; narration by ElevenLabs per chapter).
+- **Japanese pair**: every character is a token, so learned pairs mix spelling (學 ~ 学) with endings (ふ ~ た);
+  a morphological segmentation would be closer to words, at the cost of a dependency.
+- **Wenli Union text** carries ○ paragraph marks from its source (Wikisource), counted as tokens; consider
+  treating ○ (U+25CB) as punctuation in CJK texts.
+- **Examples with a recommended setting**: the Latin Vulgate pair is best read with Latin u/v · i/j; a button
+  “apply the suggested normalisation” beside the note would save a step.
 The complete texts are built by `scripts/examples/build_long_examples.py` from openly licensed
 sources only (`docs/examples.md`); a new one needs its licence checked first, and `services/longExamples.ts`
 and `e2e/unit_services.ts` keep the menu's figures and the files in step.
@@ -153,6 +163,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.0 (2026-12-20, the author's requests of that day): six more complete texts (Hebrew 1 Kings / 2 Chronicles,
+  Syriac Mark / Matthew, Latin Sistine / Clementine John, French Geneva / Martin John, Chinese Wenli / Mandarin
+  Mark, Japanese 文語訳 / 口語訳 Mark; public domain); Japanese tokenised by character, CJK punctuation no token;
+  a narrated video tour with captions and chapters (`public/tour.html`) (`e2e/ui_r25_more_examples.py`, 41 checks;
+  unit 135).
 - 3.13.7 (2026-12-20): the author's answer of 2026-12-19 — “Source Text” / “Target Text” in History sessions
   and packages of ≤ 3.13.5 count as no name (list, labels, loading; nothing stored rewritten); the AI help
   rewritten from the code in seven languages (what is sent, when, the key's storage, the relay; Italian
