@@ -857,8 +857,9 @@ const App: React.FC = () => {
     setSourceText(session.sourceText);
     setTargetText(session.targetText);
     setConfig(session.config);
-    setWitnessAlphaName(session.witnessAlphaName);
-    setWitnessBetaName(session.witnessBetaName);
+    // “Source Text” / “Target Text”, the defaults of ICoMa ≤ 3.13.5, are no names (witnessName.ts)
+    setWitnessAlphaName(ownName('a', session.witnessAlphaName));
+    setWitnessBetaName(ownName('b', session.witnessBetaName));
     setSelectedMatch(null);
     setEditFull({ A: false, B: false });
     if (session.result) {
@@ -3004,6 +3005,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.7 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Old comparisons no longer bring back “Source Text” and “Target Text”</strong> (decided by the author on 2026-12-19): sessions saved in the History and research packages made by ICoMa 3.13.5 or earlier named unnamed witnesses so, in English. These names now count as no name, as they already did in drafts and links: the History shows such a session as “Witness α ↔ Witness β” in your language, and opening it, or such a package, leaves the name fields empty. A name of your own is kept, and nothing stored is rewritten.</li>
+                  <li><strong>The help on the AI analysis, rewritten</strong> in the seven interface languages from what the program does (the “?” beside the AI panel’s title): what is sent to the model (the two texts, each up to 12,000 characters, with up to 25 of ICoMa’s most significant parallels and their apparatus when the analysis is grounded in them; otherwise up to 30,000 characters each; never the witnesses’ names), when it runs, where your key is kept (this tab, and its sessionStorage only if you choose), that on this site the requests pass through the site’s relay to the provider, OpenRouter beside Claude, Gemini and ChatGPT, and that the model’s reading is to be checked. The old text claimed that keys are “never persisted” and “sent only to the respective API provider”; Italian had no topic at all. The topic on the eight categories says that the category is the model’s judgement; in Italian the eighth category is “Altro” (it read “Possibile Fonte Esterna”), in Chinese allusion is 典故.</li>
+                  <li>The two “?” of the AI panel are named by their topics and visible on the dark header; the panel’s key and model fields are named for screen readers by their provider.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.13.6 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

@@ -508,7 +508,7 @@ const intertextualityHelpData: Record<Language, IntertextualityCategoryHelp[]> =
   ],
   zh: [
     { name: "直接引用", description: "源文本的逐字或近似逐字再现，通常带有明确的归属标记。", colorClass: "red" },
-    { name: "讽喻", description: "依赖读者文化或文学能力来识别的间接引用。", colorClass: "purple" },
+    { name: "典故", description: "依赖读者文化或文学能力来识别的间接引用。", colorClass: "purple" },
     { name: "回声", description: "微弱的、可能是无意的言语或主题回忆。", colorClass: "indigo" },
     { name: "释义", description: "用不同的词进行的重述，保持原意不变。", colorClass: "amber" },
     { name: "结构平行", description: "组织结构、论证流或叙事模式的相似性。", colorClass: "teal" },
@@ -554,7 +554,7 @@ const intertextualityHelpData: Record<Language, IntertextualityCategoryHelp[]> =
     { name: "Parallelo Strutturale", description: "Corrispondenza nella struttura sintattica, retorica o narrativa piuttosto che nella formulazione verbale.", colorClass: "teal" },
     { name: "Riuso Tematico", description: "Condivisione di motivi, topoi o concetti tematici con un testo anteriore senza sovrapposizione verbale.", colorClass: "cyan" },
     { name: "Linguaggio Formulaico", description: "Frasi convenzionali o fisse comuni a un genere, una tradizione o un periodo, non uniche a nessun singolo testo.", colorClass: "lime" },
-    { name: "Possibile Fonte Esterna", description: "Passaggi che possono derivare da un terzo testo non presente nell'analisi corrente.", colorClass: "gray" },
+    { name: "Altro", description: "Qualsiasi altra relazione intertestuale non compresa nelle categorie precedenti.", colorClass: "gray" },
   ]
 };
 
@@ -687,15 +687,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "The words of witness β, from 0 at its beginning (top) to its last word (bottom); the axis bears β’s name beside the plot. A cell begins where its parallel begins in β.",
       tip: "A cell below the diagonal stands later in β than its place in α would lead one to expect; a cell above it, earlier.",
     },
-    aiIntertextuality: {
-      title: "AI Intertextuality Analysis",
-      body: "An AI-powered analysis module that leverages large language models (LLMs) to detect and classify all forms of intertextual relationships between two witnesses. Unlike the algorithmic methods (N-Gram, Levenshtein, etc.) which perform purely formal string comparisons, the AI analysis understands semantics, historical context, genre conventions, and the pragmatics of textual reuse. It can therefore detect allusions, thematic echoes, and structural parallels that escape purely computational methods.",
-      tip: "Supported providers: Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI). API keys are stored only in browser memory (never persisted) and sent only to the respective API provider."
-    },
-    aiIntertextualityMethod: {
-      title: "Intertextuality Classification Taxonomy",
-      body: "The AI analysis classifies each detected instance of intertextuality according to an eight-category taxonomy derived from classical and modern intertextuality theory. See the categories listed below."
-    }
   },
   ja: {
     algorithm: {
@@ -825,15 +816,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "証拠文本 β の語を、冒頭の 0（上）から最後の語（下）まで並べたものです。図の横に、軸の名前として β の名前が示されます。セルは、その並行箇所が β で始まる位置から始まります。",
       tip: "対角線より下のセルは、α での位置から予想されるより β で後ろにあり、上のセルは前にあります。",
     },
-    aiIntertextuality: {
-      title: "AI中間性分析",
-      body: "大規模言語モデル（LLM）を活用して、2つの証人間の中間性関係のすべての形式を検出および分類するAI搭載分析モジュール。純粋に形式的な文字列比較を実行するアルゴリズム的方法（N-グラム、レーベンシュタイン等）とは異なり、AI分析は意味論、歴史的文脈、ジャンル規約、および文本再利用の実用性を理解しています。したがって、純粋に計算方法から逃げる暗示、主題的反響、および構造的平行を検出できます。",
-      tip: "サポートされるプロバイダー：Claude（Anthropic）、Gemini（Google）、ChatGPT（OpenAI）。APIキーはブラウザメモリにのみ保存され（永続化されない）、それぞれのAPIプロバイダーにのみ送信されます。"
-    },
-    aiIntertextualityMethod: {
-      title: "中間性分類タクソノミー",
-      body: "AI分析は、古典および現代の中間性理論（クリステヴァ、ジュネット、ヘイズ）から派生した8つのカテゴリタクソノミーに従って、検出された各中間性インスタンスを分類します。下記にリストされているカテゴリを参照してください。"
-    }
   },
   zh: {
     algorithm: {
@@ -963,15 +945,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "证据文本 β 的词，从开头的 0（上）到最后一个词（下）；图旁以 β 的名称标注此轴。单元格从其平行段落在 β 中开始的位置开始。",
       tip: "对角线下方的单元格在 β 中的位置比按其在 α 中的位置所预期的靠后；上方的则靠前。",
     },
-    aiIntertextuality: {
-      title: "AI互文性分析",
-      body: "一个由人工智能驱动的分析模块，利用大型语言模型（LLM）来检测和分类两个证人之间所有形式的互文性关系。与执行纯粹形式字符串比较的算法方法（N-克、莱文斯坦等）不同，AI分析理解语义、历史背景、流派约定和文本重用的语用学。因此，它可以检测到纯计算方法所遗漏的暗示、主题回声和结构平行。",
-      tip: "支持的提供商：Claude（Anthropic）、Gemini（Google）、ChatGPT（OpenAI）。API密钥仅存储在浏览器内存中（从不持久化），仅发送给各自的API提供商。"
-    },
-    aiIntertextualityMethod: {
-      title: "互文性分类法",
-      body: "AI分析根据从古典和现代互文性理论（克里斯特娃、热内特、海斯）衍生的八类分类法对每个检测到的互文性实例进行分类。请参阅下面列出的类别。"
-    }
   },
   ko: {
     algorithm: {
@@ -1101,15 +1074,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "증거 텍스트 β의 단어를 처음의 0(위)부터 마지막 단어(아래)까지 늘어놓은 것입니다. 그림 옆에 β의 이름이 축 이름으로 붙습니다. 칸은 그 평행 구절이 β에서 시작하는 자리에서 시작합니다.",
       tip: "대각선 아래의 칸은 α에서의 자리로 보아 예상되는 것보다 β에서 뒤에 있고, 위의 칸은 앞에 있습니다.",
     },
-    aiIntertextuality: {
-      title: "AI 상호텍스트성 분석",
-      body: "대규모 언어 모델(LLM)을 활용하여 두 증인 간의 모든 형태의 상호텍스트성 관계를 감지하고 분류하는 AI 기반 분석 모듈입니다. 순수 형식 문자열 비교를 수행하는 알고리즘 방법(N-그램, 레벤슈타인 등)과 달리 AI 분석은 의미론, 역사적 맥락, 장르 규약 및 텍스트 재사용의 실용성을 이해합니다. 따라서 순수 계산 방법을 벗어나는 암시, 주제 에코 및 구조적 유사를 감지할 수 있습니다.",
-      tip: "지원되는 제공자: Claude(Anthropic), Gemini(Google), ChatGPT(OpenAI). API 키는 브라우저 메모리에만 저장되며(지속되지 않음) 각각의 API 제공자에게만 전송됩니다."
-    },
-    aiIntertextualityMethod: {
-      title: "상호텍스트성 분류 분류법",
-      body: "AI 분석은 고전 및 현대 상호텍스트성 이론(크리스테바, 제네트, 헤이스)에서 파생된 8가지 범주 분류법에 따라 감지된 각 상호텍스트성 인스턴스를 분류합니다. 아래 나열된 범주를 참조하세요."
-    }
   },
   de: {
     algorithm: {
@@ -1239,15 +1203,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Die Wörter des Zeugen β, von 0 an seinem Anfang (oben) bis zu seinem letzten Wort (unten); die Achse trägt neben der Abbildung den Namen von β. Eine Zelle beginnt dort, wo ihre Parallele in β beginnt.",
       tip: "Eine Zelle unterhalb der Diagonale steht in β später, als ihre Stelle in α erwarten ließe; eine Zelle oberhalb früher.",
     },
-    aiIntertextuality: {
-      title: "KI-Intertextualitätsanalyse",
-      body: "Ein KI-gestütztes Analysemodul, das große Sprachmodelle (LLM) nutzt, um alle Formen von Intertextualitätsbeziehungen zwischen zwei Zeugen zu erkennen und zu klassifizieren. Anders als algorithmusche Methoden (N-Gramm, Levenshtein usw.), die rein formale Zeichenkettenvergleiche durchführen, versteht die KI-Analyse Semantik, historischen Kontext, Genrekonventionen und die Pragmatik der Textwiederver wendung. Sie kann daher Anspielungen, thematische Echos und strukturelle Parallelen erkennen, die rein rechnerische Methoden entgehen.",
-      tip: "Unterstützte Anbieter: Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI). API-Schlüssel werden nur im Browser-Speicher gespeichert (nie persistent) und nur an den jeweiligen API-Anbieter gesendet."
-    },
-    aiIntertextualityMethod: {
-      title: "Intertextualitätsklassifizierungstaxonomie",
-      body: "Die KI-Analyse klassifiziert jede erkannte Intertextualitätsinstanz nach einer aus klassischer und moderner Intertextualitätstheorie abgeleiteten achtgliedrigen Klassifizierungstaxonomie. Siehe die unten aufgeführten Kategorien."
-    }
   },
   la: {
     algorithm: {
@@ -1367,15 +1322,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       body: "Verba testis β, a 0 in initio (supra) ad ultimum verbum (infra); axis iuxta figuram nomen β fert. Cellula incipit ubi locus eius parallelus in β incipit.",
       tip: "Cellula infra diagonalem in β serius stat quam locus eius in α exspectari sinit; cellula supra eam, prius.",
     },
-    aiIntertextuality: {
-      title: "Analysi Intertextualitatis AI",
-      body: "Modulus analysis ab AI motus qui modelos linguae magnitudinis (LLM) adhibet ad omnes formas relationum intertextualitatis inter duos testes detegendas et classificandas. Diversum ab methodis algorithmatis (N-grammata, Levenshtein, etc.) quae puras comparationes linemarum formaliter praebent, analysis AI semantica, contextum historicum, conventiones generis, et pragmatica reutilisationis textus intelligit. Proinde allusiones, resonantias thematicas, et parallela structuralia quae metodi puramente computationales effugiunt detegere potest.",
-      tip: "Agenetes fulciti: Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI). Claves API tantummodo in memoria navigationis repositae (nunquam persistite) et tantummodo ageneti API rektivae mittuntur."
-    },
-    aiIntertextualityMethod: {
-      title: "Taxonomia Classificationis Intertextualitatis",
-      body: "Analysis AI quamlibet instantiam intertextualitatis detectam secundum taxonomiam octo-categoryam ex theoria intertextualitatis classicae et modernae (Kristeva, Genette, Hayes) derivatam classifitat. Categories infra repertas vide."
-    }
   },
   it: {
     algorithm: {
@@ -1400,10 +1346,6 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
         { label: 'N-Dimensione Minore (es. 1-4)', text: 'Rileva sovrapposizioni a livello di parola più brevi. Più sensibile ma meno specifico; utile per il riuso lessicale e la condivisione di vocabolario.', colorClass: 'amber' },
       ],
       tip: 'Per la maggior parte dei testi, una N-dimensione di 3-5 offre un buon equilibrio. Per testi copti o testi con strutture morfologiche complesse, iniziare con 2-3.',
-    },
-    aiIntertextualityMethod: {
-      title: 'Tassonomia di Classificazione dell\'Intertestualità',
-      body: 'Il sistema di analisi IA classifica ogni passaggio rilevato secondo questa tassonomia accademica, basata sulla teoria dell\'intertestualità testuale. Le categorie sono progettate per catturare l\'intera gamma delle relazioni intertestuali.',
     },
     macroAlignment: {
       title: 'Flusso di Allineamento Macro',
@@ -1764,10 +1706,140 @@ const guideTopics: Record<Language, Record<string, HelpTopic>> = {
   },
 };
 
+/**
+ * The AI analysis and its categories, rewritten in 3.13.7 from the code (services/aiAnalysisService.ts,
+ * services/ai/evidence.ts, services/apiKeyStore.ts, api/ai.ts, components/AIAnalysisPanel.tsx). The earlier
+ * topic said that keys are “never persisted” and “sent only to the respective API provider”: they may be
+ * kept in the tab’s sessionStorage, and on the published site requests pass through the site’s relay. It also
+ * did not name OpenRouter, nor what is sent, when the analysis runs, or how far its reading can be trusted;
+ * in Italian it was missing.
+ */
+const aiTopics: Record<Language, Record<string, HelpTopic>> = {
+  en: {
+    aiIntertextuality: {
+      title: "AI intertextuality analysis",
+      body: "An optional reading of the two witnesses by a large language model, beside ICoMa’s own results. The collation itself runs in this browser and needs no key; the AI analysis needs an API key of Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) or OpenRouter (which passes the request on to the provider of the model chosen there). The model is asked to list the relations it sees between α and β — quotations, allusions, echoes, paraphrases, structural and thematic parallels, shared formulae — each with the two passages, a category, a confidence and an explanation, and to close with an overall assessment.",
+      items: [
+        { label: "What is sent", text: "With “Ground the analysis in ICoMa’s passages and apparatus (recommended)”, available after a collation: the two texts, each up to 12,000 characters, and ICoMa’s evidence — a summary of the collation and at most the 25 most significant parallels (ranked by the information their shared words carry), each with its two passages and its apparatus, up to 14,000 characters in all. Without it, each text up to 30,000 characters. Longer texts are cut, and the model is told so. The names of the witnesses are not sent.", colorClass: "blue" },
+        { label: "When it runs", text: "When you click “Run AI intertextuality analysis”: one request to each provider that has a key, so that several models can be compared side by side. While this panel is open and a key is set, the analysis runs again whenever a collation is run or loaded from the History; a comparison opened from a link waits until you collate or start the analysis yourself. “Cancel” stops a run.", colorClass: "green" },
+        { label: "Your key and the requests", text: "The key is kept in the memory of this tab; with “Remember keys in this browser tab (sessionStorage)” also in the tab’s session storage, which the browser empties when the tab is closed. It is never kept in lasting storage. On this site the requests pass through its relay, which forwards them to the provider and stores neither the key nor the texts. The provider bills your account for each request.", colorClass: "amber" },
+        { label: "Reading the result", text: "The model’s reading is an interpretation to be checked, not a measurement: a passage may be misquoted or a relation invented, and the confidence is the model’s own estimate, not a probability computed by ICoMa. Compare every passage with the texts and with the parallels ICoMa has found. The last analysis goes into the reports, the Excel workbook and the JSON made with Export (key E).", colorClass: "gray" },
+      ],
+      tip: "“Test API” checks a key and a model before a run; “↻ Fetch list” shows the models your key may use. The answer is written in the interface language unless another is chosen under “Output language:”. The “?” beside the subtitle explains the eight categories.",
+    },
+    aiIntertextualityMethod: {
+      title: "Categories of the AI analysis",
+      body: "Each relation the model reports is placed in one of the eight categories below, which are given to the model with short definitions (the usual distinctions of intertextuality studies). The category, like the confidence, is the model’s judgement, not ICoMa’s: the same pair may be a quotation to one model and a paraphrase to another, so read the explanation beside it.",
+    },
+  },
+  ja: {
+    aiIntertextuality: {
+      title: "AI による間テクスト性分析",
+      body: "大規模言語モデルに二つの証拠文本を読ませる任意の機能で、ICoMa 自身の結果とは別に使います。照合そのものはこのブラウザの中で行われ、キーは要りません。AI 分析には、Claude（Anthropic）、Gemini（Google）、ChatGPT（OpenAI）、または OpenRouter（そこで選んだモデルの提供元に要求を取り次ぎます）の API キーが必要です。モデルには、α と β のあいだに認められる関係（引用、暗示、反響、言い換え、構造上・主題上の並行、共通の定型表現）を、二つの箇所、分類、確信度、説明を添えて列挙し、最後に全体の評価を述べるよう求めます。",
+      items: [
+        { label: "送られるもの", text: "「ICoMa の並行箇所と校勘注に基づいて分析する（推奨）」を選んだ場合（照合後に利用できます）：二つのテクスト（それぞれ 12,000 字まで）と ICoMa の証拠、すなわち照合の要約と、最も有意な並行箇所（共有する語が担う情報量の順）最大 25 件を、それぞれ二つの箇所と校勘注を添えて、全体で 14,000 字まで。選ばない場合：それぞれのテクストを 30,000 字まで。それより長いテクストは切り詰められ、そのことがモデルに伝えられます。証拠文本の名前は送られません。", colorClass: "blue" },
+        { label: "実行されるとき", text: "「AI による間テクスト性分析を実行」を押したとき。キーのある提供元ごとに 1 件ずつ要求を送るので、複数のモデルの答えを並べて比べられます。このパネルが開いていてキーが設定されていれば、照合を行うたび、また履歴から照合結果を読み込むたびに、分析が再び実行されます。リンクから開いた比較では、自分で照合するか分析を実行するまで待ちます。「中止」で実行を止められます。", colorClass: "green" },
+        { label: "キーと要求の経路", text: "キーはこのタブのメモリーに保持されます。「このタブでキーを記憶する（sessionStorage）」を選ぶと、タブを閉じるとブラウザが消去するセッションストレージにも保持されます。永続的な保存領域には保存されません。このサイトでは、要求はサイトの中継を経由して提供元に送られ、中継はキーもテクストも保存しません。料金は要求ごとに提供元からあなたのアカウントに請求されます。", colorClass: "amber" },
+        { label: "結果の読み方", text: "モデルの読解は確かめるべき解釈であって、測定ではありません。箇所が誤って引用されたり、関係が作り出されたりすることがあり、確信度はモデル自身の見積もりで、ICoMa が計算した確率ではありません。各箇所を、テクスト、および ICoMa が見つけた並行箇所と照らし合わせてください。最後の分析は、「出力」（キー E）で作る報告書、Excel ブック、JSON に含まれます。", colorClass: "gray" },
+      ],
+      tip: "「API を確認」で実行前にキーとモデルを確かめ、「↻ 一覧を取得」でキーが使えるモデルを表示できます。回答は、「出力言語：」で別の言語を選ばない限り、画面の言語で書かれます。副題の横の「?」で八つの分類を説明しています。",
+    },
+    aiIntertextualityMethod: {
+      title: "AI 分析の分類",
+      body: "モデルが報告する関係は、下の八つの分類のいずれかに入れられます。分類は、短い定義とともにモデルに与えられています（間テクスト性研究で通常用いられる区別です）。分類は確信度と同じくモデルの判断であって、ICoMa の判断ではありません。同じ組が、あるモデルには引用、別のモデルには言い換えとされることもあるので、添えられた説明を読んでください。",
+    },
+  },
+  zh: {
+    aiIntertextuality: {
+      title: "AI 互文性分析",
+      body: "让大型语言模型阅读两个证据文本的可选功能，与 ICoMa 本身的结果分开使用。校勘本身在本浏览器中进行，无需密钥；AI 分析需要 Claude（Anthropic）、Gemini（Google）、ChatGPT（OpenAI）或 OpenRouter（它把请求转交给在其上所选模型的提供方）的 API 密钥。模型被要求列出它在 α 与 β 之间看到的关系（引文、典故、回响、释义、结构和主题上的平行、共同的程式化语言），每条附上两段文字、类别、置信度和说明，最后给出总体评价。",
+      items: [
+        { label: "发送的内容", text: "勾选“以 ICoMa 的平行段落与校勘记为依据进行分析（推荐）”时（校勘后可用）：两个文本（各至多 12,000 字符）以及 ICoMa 的证据，即校勘的概要和至多 25 个最显著的平行段落（按其共有词所含信息量排序），每个附上两段文字及其校勘记，总计至多 14,000 字符。不勾选时：每个文本至多 30,000 字符。更长的文本会被截断，并告知模型。证据文本的名称不会发送。", colorClass: "blue" },
+        { label: "何时运行", text: "点击“运行 AI 互文性分析”时：向每个有密钥的提供方各发送一个请求，因此可以并列比较多个模型的回答。只要此面板打开且已设置密钥，每次运行校勘或从历史记录载入校勘结果后，分析都会再次运行；从链接打开的比较会等到您自己校勘或开始分析。“取消”可停止运行。", colorClass: "green" },
+        { label: "密钥与请求的路径", text: "密钥保存在此标签页的内存中；勾选“在此浏览器标签页中记住密钥（sessionStorage）”后，也保存在此标签页的会话存储中，浏览器在标签页关闭时将其清空。密钥从不写入持久存储。在本站，请求经由本站中继转发给提供方，中继既不保存密钥也不保存文本。提供方按每次请求向您的账户计费。", colorClass: "amber" },
+        { label: "如何看待结果", text: "模型的解读是需要核实的解释，而非测量：段落可能被误引，关系可能是编造的；置信度是模型自己的估计，不是 ICoMa 计算的概率。请把每段文字与原文以及 ICoMa 找到的平行段落对照。最近一次分析会写入用“导出”（E 键）生成的报告、Excel 工作簿和 JSON。", colorClass: "gray" },
+      ],
+      tip: "“测试 API”可在运行前检查密钥和模型，“↻ 获取列表”显示您的密钥可用的模型。除非在“输出语言：”中选择了其他语言，回答以界面语言写成。副标题旁的“?”解释八个类别。",
+    },
+    aiIntertextualityMethod: {
+      title: "AI 分析的类别",
+      body: "模型报告的每一种关系都归入下列八个类别之一；这些类别连同简短的定义一并提供给模型（即互文性研究中常用的区分）。类别与置信度一样，是模型的判断，而非 ICoMa 的判断：同一对段落，一个模型可能视为引文，另一个则视为释义，因此请阅读旁边的说明。",
+    },
+  },
+  ko: {
+    aiIntertextuality: {
+      title: "AI 상호텍스트성 분석",
+      body: "대규모 언어 모델에게 두 증거 텍스트를 읽게 하는 선택 기능으로, ICoMa 자체의 결과와는 별도로 사용합니다. 대조 자체는 이 브라우저 안에서 이루어지며 키가 필요 없습니다. AI 분석에는 Claude(Anthropic), Gemini(Google), ChatGPT(OpenAI) 또는 OpenRouter(거기서 선택한 모델의 제공자에게 요청을 전달함)의 API 키가 필요합니다. 모델에게는 α와 β 사이에서 보이는 관계(인용, 암시, 반향, 의역, 구조적·주제적 평행, 공통의 정형화 표현)를 두 구절, 분류, 확신도, 설명과 함께 나열하고 마지막에 전체 평가를 쓰도록 요청합니다.",
+      items: [
+        { label: "전송되는 것", text: "“ICoMa의 평행 구절과 교감 주석에 근거해 분석(권장)”을 선택한 경우(대조 후 사용 가능): 두 텍스트(각각 12,000자까지)와 ICoMa의 증거, 즉 대조의 요약과 가장 유의한 평행 구절(공유하는 단어가 지닌 정보량 순) 최대 25개를 각각 두 구절과 교감 주석과 함께, 전체 14,000자까지. 선택하지 않으면 각 텍스트를 30,000자까지. 이보다 긴 텍스트는 잘리며, 그 사실이 모델에 전달됩니다. 증거 텍스트의 이름은 전송되지 않습니다.", colorClass: "blue" },
+        { label: "실행되는 때", text: "“AI 상호텍스트성 분석 실행”을 누를 때. 키가 있는 제공자마다 요청을 하나씩 보내므로 여러 모델의 답을 나란히 비교할 수 있습니다. 이 패널이 열려 있고 키가 설정되어 있으면, 대조를 실행하거나 기록에서 대조 결과를 불러올 때마다 분석이 다시 실행됩니다. 링크로 연 비교는 직접 대조하거나 분석을 실행할 때까지 기다립니다. “취소”로 실행을 멈출 수 있습니다.", colorClass: "green" },
+        { label: "키와 요청의 경로", text: "키는 이 탭의 메모리에 보관됩니다. “이 브라우저 탭에서 키 기억(sessionStorage)”을 선택하면, 탭을 닫을 때 브라우저가 비우는 이 탭의 세션 저장소에도 보관됩니다. 영구 저장소에는 저장되지 않습니다. 이 사이트에서는 요청이 사이트의 중계를 거쳐 제공자에게 전달되며, 중계는 키도 텍스트도 저장하지 않습니다. 요금은 요청마다 제공자가 사용자 계정에 청구합니다.", colorClass: "amber" },
+        { label: "결과를 읽는 법", text: "모델의 읽기는 확인해야 할 해석이지 측정이 아닙니다. 구절이 잘못 인용되거나 관계가 지어질 수 있으며, 확신도는 모델 자신의 추정이지 ICoMa가 계산한 확률이 아닙니다. 각 구절을 텍스트 및 ICoMa가 찾은 평행 구절과 대조해 보십시오. 마지막 분석은 “내보내기”(E 키)로 만드는 보고서, Excel 통합 문서, JSON에 포함됩니다.", colorClass: "gray" },
+      ],
+      tip: "“API 확인”으로 실행 전에 키와 모델을 확인하고, “↻ 목록 가져오기”로 키가 사용할 수 있는 모델을 볼 수 있습니다. “출력 언어:”에서 다른 언어를 고르지 않으면 답은 화면 언어로 작성됩니다. 부제 옆의 “?”가 여덟 가지 분류를 설명합니다.",
+    },
+    aiIntertextualityMethod: {
+      title: "AI 분석의 분류",
+      body: "모델이 보고하는 관계는 아래 여덟 가지 분류 중 하나에 들어갑니다. 분류는 짧은 정의와 함께 모델에 주어집니다(상호텍스트성 연구에서 흔히 쓰는 구분). 분류는 확신도와 마찬가지로 모델의 판단이며 ICoMa의 판단이 아닙니다. 같은 쌍이 어떤 모델에게는 인용, 다른 모델에게는 의역이 될 수 있으므로 옆의 설명을 읽어 보십시오.",
+    },
+  },
+  de: {
+    aiIntertextuality: {
+      title: "KI-Analyse der Intertextualität",
+      body: "Eine wahlweise Lektüre der beiden Textzeugen durch ein großes Sprachmodell, neben den Ergebnissen von ICoMa selbst. Die Kollation läuft in diesem Browser und braucht keinen Schlüssel; die KI-Analyse braucht einen API-Schlüssel von Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) oder OpenRouter (das die Anfrage an den Anbieter des dort gewählten Modells weitergibt). Das Modell wird gebeten, die Beziehungen aufzulisten, die es zwischen α und β sieht – Zitate, Anspielungen, Anklänge, Paraphrasen, strukturelle und thematische Parallelen, gemeinsame Formeln –, jeweils mit beiden Stellen, einer Kategorie, einer Konfidenz und einer Erklärung, und mit einer Gesamtbewertung zu schließen.",
+      items: [
+        { label: "Was gesendet wird", text: "Mit „Analyse auf ICoMas Parallelstellen und Apparat stützen (empfohlen)“, verfügbar nach einer Kollation: die beiden Texte, je bis zu 12.000 Zeichen, und ICoMas Befund – eine Zusammenfassung der Kollation und höchstens die 25 bedeutsamsten Parallelen (geordnet nach der Information, die ihre gemeinsamen Wörter tragen), jede mit ihren beiden Stellen und ihrem Apparat, insgesamt bis zu 14.000 Zeichen. Ohne diese Option: jeder Text bis zu 30.000 Zeichen. Längere Texte werden gekürzt, und das Modell erfährt es. Die Namen der Textzeugen werden nicht gesendet.", colorClass: "blue" },
+        { label: "Wann sie läuft", text: "Wenn Sie „KI-Intertextualitätsanalyse starten“ wählen: eine Anfrage an jeden Anbieter mit Schlüssel, sodass sich mehrere Modelle nebeneinander vergleichen lassen. Solange dieses Feld offen und ein Schlüssel gesetzt ist, läuft die Analyse erneut, sobald eine Kollation ausgeführt oder aus dem Verlauf geladen wird; ein über einen Link geöffneter Vergleich wartet, bis Sie selbst kollationieren oder die Analyse starten. „Abbrechen“ hält einen Lauf an.", colorClass: "green" },
+        { label: "Ihr Schlüssel und die Anfragen", text: "Der Schlüssel bleibt im Speicher dieses Tabs; mit „Schlüssel in diesem Browser-Tab merken (sessionStorage)“ auch im Sitzungsspeicher des Tabs, den der Browser beim Schließen des Tabs leert. Dauerhaft gespeichert wird er nie. Auf dieser Website gehen die Anfragen über ihr Relay, das sie an den Anbieter weitergibt und weder den Schlüssel noch die Texte speichert. Der Anbieter berechnet jede Anfrage Ihrem Konto.", colorClass: "amber" },
+        { label: "Das Ergebnis lesen", text: "Die Lektüre des Modells ist eine zu prüfende Deutung, keine Messung: Eine Stelle kann falsch zitiert, eine Beziehung erfunden sein, und die Konfidenz ist die eigene Schätzung des Modells, keine von ICoMa berechnete Wahrscheinlichkeit. Vergleichen Sie jede Stelle mit den Texten und mit den Parallelen, die ICoMa gefunden hat. Die letzte Analyse geht in die Berichte, die Excel-Arbeitsmappe und das JSON ein, die mit „Export“ (Taste E) entstehen.", colorClass: "gray" },
+      ],
+      tip: "„API testen“ prüft vor einem Lauf Schlüssel und Modell, „↻ Liste abrufen“ zeigt die Modelle, die Ihr Schlüssel nutzen darf. Die Antwort wird in der Sprache der Oberfläche geschrieben, sofern unter „Ausgabesprache:“ keine andere gewählt ist. Das „?“ neben dem Untertitel erklärt die acht Kategorien.",
+    },
+    aiIntertextualityMethod: {
+      title: "Kategorien der KI-Analyse",
+      body: "Jede Beziehung, die das Modell meldet, wird einer der acht Kategorien unten zugeordnet, die dem Modell mit kurzen Definitionen vorgegeben werden (die üblichen Unterscheidungen der Intertextualitätsforschung). Die Kategorie ist wie die Konfidenz ein Urteil des Modells, nicht von ICoMa: Dasselbe Paar kann für ein Modell ein Zitat, für ein anderes eine Paraphrase sein; lesen Sie daher die Erklärung daneben.",
+    },
+  },
+  la: {
+    aiIntertextuality: {
+      title: "Analysis intertextualis per AI",
+      body: "Lectio duorum testium a magno exemplari linguae (LLM) facta, quae praeter ipsius ICoMa eventus ad libitum adhibetur. Collatio ipsa in hoc navigatro fit nec clavem requirit; analysis per AI clavem API requirit Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) aut OpenRouter (qui petitionem ad praebitorem exemplaris ibi electi transmittit). Exemplar rogatur ut necessitudines quas inter α et β videt enumeret — citationes, allusiones, echus, paraphrases, parallela structurae et argumenti, formulas communes —, singulas cum utroque loco, genere, fiducia et explicatione, ac denique iudicium universum scribat.",
+      items: [
+        { label: "Quid mittatur", text: "Si “Analysin in locis et apparatu ICoMa fundare (commendatur)” electum est (post collationem praesto): duo textus, uterque usque ad 12 000 litteras, et testimonia ICoMa — summa collationis et loci paralleli maxime significantes, non plures quam 25 (ex informatione verborum communium ordinati), singuli cum utroque loco et apparatu, omnino usque ad 14 000 litteras. Sine hac optione: uterque textus usque ad 30 000 litteras. Textus longiores truncantur, idque exemplari dicitur. Nomina testium non mittuntur.", colorClass: "blue" },
+        { label: "Quando fiat", text: "Cum “Analysin intertextualem per AI exsequere” premis: singulae petitiones ad singulos praebitores qui clavem habent, ut plura exemplaria inter se comparari possint. Dum haec tabula aperta est et clavis posita, analysis iterum fit quotiens collatio fit aut ex Historia oneratur; comparatio per nexum aperta exspectat dum ipse conferas aut analysin exsequaris. “Desiste” cursum sistit.", colorClass: "green" },
+        { label: "Clavis et petitiones", text: "Clavis in memoria huius tabulae servatur; si “Claves in hac tabula navigatri retine (sessionStorage)” electum est, etiam in repositorio sessionis huius tabulae, quod navigatrum tabula clausa exhaurit. Numquam in repositorio perpetuo servatur. In hoc situ petitiones per translationem situs ad praebitorem mittuntur, quae nec clavem nec textus servat. Praebitor pro singulis petitionibus rationi tuae pretium imputat.", colorClass: "amber" },
+        { label: "Eventum legere", text: "Lectio exemplaris interpretatio est probanda, non mensura: locus perperam citari aut necessitudo fingi potest, et fiducia est aestimatio ipsius exemplaris, non probabilitas ab ICoMa computata. Singulos locos cum textibus et cum locis parallelis ab ICoMa inventis confer. Analysis ultima in relationes, librum Excel et JSON inseritur, quae per “Exportatio” (clavis E) fiunt.", colorClass: "gray" },
+      ],
+      tip: "“API proba” clavem et exemplar ante cursum probat; “↻ Indicem arcesse” exemplaria ostendit quibus clavis tua uti potest. Responsum lingua interfaciei scribitur, nisi alia sub “Lingua eventus:” eligitur. Signum “?” iuxta subtitulum octo genera explicat.",
+    },
+    aiIntertextualityMethod: {
+      title: "Genera analysis per AI",
+      body: "Quaeque necessitudo ab exemplari nuntiata in unum ex octo generibus infra positis ponitur, quae exemplari cum brevibus definitionibus dantur (distinctiones usitatae studiorum intertextualium). Genus, sicut fiducia, iudicium exemplaris est, non ICoMa: idem par uni exemplari citatio, alteri paraphrasis videri potest; lege igitur explicationem adiunctam.",
+    },
+  },
+  it: {
+    aiIntertextuality: {
+      title: "Analisi dell’intertestualità con IA",
+      body: "Una lettura facoltativa dei due testimoni da parte di un grande modello linguistico, accanto ai risultati di ICoMa stesso. La collazione si svolge in questo browser e non richiede chiavi; l’analisi con IA richiede una chiave API di Claude (Anthropic), Gemini (Google), ChatGPT (OpenAI) o OpenRouter (che inoltra la richiesta al fornitore del modello scelto lì). Al modello si chiede di elencare le relazioni che vede tra α e β — citazioni, allusioni, echi, parafrasi, paralleli strutturali e tematici, formule comuni —, ciascuna con i due passi, una categoria, un grado di confidenza e una spiegazione, e di concludere con una valutazione complessiva.",
+      items: [
+        { label: "Che cosa viene inviato", text: "Con «Basa l’analisi sui passi e sull’apparato di ICoMa (consigliato)», disponibile dopo una collazione: i due testi, ciascuno fino a 12.000 caratteri, e le prove di ICoMa — un riepilogo della collazione e al massimo i 25 paralleli più significativi (ordinati per l’informazione portata dalle parole comuni), ciascuno con i due passi e il suo apparato, fino a 14.000 caratteri in tutto. Senza l’opzione: ciascun testo fino a 30.000 caratteri. I testi più lunghi vengono troncati, e il modello ne è informato. I nomi dei testimoni non vengono inviati.", colorClass: "blue" },
+        { label: "Quando viene eseguita", text: "Quando premi «Avvia l'analisi dell'intertestualità con IA»: una richiesta a ciascun fornitore che ha una chiave, così che più modelli si possano confrontare affiancati. Finché questo pannello è aperto e una chiave è impostata, l’analisi viene ripetuta ogni volta che una collazione viene eseguita o caricata dalla Cronologia; un confronto aperto da un link attende che tu collazioni o avvii l’analisi. «Annulla» interrompe un’esecuzione.", colorClass: "green" },
+        { label: "La chiave e le richieste", text: "La chiave resta nella memoria di questa scheda; con «Ricorda le chiavi in questa scheda (sessionStorage)» anche nella memoria di sessione della scheda, che il browser svuota quando la scheda viene chiusa. Non è mai conservata in una memoria permanente. Su questo sito le richieste passano per il relay del sito, che le inoltra al fornitore e non conserva né la chiave né i testi. Il fornitore addebita ogni richiesta al tuo account.", colorClass: "amber" },
+        { label: "Leggere il risultato", text: "La lettura del modello è un’interpretazione da verificare, non una misura: un passo può essere citato in modo errato o una relazione inventata, e il grado di confidenza è la stima del modello stesso, non una probabilità calcolata da ICoMa. Confronta ogni passo con i testi e con i paralleli trovati da ICoMa. L’ultima analisi entra nei rapporti, nella cartella Excel e nel JSON prodotti con «Esporta» (tasto E).", colorClass: "gray" },
+      ],
+      tip: "«Prova API» verifica chiave e modello prima di un’esecuzione; «↻ Recupera elenco» mostra i modelli che la tua chiave può usare. La risposta è scritta nella lingua dell’interfaccia, a meno che non se ne scelga un’altra in «Lingua di uscita:». Il «?» accanto al sottotitolo spiega le otto categorie.",
+    },
+    aiIntertextualityMethod: {
+      title: "Categorie dell’analisi con IA",
+      body: "Ogni relazione segnalata dal modello è assegnata a una delle otto categorie qui sotto, che vengono date al modello con brevi definizioni (le distinzioni consuete degli studi sull’intertestualità). La categoria, come il grado di confidenza, è un giudizio del modello, non di ICoMa: la stessa coppia può essere una citazione per un modello e una parafrasi per un altro; leggi quindi la spiegazione accanto.",
+    },
+  },
+};
+
 const mergedTopics: Partial<Record<Language, Record<string, HelpTopic>>> = {};
 
 /** A topic missing in one language falls back to English, so that every "?" opens its help
  *  (before 3.13.4 the heatmap's three topics were missing in Italian and their "?" did nothing). */
 export function getHelpContent(lang: Language): Record<string, HelpTopic> {
-  return (mergedTopics[lang] ??= { ...helpTopicData.en, ...guideTopics.en, ...helpTopicData[lang], ...guideTopics[lang] });
+  return (mergedTopics[lang] ??= { ...helpTopicData.en, ...guideTopics.en, ...aiTopics.en, ...helpTopicData[lang], ...guideTopics[lang], ...aiTopics[lang] });
 }

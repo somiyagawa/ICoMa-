@@ -79,16 +79,18 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
   only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
   *Macro-level alignment flow*, *Match gallery*, *Cluster view*, *Similarity distribution*.
-- The AI help says keys are “never persisted”: they are mirrored to sessionStorage when the user opts in,
-  and OpenRouter is not named (`services/apiKeyStore.ts`). Correct the tip in seven languages; the topic
-  `aiIntertextuality` is missing in Italian (English is shown since 3.13.4).
-- The changelog dialog has no role, name or Esc (as the help had before 3.13.3); the “?” of the AI panel is
-  still named “Help” only.
+- The changelog dialog has no role, name or Esc (as the help had before 3.13.3).
+- AI panel: the tab “Comparative View” is English in every language; the result cards show the categories'
+  English labels (`INTERTEXTUALITY_CATEGORIES`) beside localised help; the per-passage AI commentary
+  (`AICommentary`) has no help topic of its own.
 - Latin labels: “Reuse Coverage” reads “Usus Reiterat Copertio”, “Total Token Count” “Numerus Totalis
   Symbolorum”, “Alignments” “Congruentia” (the help quotes them as shown; better: *Operimentum*, *Numerus
   vocabulorum*, *Alignationes*). `services/i18n.ts` keeps unused strings with “Source Text / Target Text”.
 
-### Witness names (3.13.6)
+### Witness names (3.13.6, 3.13.7)
+- Labels of the History written by 3.13.6–3.13.7 for unnamed witnesses are fixed strings in the interface
+  language of the moment (“証拠文本 α ↔ 証拠文本 β — date”); only the English defaults of ≤ 3.13.5 follow the
+  language (`shownLabel`). Store the label without names, or recognise the seven languages' defaults too.
 - Figures captured for a report keep the interface language's default name (“Witness α”) when the
   report is in another language; capture them after the report language is chosen, or redraw the keys.
 - `components/*` still default their `witnessAlphaName` props to “Source Text” (never used: the app
@@ -151,6 +153,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.13.7 (2026-12-20): the author's answer of 2026-12-19 — “Source Text” / “Target Text” in History sessions
+  and packages of ≤ 3.13.5 count as no name (list, labels, loading; nothing stored rewritten); the AI help
+  rewritten from the code in seven languages (what is sent, when, the key's storage, the relay; Italian
+  added; Italian and Chinese categories corrected); the AI panel's “?” named and visible, its model menus
+  named (`e2e/ui_r24_history_names_ai_help.py`, 100 checks; unit 132).
 - 3.13.6 (2026-12-19): the author's answers of 2026-12-15 — unnamed witnesses are “Witness α / β” in
   the interface language (empty fields with placeholders; figures, reader, History, links, reports in
   their own language; the English defaults of earlier drafts and links read as no name; packages

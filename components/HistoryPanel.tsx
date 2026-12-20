@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { HistorySession, HistoryEntry, listSessions, getSession, deleteSession, renameSession, clearAllSessions } from '../services/historyDB';
 import { t, type Language } from '../services/i18n';
 import { tx, fmtInt } from '../services/i18nExtra';
-import { witnessName } from '../services/witnessName';
+import { ownName, shownLabel, witnessName } from '../services/witnessName';
 
 interface HistoryPanelProps {
   lang: Language;
@@ -90,14 +90,15 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ lang, onLoadSession, isOpen
 
   const handleRenameStart = (entry: HistoryEntry) => {
     setEditingId(entry.id);
-    setEditValue(entry.label);
+    setEditValue(shownLabel(lang, entry.label));
   };
 
   const handleRenameSave = async (entry: HistoryEntry) => {
     const label = editValue.trim();
     setEditingId(null);
     setEditValue('');
-    if (!label || label === entry.label) return;
+    // unchanged (also the label of ICoMa ≤ 3.13.5 shown with today's default names): nothing is written
+    if (!label || label === entry.label || label === shownLabel(lang, entry.label)) return;
     try {
       await renameSession(entry.id, label);
       setSessions(list => list.map(s => (s.id === entry.id ? { ...s, label } : s)));
@@ -227,8 +228,8 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ lang, onLoadSession, isOpen
                           style={{ borderColor: '#2563eb', color: '#2563eb' }}
                         />
                       ) : (
-                        <button onClick={() => handleRenameStart(session)} className="block w-full text-left text-sm font-medium truncate hover:underline" style={{ color: '#2563eb' }} title={session.label} data-testid="history-label">
-                          {session.label}
+                        <button onClick={() => handleRenameStart(session)} className="block w-full text-left text-sm font-medium truncate hover:underline" style={{ color: '#2563eb' }} title={shownLabel(lang, session.label)} data-testid="history-label">
+                          {shownLabel(lang, session.label)}
                         </button>
                       )}
                     </div>
@@ -259,14 +260,14 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({ lang, onLoadSession, isOpen
 
                   {/* Witness names preview */}
                   <div className="flex gap-2 mb-3 text-[0.71875rem] text-gray-500 min-w-0">
-                    <span className="truncate" title={witnessName(lang, 'a', session.witnessAlphaName)}>
-                      <strong style={{ color: '#2563eb' }}>{tx(lang, 'hist.alpha')}</strong> {witnessName(lang, 'a', session.witnessAlphaName)}
+                    <span className="truncate" title={witnessName(lang, 'a', ownName('a', session.witnessAlphaName))}>
+                      <strong style={{ color: '#2563eb' }}>{tx(lang, 'hist.alpha')}</strong> {witnessName(lang, 'a', ownName('a', session.witnessAlphaName))}
                     </span>
                     <span className="text-gray-300" aria-hidden="true">
                       |
                     </span>
-                    <span className="truncate" title={witnessName(lang, 'b', session.witnessBetaName)}>
-                      <strong style={{ color: '#b45309' }}>{tx(lang, 'hist.beta')}</strong> {witnessName(lang, 'b', session.witnessBetaName)}
+                    <span className="truncate" title={witnessName(lang, 'b', ownName('b', session.witnessBetaName))}>
+                      <strong style={{ color: '#b45309' }}>{tx(lang, 'hist.beta')}</strong> {witnessName(lang, 'b', ownName('b', session.witnessBetaName))}
                     </span>
                   </div>
 

@@ -17,7 +17,8 @@ import {
 import { Language, t } from '../services/i18n';
 import { keyStore, useKeyStore } from '../services/apiKeyStore';
 import { tx } from '../services/i18nExtra';
-import { useTx } from '../services/uiLang';
+import { useLang, useTx } from '../services/uiLang';
+import { getHelpContent } from '../services/helpContent';
 
 interface AIAnalysisPanelProps {
   sourceText: string;
@@ -153,14 +154,21 @@ const ConfidenceBar: React.FC<{ value: number; categoryType: string }> = ({ valu
 
 const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string) => void }) => {
   const L = useTx();
+  const lang = useLang();
+  // named by its topic, like the other "?" buttons (App.tsx), so that a screen reader can tell them apart
+  const title = getHelpContent(lang)[topic]?.title;
+  const name = title ? L('help.of', { t: title }) : L('viz.help');
   return (
   <button
+    type="button"
     onClick={() => onClick(topic)}
-    className="text-gray-500 hover:text-academic-blue transition-colors ml-1"
-    title={L('viz.help')}
-    aria-label={L('viz.help')}
+    className="text-slate-200 hover:text-white transition-colors ml-1"
+    title={name}
+    aria-label={name}
+    aria-haspopup="dialog"
+    data-testid={`help-${topic}`}
   >
-    <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <svg className="w-3.5 h-3.5 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   </button>
@@ -786,6 +794,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                       <div className="relative">
                         <input
                           type={showApiKeys[provider] ? 'text' : 'password'}
+                          aria-label={`${tx(lang, 'aip.key')} (${info.label})`}
                           value={apiKeys[provider]}
                           onChange={e => handleKeyChange(provider, e.target.value)}
                           placeholder={tx(lang, 'aip.keyPh', { h: info.keyHint })}
@@ -823,6 +832,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                         </button>
                       </div>
                       <select
+                        aria-label={`${tx(lang, 'aip.model')} (${info.label})`}
                         value={selectedModels[provider]}
                         onChange={e => {
                           setSelectedModels({ ...selectedModels, [provider]: e.target.value });
@@ -917,7 +927,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                   onChange={e => setRememberSession(e.target.checked)}
                   className="accent-academic-gold cursor-pointer"
                 />
-                <span>{tx(lang, 'aip.remember')}</span>
+                <span data-testid="aip-remember">{tx(lang, 'aip.remember')}</span>
               </label>
 
               <label
@@ -950,6 +960,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
               )}
               <button
                 onClick={runAnalysis}
+                data-testid="aip-run"
                 disabled={isAnalyzing || missingProviders || missingTexts}
                 className="px-7 py-3 bg-academic-gold text-white font-bold uppercase tracking-[0.15em] text-[0.75rem] rounded-md hover:bg-academic-blue hover:shadow-lg transition-all active:scale-[0.98] shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
               >

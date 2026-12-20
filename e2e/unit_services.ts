@@ -13,7 +13,7 @@ import { classifyRunError } from '../services/collationClient';
 import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { collatedForms, findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
 import type { NormalizeOptions } from '../services/normalize';
-import { ownName, witnessName } from '../services/witnessName';
+import { ownName, shownLabel, witnessName } from '../services/witnessName';
 import { clipWitness } from '../components/chartTheme';
 import { buildPassages } from '../services/insights';
 import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
@@ -108,6 +108,22 @@ eq('collated-signature-cache', [co(cop2, 'ϯⲛⲟⲩ', { coptic: true }), co(co
 eq('wit-default', [witnessName('en', 'a', ''), witnessName('ja', 'b', '  '), witnessName('de', 'a', undefined), witnessName('la', 'b', null)], ['Witness α', '証拠文本 β', 'Textzeuge α', 'Testis β']);
 eq('wit-own', [witnessName('ja', 'a', 'Psalms (Sahidic)'), witnessName('en', 'b', ' Mark ')], ['Psalms (Sahidic)', 'Mark']);
 eq('wit-old-default', [ownName('a', 'Source Text'), ownName('b', 'Target Text'), ownName('a', 'Target Text'), ownName('b', 'Mark'), ownName('a', undefined)], ['', '', 'Target Text', 'Mark', '']);
+// History labels of ICoMa ≤ 3.13.5: the old default names shown as today's (3.13.7, the author's answer of 2026-12-19)
+eq('wit-old-label', [
+  shownLabel('ja', 'Source Text ↔ Target Text — 2026/12/1 10:00:00'),
+  shownLabel('de', 'Psalms ↔ Target Text — 1.12.2026'),
+  shownLabel('en', 'Source Text ↔ Mark — 12/1/2026'),
+  shownLabel('en', 'Target Text ↔ Source Text — 12/1/2026'),
+  shownLabel('en', 'My reading of the Psalter'),
+  shownLabel('it', 'Witness α ↔ Witness β — 1/12/2026'),
+], [
+  '証拠文本 α ↔ 証拠文本 β — 2026/12/1 10:00:00',
+  'Psalms ↔ Textzeuge β — 1.12.2026',
+  'Witness α ↔ Mark — 12/1/2026',
+  'Target Text ↔ Source Text — 12/1/2026',
+  'My reading of the Psalter',
+  'Witness α ↔ Witness β — 1/12/2026',
+]);
 // a name clipped in a figure keeps its siglum
 const cw = [clipWitness('Witness α', 56), clipWitness('Textzeuge β', 50), clipWitness('Witness α', 400), clipWitness('Psalms, Sahidic version', 56)];
 eq('wit-clip-siglum', [cw[0].endsWith('… α') && cw[0].startsWith('Wit'), cw[1].endsWith('… β'), cw[2], cw[3].endsWith('…') && !cw[3].includes('α')], [true, true, 'Witness α', true]);

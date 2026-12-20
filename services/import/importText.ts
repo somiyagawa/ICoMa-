@@ -13,6 +13,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import type { AnalysisConfig } from '../../types';
 import type { Reviews } from '../review';
+import { ownName } from '../witnessName';
 
 export type TeiReading = 'normalised' | 'diplomatic';
 
@@ -334,9 +335,10 @@ function sessionFromSettings(settings: Record<string, unknown>, files: Record<st
   if (textA === undefined || textB === undefined) throw new ImportError('imp.err.package');
   return {
     kind: 'session',
-    // no name (or the default name of a witness the reader did not name): “Witness α / β” in the interface language
-    witnessA: { name: a.unnamed === true || typeof a.name !== 'string' ? '' : a.name, text: textA },
-    witnessB: { name: b.unnamed === true || typeof b.name !== 'string' ? '' : b.name, text: textB },
+    // no name (or the default name of a witness the reader did not name, and the English defaults
+    // “Source Text” / “Target Text” of packages made by ICoMa ≤ 3.13.5): “Witness α / β” in the interface language
+    witnessA: { name: a.unnamed === true || typeof a.name !== 'string' ? '' : ownName('a', a.name), text: textA },
+    witnessB: { name: b.unnamed === true || typeof b.name !== 'string' ? '' : ownName('b', b.name), text: textB },
     config: (settings.config as Partial<AnalysisConfig>) ?? undefined,
     version: typeof settings.icoma === 'string' ? settings.icoma : undefined,
   };
