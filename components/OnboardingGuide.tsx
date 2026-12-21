@@ -80,9 +80,9 @@ const OB: Record<string, Record<Language, string>> = {
     ko: '투어 시작', de: 'Tour starten', la: 'Iter incipe', it: 'Inizia il tour',
   },
   video_tour: {
-    en: '▶ Or watch the video tour (5 min, English)', ja: '▶ または動画ツアーを見る（5 分・英語）', zh: '▶ 或观看视频导览（5 分钟，英语）',
-    ko: '▶ 또는 동영상 둘러보기 보기(5분, 영어)', de: '▶ Oder die Videotour ansehen (5 Min., Englisch)',
-    la: '▶ Aut iter per video specta (5 min., Anglice)', it: '▶ Oppure guarda il video tour (5 min, in inglese)',
+    en: '▶ Or watch the video tour (5 min, English)', ja: '▶ または動画ツアーを見る（5 分・英語音声・日本語字幕）', zh: '▶ 或观看视频导览（5 分钟，英语配音，中文字幕）',
+    ko: '▶ 또는 동영상 둘러보기 보기(5분, 영어 음성, 한국어 자막)', de: '▶ Oder die Videotour ansehen (5 Min., Englisch, deutsche Untertitel)',
+    la: '▶ Aut iter per video specta (5 min., Anglice, subtitulis Latinis)', it: '▶ Oppure guarda il video tour (5 min, in inglese, sottotitoli in italiano)',
   },
   skip: {
     en: 'Skip', ja: 'スキップ', zh: '跳过',

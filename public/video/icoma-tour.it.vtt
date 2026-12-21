@@ -1,0 +1,247 @@
+WEBVTT
+
+NOTE ICoMa video tour, captions in Italiano, translated from the English transcript.
+
+1
+00:00:01.600 --> 00:00:06.040
+Questo è ICoMa, la Intertextuality Collation Machine.
+
+2
+00:00:06.080 --> 00:00:09.040
+Trova i punti in cui due testi condividono la formulazione:
+
+3
+00:00:09.080 --> 00:00:15.040
+citazioni, allusioni, revisioni e traduzioni, in qualsiasi lingua e scrittura.
+
+4
+00:00:15.080 --> 00:00:17.960
+Il confronto si svolge interamente nel tuo browser;
+
+5
+00:00:18.000 --> 00:00:20.330
+i tuoi testi non vengono caricati.
+
+6
+00:00:21.400 --> 00:00:23.840
+La pagina ha due caselle di testo.
+
+7
+00:00:23.880 --> 00:00:29.170
+Metti un testo nel testimone α, a sinistra, e l’altro nel testimone β.
+
+8
+00:00:29.400 --> 00:00:32.320
+Puoi digitare, incollare o trascinare file:
+
+9
+00:00:32.360 --> 00:00:37.650
+testo semplice, Word, OpenDocument o TEI XML.
+
+10
+00:00:37.720 --> 00:00:41.010
+Due file trascinati insieme riempiono entrambe le caselle.
+
+11
+00:00:42.080 --> 00:00:45.160
+Il modo più rapido per iniziare è il menu «Esempio».
+
+12
+00:00:45.200 --> 00:00:51.720
+Contiene dieci testi completi in nove lingue: copto, greco, inglese, ebraico,
+
+13
+00:00:51.760 --> 00:00:58.090
+siriaco, latino, francese, cinese e giapponese, e dieci esempi brevi.
+
+14
+00:00:58.160 --> 00:01:00.200
+Apriamo la coppia cinese:
+
+15
+00:01:00.240 --> 00:01:06.170
+il Vangelo di Marco nella Union Version, una volta in cinese letterario e una volta in mandarino.
+
+16
+00:01:07.240 --> 00:01:11.010
+Ogni testo completo indica le sue fonti e la sua licenza.
+
+17
+00:01:11.160 --> 00:01:13.920
+Ogni riga si apre con un riferimento al versetto.
+
+18
+00:01:13.960 --> 00:01:17.280
+ICoMa legge questi riferimenti come citazioni:
+
+19
+00:01:17.320 --> 00:01:21.650
+li mostra come numeri di versetto e li esclude dal confronto.
+
+20
+00:01:22.720 --> 00:01:25.560
+A destra, indica che cosa stai confrontando:
+
+21
+00:01:25.600 --> 00:01:32.400
+citazioni e allusioni, versioni di un testo, copie quasi identiche o testi molto lunghi.
+
+22
+00:01:32.400 --> 00:01:38.000
+Il metodo predefinito, SIA, pesa ogni parola comune secondo la sua rarità,
+
+23
+00:01:38.000 --> 00:01:42.280
+e segnala un allineamento solo quando il caso non può spiegarlo.
+
+24
+00:01:42.320 --> 00:01:45.610
+Poi premi «Avvia», oppure Ctrl+Invio.
+
+25
+00:01:46.680 --> 00:01:49.090
+Pochi secondi dopo, i risultati:
+
+26
+00:01:49.320 --> 00:01:54.450
+830 allineamenti, che coprono il 70 per cento dei due testi.
+
+27
+00:01:54.520 --> 00:01:59.330
+La nota sotto le cifre dice quanti di essi hanno superato il test di significatività.
+
+28
+00:02:00.400 --> 00:02:05.720
+SIA impara anche quali parole si corrispondono, dai soli due testi.
+
+29
+00:02:05.760 --> 00:02:09.560
+Qui trova i contrasti classici dei due registri:
+
+30
+00:02:09.600 --> 00:02:14.760
+la parola letteraria e quella colloquiale per «dire» (曰 ~ 說),
+
+31
+00:02:14.800 --> 00:02:18.090
+la vecchia e la nuova particella possessiva (之 ~ 的), la vecchia e la nuova parola per «tu» (爾 ~ 你).
+
+32
+00:02:18.320 --> 00:02:20.330
+Nessun dizionario è stato usato.
+
+33
+00:02:21.400 --> 00:02:26.690
+Il flusso di allineamento collega ogni passo di α al suo parallelo in β.
+
+34
+00:02:26.760 --> 00:02:30.000
+I nastri che corrono diritti mantengono lo stesso ordine;
+
+35
+00:02:30.040 --> 00:02:33.410
+i nastri che si incrociano mostrano passi spostati.
+
+36
+00:02:34.480 --> 00:02:40.300
+Nel lettore le parole di ogni parallelo sono ombreggiate, più scure dove l’accordo è più stretto.
+
+37
+00:02:40.300 --> 00:02:44.440
+Seleziona un parallelo, ed è evidenziato in entrambi i testi.
+
+38
+00:02:44.480 --> 00:02:50.250
+I tasti freccia passano al successivo, e la barra ne indica la posizione per capitolo e versetto.
+
+39
+00:02:51.320 --> 00:02:54.560
+«Esamina» mostra il parallelo parola per parola:
+
+40
+00:02:54.600 --> 00:02:59.970
+parole che concordano, grafie che differiscono e parole che ha un solo testimone.
+
+41
+00:03:01.040 --> 00:03:03.480
+Registra il tuo giudizio mentre leggi.
+
+42
+00:03:03.520 --> 00:03:09.370
+Y accetta un parallelo, U lo segna come incerto, N lo respinge.
+
+43
+00:03:09.680 --> 00:03:15.450
+Giudizi e note restano nel tuo browser, si possono filtrare ed entrano in ogni esportazione.
+
+44
+00:03:16.520 --> 00:03:19.560
+La casella di ricerca cerca in entrambi i testi insieme:
+
+45
+00:03:19.600 --> 00:03:25.330
+una parola, una frase, un carattere jolly o un riferimento come 1:3.
+
+46
+00:03:25.560 --> 00:03:30.290
+La concordanza elenca ogni occorrenza nel suo contesto, con la sua posizione.
+
+47
+00:03:31.360 --> 00:03:34.440
+Le scritture da destra a sinistra scorrono da destra a sinistra.
+
+48
+00:03:34.480 --> 00:03:39.370
+Ecco la Bibbia ebraica: il Primo libro dei Re a confronto con il Secondo libro delle Cronache.
+
+49
+00:03:39.440 --> 00:03:44.680
+Il Cronista narrò di nuovo la storia dei re, spesso parola per parola,
+
+50
+00:03:44.720 --> 00:03:47.850
+e ogni passo condiviso è citato per capitolo e versetto.
+
+51
+00:03:48.920 --> 00:03:51.640
+L’analisi visiva dà il quadro d’insieme:
+
+52
+00:03:51.680 --> 00:03:58.850
+dove si trovano i paralleli in ciascun testo, come si corrispondono i due ordini e quanta parte di ciascun testimone è coperta.
+
+53
+00:03:59.920 --> 00:04:05.600
+I risultati raccolgono l’indice dei passi, ogni parallelo secondo il suo riferimento in ciascun testimone,
+
+54
+00:04:05.600 --> 00:04:11.690
+insieme alle trasposizioni, al materiale proprio di ciascun testimone e alle formule ricorrenti.
+
+55
+00:04:12.760 --> 00:04:21.000
+Esporta ciò che ti serve: rapporti in sette lingue, in PDF, Word, HTML, LaTeX o Markdown;
+
+56
+00:04:21.000 --> 00:04:23.840
+tabelle per Excel e CSV;
+
+57
+00:04:23.880 --> 00:04:29.570
+un’edizione TEI; e un pacchetto di ricerca che riapre in seguito l’intero confronto.
+
+58
+00:04:30.640 --> 00:04:33.720
+Ogni punto interrogativo apre l’aiuto sul posto.
+
+59
+00:04:33.760 --> 00:04:39.770
+L’interfaccia parla sette lingue, e la Cronologia conserva i tuoi confronti recenti in questo browser.
+
+60
+00:04:40.840 --> 00:04:47.000
+ICoMa è di libero uso, su i-co-ma.vercel.app.
+
+61
+00:04:47.040 --> 00:04:48.530
+Grazie per la visione.

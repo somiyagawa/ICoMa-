@@ -51,10 +51,11 @@ work, not by ease.
   many matches a saved session has reviewed; still to do: export or import all reviews of the browser.
 
 ### Examples
-- **The video tour** (`public/tour.html`, 3.14.0) is in English only and shows 3.14.0. Captions in the other six
-  interface languages (WebVTT tracks translated from the transcript) would serve most users; re-record it when
-  the interface changes visibly. The capture and assembly scripts are not in the repository yet (Playwright
-  screenshots + ffmpeg; narration by ElevenLabs per chapter).
+- **The video tour** (`public/tour.html`, 3.14.0) has captions, chapters and transcript in the seven languages since
+  3.14.1 (`public/video/icoma-tour.i18n.json`, `scripts/video/build_tour_captions.py`); it shows 3.14.0, so
+  re-record it when the interface changes visibly. The capture and assembly scripts are not in the repository yet
+  (Playwright screenshots + ffmpeg; narration by ElevenLabs per chapter). The translated captions have not been
+  read by a native speaker of each language.
 - **Japanese pair**: every character is a token, so learned pairs mix spelling (學 ~ 学) with endings (ふ ~ た);
   a morphological segmentation would be closer to words, at the cost of a dependency.
 - **Wenli Union text** carries ○ paragraph marks from its source (Wikisource), counted as tokens; consider
@@ -90,6 +91,10 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
   *Macro-level alignment flow*, *Match gallery*, *Cluster view*, *Similarity distribution*.
 - The changelog dialog has no role, name or Esc (as the help had before 3.13.3).
+- The AI panel's notice for texts that need entering (`ai.needTexts`) still says “source and target texts”
+  (ja 底本・対校本): use α and β as elsewhere. The AI analysis is marked as older only after a new collation
+  (3.14.1), not when the texts are edited without collating.
+- On phones the floating “↑” (back to top) covers the start of the AI panel's option labels while scrolling past them.
 - AI panel: the tab “Comparative View” is English in every language; the result cards show the categories'
   English labels (`INTERTEXTUALITY_CATEGORIES`) beside localised help; the per-passage AI commentary
   (`AICommentary`) has no help topic of its own.
@@ -163,6 +168,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.1 (2026-12-21): the author's answers of 2026-12-21 — the AI analysis sent only by the button unless
+  “Run again after each collation” is ticked (off, remembered; a notice with Run again when the collation is newer;
+  help in seven languages); the video tour's captions, chapters and transcript in the seven interface languages
+  (six translated WebVTT tracks; the page follows the interface language, `?lang=`, a selector); the confidence
+  figures of AI results in solid ink (axe) (`e2e/ui_r26_ai_autorun_tour_captions.py`, 71 checks).
 - 3.14.0 (2026-12-20, the author's requests of that day): six more complete texts (Hebrew 1 Kings / 2 Chronicles,
   Syriac Mark / Matthew, Latin Sistine / Clementine John, French Geneva / Martin John, Chinese Wenli / Mandarin
   Mark, Japanese 文語訳 / 口語訳 Mark; public domain); Japanese tokenised by character, CJK punctuation no token;

@@ -1,0 +1,247 @@
+WEBVTT
+
+NOTE ICoMa video tour, captions in Deutsch, translated from the English transcript.
+
+1
+00:00:01.600 --> 00:00:06.040
+Das ist ICoMa, die Intertextuality Collation Machine.
+
+2
+00:00:06.080 --> 00:00:09.040
+Es findet, wo zwei Texte ihren Wortlaut teilen:
+
+3
+00:00:09.080 --> 00:00:15.040
+Zitate, Anspielungen, Bearbeitungen und Übersetzungen, in jeder Sprache und Schrift.
+
+4
+00:00:15.080 --> 00:00:17.960
+Der Vergleich läuft vollständig in Ihrem Browser;
+
+5
+00:00:18.000 --> 00:00:20.330
+Ihre Texte werden nicht hochgeladen.
+
+6
+00:00:21.400 --> 00:00:23.840
+Die Seite hat zwei Textfelder.
+
+7
+00:00:23.880 --> 00:00:29.170
+Setzen Sie den einen Text in Textzeuge α links, den anderen in Textzeuge β.
+
+8
+00:00:29.400 --> 00:00:32.320
+Sie können tippen, einfügen oder Dateien ablegen:
+
+9
+00:00:32.360 --> 00:00:37.650
+Klartext, Word, OpenDocument oder TEI-XML.
+
+10
+00:00:37.720 --> 00:00:41.010
+Zwei zusammen abgelegte Dateien füllen beide Felder.
+
+11
+00:00:42.080 --> 00:00:45.160
+Am schnellsten beginnen Sie mit dem Menü „Beispiel“.
+
+12
+00:00:45.200 --> 00:00:51.720
+Es enthält zehn vollständige Texte in neun Sprachen: Koptisch, Griechisch, Englisch, Hebräisch,
+
+13
+00:00:51.760 --> 00:00:58.090
+Syrisch, Latein, Französisch, Chinesisch und Japanisch, dazu zehn kurze Proben.
+
+14
+00:00:58.160 --> 00:01:00.200
+Öffnen wir das chinesische Paar:
+
+15
+00:01:00.240 --> 00:01:06.170
+das Markusevangelium der Union Version, einmal in literarischem Chinesisch, einmal in Mandarin.
+
+16
+00:01:07.240 --> 00:01:11.010
+Jeder vollständige Text nennt seine Quellen und seine Lizenz.
+
+17
+00:01:11.160 --> 00:01:13.920
+Jede Zeile beginnt mit einer Versangabe.
+
+18
+00:01:13.960 --> 00:01:17.280
+ICoMa liest diese Angaben als Stellenangaben:
+
+19
+00:01:17.320 --> 00:01:21.650
+Es zeigt sie als Versnummern und lässt sie beim Vergleich beiseite.
+
+20
+00:01:22.720 --> 00:01:25.560
+Rechts geben Sie an, was Sie vergleichen:
+
+21
+00:01:25.600 --> 00:01:32.400
+Zitate und Anspielungen, Fassungen eines Textes, nahezu identische Abschriften oder sehr lange Texte.
+
+22
+00:01:32.400 --> 00:01:38.000
+Die Standardmethode SIA gewichtet jedes gemeinsame Wort nach seiner Seltenheit
+
+23
+00:01:38.000 --> 00:01:42.280
+und meldet eine Ausrichtung nur, wenn der Zufall sie nicht erklären kann.
+
+24
+00:01:42.320 --> 00:01:45.610
+Dann starten Sie mit der Schaltfläche oder mit Strg+Enter.
+
+25
+00:01:46.680 --> 00:01:49.090
+Wenige Sekunden später die Ergebnisse:
+
+26
+00:01:49.320 --> 00:01:54.450
+830 Ausrichtungen, die 70 Prozent der beiden Texte abdecken.
+
+27
+00:01:54.520 --> 00:01:59.330
+Der Hinweis unter den Zahlen sagt, wie viele davon den Signifikanztest bestanden haben.
+
+28
+00:02:00.400 --> 00:02:05.720
+SIA lernt auch, welche Wörter einander entsprechen – allein aus den beiden Texten.
+
+29
+00:02:05.760 --> 00:02:09.560
+Hier findet es die klassischen Gegensätze der beiden Register:
+
+30
+00:02:09.600 --> 00:02:14.760
+das literarische und das umgangssprachliche Wort für ‚sagen‘ (曰 ~ 說),
+
+31
+00:02:14.800 --> 00:02:18.090
+die alte und die neue Possessivpartikel (之 ~ 的), das alte und das neue Wort für ‚du‘ (爾 ~ 你).
+
+32
+00:02:18.320 --> 00:02:20.330
+Ein Wörterbuch war nicht im Spiel.
+
+33
+00:02:21.400 --> 00:02:26.690
+Der Ausrichtungsfluss verbindet jede Stelle von α mit ihrer Parallele in β.
+
+34
+00:02:26.760 --> 00:02:30.000
+Bänder, die gerade verlaufen, behalten die Reihenfolge bei;
+
+35
+00:02:30.040 --> 00:02:33.410
+Bänder, die sich kreuzen, zeigen versetzte Stellen.
+
+36
+00:02:34.480 --> 00:02:40.300
+Im Leser sind die Wörter jeder Parallele schattiert, dunkler, wo die Übereinstimmung enger ist.
+
+37
+00:02:40.300 --> 00:02:44.440
+Wählen Sie eine Parallele, und sie wird in beiden Texten markiert.
+
+38
+00:02:44.480 --> 00:02:50.250
+Die Pfeiltasten springen zur nächsten, und die Leiste nennt ihre Stelle nach Kapitel und Vers.
+
+39
+00:02:51.320 --> 00:02:54.560
+„Prüfen“ zeigt die Parallele Wort für Wort:
+
+40
+00:02:54.600 --> 00:02:59.970
+Wörter, die übereinstimmen, abweichende Schreibungen und Wörter, die nur ein Textzeuge hat.
+
+41
+00:03:01.040 --> 00:03:03.480
+Halten Sie Ihr Urteil beim Lesen fest.
+
+42
+00:03:03.520 --> 00:03:09.370
+Y nimmt eine Parallele an, U markiert sie als unsicher, N verwirft sie.
+
+43
+00:03:09.680 --> 00:03:15.450
+Urteile und Notizen bleiben in Ihrem Browser, lassen sich filtern und gehen in jeden Export ein.
+
+44
+00:03:16.520 --> 00:03:19.560
+Das Suchfeld durchsucht beide Texte zugleich:
+
+45
+00:03:19.600 --> 00:03:25.330
+ein Wort, eine Wendung, einen Platzhalter oder eine Stellenangabe wie 1:3.
+
+46
+00:03:25.560 --> 00:03:30.290
+Die Konkordanz listet jedes Vorkommen im Kontext auf, mit seiner Stelle.
+
+47
+00:03:31.360 --> 00:03:34.440
+Schriften, die von rechts nach links laufen, erscheinen von rechts nach links.
+
+48
+00:03:34.480 --> 00:03:39.370
+Hier die Hebräische Bibel: das erste Buch der Könige gegen das zweite Buch der Chronik.
+
+49
+00:03:39.440 --> 00:03:44.680
+Der Chronist erzählte die Geschichte der Könige neu, oft Wort für Wort,
+
+50
+00:03:44.720 --> 00:03:47.850
+und jede gemeinsame Stelle wird nach Kapitel und Vers zitiert.
+
+51
+00:03:48.920 --> 00:03:51.640
+Die visuelle Analyse gibt den Überblick:
+
+52
+00:03:51.680 --> 00:03:58.850
+wo die Parallelen in jedem Text liegen, wie sich die beiden Reihenfolgen zueinander verhalten und wie viel von jedem Textzeugen abgedeckt ist.
+
+53
+00:03:59.920 --> 00:04:05.600
+Die Befunde enthalten das Stellenregister, jede Parallele nach ihrer Stelle in beiden Textzeugen,
+
+54
+00:04:05.600 --> 00:04:11.690
+dazu Umstellungen, das Sondergut jedes Textzeugen und wiederkehrende Formeln.
+
+55
+00:04:12.760 --> 00:04:21.000
+Exportieren Sie, was Sie brauchen: Berichte in sieben Sprachen als PDF, Word, HTML, LaTeX oder Markdown;
+
+56
+00:04:21.000 --> 00:04:23.840
+Tabellen für Excel und CSV;
+
+57
+00:04:23.880 --> 00:04:29.570
+eine TEI-Edition und ein Forschungspaket, das den ganzen Vergleich später wieder öffnet.
+
+58
+00:04:30.640 --> 00:04:33.720
+Jedes Fragezeichen öffnet die Hilfe an Ort und Stelle.
+
+59
+00:04:33.760 --> 00:04:39.770
+Die Oberfläche spricht sieben Sprachen, und der Verlauf bewahrt Ihre letzten Vergleiche in diesem Browser auf.
+
+60
+00:04:40.840 --> 00:04:47.000
+ICoMa ist frei nutzbar, unter i-co-ma.vercel.app.
+
+61
+00:04:47.040 --> 00:04:48.530
+Danke fürs Zuschauen.

@@ -599,6 +599,13 @@ const App: React.FC = () => {
     setAiOpenPref(v);
     writePref('icoma-ai-open', v);
   };
+  /** “Run again after each collation” in the AI panel: off unless the reader ticks it, so that texts are
+   *  sent to a provider (and billed) only by the reader's own action (the author's answer of 2026-12-21). */
+  const [aiAutoRun, setAiAutoRunState] = useState(() => readPref('icoma-ai-autorun', false));
+  const setAiAutoRun = (v: boolean) => {
+    setAiAutoRunState(v);
+    writePref('icoma-ai-autorun', v);
+  };
   const [draftRestored, setDraftRestored] = useState<number | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
@@ -1471,7 +1478,7 @@ const App: React.FC = () => {
         </button>
       )}
       <div className={aiOpen ? '' : 'hidden'}>
-        <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={evidence} autoRun={aiOpen && !aiHold} onCollapse={() => setAiOpen(false)} />
+        <AIAnalysisPanel sourceText={sourceText} targetText={targetText} onHelpClick={setActiveHelpModal} collationTrigger={collationTrigger} lang={lang} onResultChange={setAiAnalysisResults} evidence={evidence} autoRun={aiOpen && !aiHold && aiAutoRun} autoRunPref={aiAutoRun} onAutoRunPrefChange={setAiAutoRun} onCollapse={() => setAiOpen(false)} />
       </div>
     </section>
   );
@@ -3011,6 +3018,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.1 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The AI analysis runs only when you start it</strong> (decided by the author on 2026-12-21): until now, with the AI panel open and a key set, every collation sent the two texts to the provider again, and was billed. The panel now has a switch, <em>Run again after each collation</em>, off unless you tick it and remembered in this browser; while it is off nothing is sent until you press <em>Run AI intertextuality analysis</em>, and after a new collation the panel says that the analysis shown is older than the collation, with <em>Run again</em>. The help on the AI analysis says so in the seven languages.</li>
+                  <li><strong>The video tour has captions in the seven interface languages</strong> (decided by the author on 2026-12-21): Japanese, Chinese, Korean, German, Latin and Italian captions, translated from the English transcript, beside the English ones; the page chooses the captions, the chapters and the transcript in your interface language (or by the selector under the video). The narration stays English. The link at the foot of the page says so in each language.</li>
+                  <li>The confidence figures of the AI results are written in solid ink (their translucent colour was hard to read).</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.0 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

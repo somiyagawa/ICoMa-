@@ -29,8 +29,11 @@ interface AIAnalysisPanelProps {
   onResultChange?: (results: AIAnalysisResult[]) => void;
   /** Builds ICoMa's findings (top passages + apparatus) to ground the analysis in. */
   evidence?: () => string | undefined;
-  /** Re-run automatically when the collation runs (off while the panel is collapsed). */
+  /** Re-run automatically when the collation runs now (the reader's choice, and the panel open and not held). */
   autoRun?: boolean;
+  /** The reader's choice “Run again after each collation” (off unless ticked; remembered by the app). */
+  autoRunPref?: boolean;
+  onAutoRunPrefChange?: (v: boolean) => void;
   /** Collapse the panel to a slim bar. */
   onCollapse?: () => void;
 }
@@ -147,7 +150,8 @@ const ConfidenceBar: React.FC<{ value: number; categoryType: string }> = ({ valu
       <div className="h-1.5 w-16 bg-gray-100 rounded-full overflow-hidden">
         <div className="h-full rounded-full transition-all" style={{ width: `${value}%`, backgroundColor: color }} />
       </div>
-      <span className="text-[0.71875rem] font-bold font-mono" style={{ color }}>{value}%</span>
+      {/* the figure in solid ink: the category's translucent colour (kept for the bar) fell below 4.5:1 */}
+      <span className="text-[0.71875rem] font-bold font-mono text-gray-700">{value}%</span>
     </div>
   );
 };
@@ -461,7 +465,9 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
   lang = 'en' as Language,
   onResultChange,
   evidence,
-  autoRun = true,
+  autoRun = false,
+  autoRunPref = false,
+  onAutoRunPrefChange,
   onCollapse
 }) => {
   const autoRunRef = useRef(autoRun);
@@ -516,6 +522,10 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
 
   const [responseLang, setResponseLang] = useState<string>('auto');
   const [results, setResults] = useState<AIAnalysisResult[]>([]);
+  const resultsRef = useRef(results);
+  resultsRef.current = results;
+  /** The collation has been run again since the analysis shown, and it was not run again with it. */
+  const [stale, setStale] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [retryingProvider, setRetryingProvider] = useState<AIProvider | null>(null);
   const [activeTab, setActiveTab] = useState<AIProvider | 'all'>('all');
@@ -631,6 +641,7 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
 
     setIsAnalyzing(true);
     setResults([]);
+    setStale(false);
 
     const ev = grounded && evidenceRef.current ? evidenceRef.current() : undefined;
     const configs: AIProviderConfig[] = activeProviders.map(p => ({
@@ -705,6 +716,8 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
         const timer = window.setTimeout(() => runAnalysisRef.current(), 400);
         return () => window.clearTimeout(timer);
       }
+      // Nothing is sent without the reader's say: an analysis on screen is marked as older than the collation
+      if (resultsRef.current.length > 0) setStale(true);
     }
   }, [collationTrigger]);
 
@@ -732,6 +745,8 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
           {results.length > 0 && (
             <button
               onClick={() => setShowConfig(!showConfig)}
+              data-testid="aip-toggle-config"
+              aria-expanded={showConfig}
               className="text-[0.71875rem] px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-colors uppercase tracking-wider"
             >
               {showConfig ? tx(lang, 'aip.hideConfig') : tx(lang, 'aip.showConfig')}
@@ -930,6 +945,24 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
                 <span data-testid="aip-remember">{tx(lang, 'aip.remember')}</span>
               </label>
 
+              {onAutoRunPrefChange && (
+                <label className="flex items-start gap-1.5 cursor-pointer text-[0.71875rem] text-gray-600" data-testid="aip-autorun">
+                  <input
+                    type="checkbox"
+                    checked={autoRunPref}
+                    onChange={e => onAutoRunPrefChange(e.target.checked)}
+                    aria-describedby="aip-autorun-note"
+                    className="accent-academic-gold cursor-pointer mt-px"
+                  />
+                  <span>
+                    <b>{tx(lang, 'aip.autorun')}</b>
+                    <span id="aip-autorun-note" data-testid="aip-autorun-note" className="block text-gray-500">
+                      {tx(lang, autoRunPref ? 'aip.autorun.on' : 'aip.autorun.off')}
+                    </span>
+                  </span>
+                </label>
+              )}
+
               <label
                 className={`flex items-start gap-1.5 text-[0.71875rem] ${evidence ? 'cursor-pointer text-gray-600' : 'text-gray-500'}`}
                 title={tx(lang, 'aia.grounded.note')}
@@ -992,6 +1025,20 @@ const AIAnalysisPanel: React.FC<AIAnalysisPanelProps> = ({
       {/* Results */}
       {results.length > 0 && (
         <div className="p-6">
+          {stale && !isAnalyzing && (
+            <div role="status" data-testid="aip-stale" className="mb-5 flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-[0.75rem] text-amber-900">
+              <span className="flex-1 min-w-[12rem]">{tx(lang, 'aip.stale')}</span>
+              <button
+                type="button"
+                onClick={runAnalysis}
+                disabled={missingProviders || missingTexts}
+                data-testid="aip-stale-run"
+                className="px-3 py-1.5 rounded bg-academic-blue text-white text-[0.75rem] font-semibold hover:bg-academic-lightBlue disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {tx(lang, 'aip.stale.run')}
+              </button>
+            </div>
+          )}
           {results.length > 1 && (
             <div className="flex flex-wrap gap-1 mb-6 border-b border-gray-200 pb-2">
               <button

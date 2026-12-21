@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ICoMa — a guided tour (video, 5 minutes)</title>
-<meta name="description" content="A five-minute video tour of ICoMa, the Intertextuality Collation Machine: entering texts, the examples, SIA, the reader, verdicts, search, visual analytics, findings and export.">
+<meta name="description" content="A five-minute video tour of ICoMa, the Intertextuality Collation Machine, narrated in English with captions in seven languages: entering texts, the examples, SIA, the reader, verdicts, search, visual analytics, findings and export.">
 <link rel="icon" href="/favicon.svg">
 <style>
 :root{--blue:#2c3e50;--gold:#7d6549;--red:#c9302c;--ink:#1f2937;--muted:#4b5563}
@@ -26,6 +26,10 @@ nav button{all:unset;display:block;width:100%;padding:7px 12px;cursor:pointer;fo
 nav button:hover,nav button:focus-visible{background:#fffbeb;outline:2px solid #b45309;outline-offset:-2px}
 nav .t{font-family:"IBM Plex Mono",ui-monospace,monospace;color:#92400e;display:inline-block;min-width:3.2em}
 a{color:#1d4ed8}
+.cc{margin:12px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.cc label{font-weight:600}
+.cc select{font:inherit;padding:5px 8px;border:1px solid #94a3b8;border-radius:6px;background:#fff;color:var(--ink)}
+.cc select:focus-visible{outline:2px solid #b45309;outline-offset:1px}
 .actions{margin:16px 0 0;display:flex;flex-wrap:wrap;gap:10px}
 .btn{display:inline-block;padding:9px 16px;border-radius:6px;background:var(--gold);color:#fff;text-decoration:none;font-weight:600;font-size:14px}
 .btn.alt{background:#fff;color:var(--blue);border:1px solid #cbd5e1}
@@ -44,19 +48,73 @@ footer{max-width:1180px;margin:0 auto;padding:16px 24px 32px;font-size:13px;colo
 <video id="v" controls preload="metadata" poster="/video/icoma-tour-poster.jpg" playsinline>
 <source src="/video/icoma-tour.mp4" type="video/mp4">
 <track kind="captions" src="/video/icoma-tour.en.vtt" srclang="en" label="English" default>
+<track kind="captions" src="/video/icoma-tour.ja.vtt" srclang="ja" label="日本語">
+<track kind="captions" src="/video/icoma-tour.zh.vtt" srclang="zh" label="中文">
+<track kind="captions" src="/video/icoma-tour.ko.vtt" srclang="ko" label="한국어">
+<track kind="captions" src="/video/icoma-tour.de.vtt" srclang="de" label="Deutsch">
+<track kind="captions" src="/video/icoma-tour.la.vtt" srclang="la" label="Latina">
+<track kind="captions" src="/video/icoma-tour.it.vtt" srclang="it" label="Italiano">
 Your browser cannot play this video. <a href="/video/icoma-tour.mp4">Download it (MP4, 15 MB)</a>.
 </video>
-<p class="note">A guided tour of ICoMa 3.14 in 4 minutes 51 seconds, in English, with captions (CC). The narration is a synthetic voice (ElevenLabs). The texts shown are the openly licensed examples of the app.</p>
-<div class="actions"><a class="btn" href="/">Open ICoMa</a><a class="btn alt" href="/video/icoma-tour.mp4" download>Download the video (MP4)</a><a class="btn alt" href="/video/icoma-tour.en.vtt" download>Captions (WebVTT)</a></div>
+<div class="cc"><label for="cc" id="cc-label">Captions and transcript</label> <select id="cc"><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option><option value="zh" lang="zh">中文</option><option value="ko" lang="ko">한국어</option><option value="de" lang="de">Deutsch</option><option value="la" lang="la">Latina</option><option value="it" lang="it">Italiano</option></select></div>
+<p class="note" id="note">A guided tour of ICoMa 3.14 in 4 minutes 51 seconds. The narration is in English (a synthetic voice, ElevenLabs); the captions (CC) and the transcript can be read in seven languages, the six others translated from the English transcript. The texts shown are the openly licensed examples of the app.</p>
+<div class="actions"><a class="btn" href="/" id="a-open">Open ICoMa</a><a class="btn alt" href="/video/icoma-tour.mp4" download id="a-mp4">Download the video (MP4)</a><a class="btn alt" href="/video/icoma-tour.en.vtt" download id="a-vtt">Captions (WebVTT)</a></div>
 </div>
 <nav aria-labelledby="chap"><h2 id="chap">Chapters</h2><ol><li><button type="button" data-t="0.0"><span class="t">0:00</span> Introduction</button></li><li><button type="button" data-t="20.9"><span class="t">0:20</span> Entering two texts</button></li><li><button type="button" data-t="41.6"><span class="t">0:41</span> Examples in nine languages</button></li><li><button type="button" data-t="66.7"><span class="t">1:06</span> Sources and verse references</button></li><li><button type="button" data-t="82.2"><span class="t">1:22</span> What are you comparing? SIA</button></li><li><button type="button" data-t="106.2"><span class="t">1:46</span> The results</button></li><li><button type="button" data-t="119.9"><span class="t">1:59</span> Correspondences learned from the texts</button></li><li><button type="button" data-t="140.9"><span class="t">2:20</span> Alignment flow</button></li><li><button type="button" data-t="154.0"><span class="t">2:33</span> The parallel reader</button></li><li><button type="button" data-t="170.8"><span class="t">2:50</span> Inspecting a parallel</button></li><li><button type="button" data-t="180.5"><span class="t">3:00</span> Verdicts and notes</button></li><li><button type="button" data-t="196.0"><span class="t">3:16</span> Search and concordance</button></li><li><button type="button" data-t="210.9"><span class="t">3:30</span> Right to left: Kings and Chronicles</button></li><li><button type="button" data-t="228.4"><span class="t">3:48</span> Visual analytics</button></li><li><button type="button" data-t="239.4"><span class="t">3:59</span> Findings and the index locorum</button></li><li><button type="button" data-t="252.3"><span class="t">4:12</span> Export</button></li><li><button type="button" data-t="270.1"><span class="t">4:30</span> Help, languages and History</button></li><li><button type="button" data-t="280.3"><span class="t">4:40</span> Where to find ICoMa</button></li></ol></nav>
 </div>
-<section aria-labelledby="tr"><h2 id="tr">Transcript</h2><h3>Introduction</h3><p>This is ICoMa, the Intertextuality Collation Machine. It finds where two texts share their wording: quotations, allusions, revisions and translations, in any language and script. The comparison runs entirely in your browser; your texts are not uploaded.</p><h3>Entering two texts</h3><p>The page has two text boxes. Put one text in witness alpha, on the left, and the other in witness beta. You can type, paste, or drop files: plain text, Word, OpenDocument, or TEI XML. Two files dropped together fill both boxes.</p><h3>Examples in nine languages</h3><p>The quickest way to start is the Example menu. It holds ten complete texts in nine languages, Coptic, Greek, English, Hebrew, Syriac, Latin, French, Chinese and Japanese, and ten short samples. Let us open the Chinese pair: the Gospel of Mark in the Union Version, once in literary Chinese and once in Mandarin.</p><h3>Sources and verse references</h3><p>Each complete text names its sources and its licence. Every line opens with a verse reference. ICoMa reads these references as citations: it shows them as verse numbers, and leaves them out of the comparison.</p><h3>What are you comparing? SIA</h3><p>On the right, say what you are comparing: quotations and allusions, versions of one text, near-identical copies, or very long texts. The default method, SIA, weighs every shared word by its rarity, and reports an alignment only when chance cannot explain it. Then press Run, or Ctrl+Enter.</p><h3>The results</h3><p>A few seconds later, the results: eight hundred and thirty alignments, covering seventy percent of the two texts. The note below the figures says how many of them passed the test of significance.</p><h3>Correspondences learned from the texts</h3><p>SIA also learns which words correspond, from the two texts alone. Here it finds the classic contrasts of the two registers: the literary and the colloquial word for &#x27;to say&#x27; (曰 ~ 說), the old and the new possessive particle (之 ~ 的), the old and the new word for &#x27;you&#x27; (爾 ~ 你). No dictionary was involved.</p><h3>Alignment flow</h3><p>The alignment flow joins every passage of alpha to its parallel in beta. Ribbons that run straight keep the same order; ribbons that cross show passages that were moved.</p><h3>The parallel reader</h3><p>In the Reader, the words of each parallel are shaded, darker where the agreement is closer. Select a parallel, and it is marked in both texts. The arrow keys step to the next one, and the bar gives its place by chapter and verse.</p><h3>Inspecting a parallel</h3><p>Inspect shows the parallel word by word: words that agree, spellings that differ, and words that only one witness has.</p><h3>Verdicts and notes</h3><p>Record your judgement as you read. Y accepts a parallel, U marks it as uncertain, and N rejects it. Verdicts and notes are kept in your browser, can be filtered, and go into every export.</p><h3>Search and concordance</h3><p>The search box looks in both texts at once: a word, a phrase, a wildcard, or a reference such as 1:3. The concordance lists every occurrence in its context, with its place.</p><h3>Right to left: Kings and Chronicles</h3><p>Right-to-left scripts run right to left. Here is the Hebrew Bible: First Kings against Second Chronicles. The Chronicler retold the history of the kings, often word for word, and each shared passage is cited by chapter and verse.</p><h3>Visual analytics</h3><p>Visual analytics give the overview: where the parallels lie in each text, how the two orders relate, and how much of each witness is covered.</p><h3>Findings and the index locorum</h3><p>Findings collects the index locorum, every parallel by its reference in either witness, together with transpositions, material unique to each witness, and recurring formulae.</p><h3>Export</h3><p>Export what you need: reports in seven languages, as PDF, Word, HTML, LaTeX or Markdown; tables for Excel and CSV; a TEI edition; and a research package that reopens the whole comparison later.</p><h3>Help, languages and History</h3><p>Every question mark opens help in place. The interface speaks seven languages, and the History keeps your recent comparisons in this browser.</p><h3>Where to find ICoMa</h3><p>ICoMa is free to use, at i-co-ma.vercel.app. Thank you for watching.</p></section>
+<section aria-labelledby="tr" id="transcript"><h2 id="tr">Transcript</h2><h3>Introduction</h3><p>This is ICoMa, the Intertextuality Collation Machine. It finds where two texts share their wording: quotations, allusions, revisions and translations, in any language and script. The comparison runs entirely in your browser; your texts are not uploaded.</p><h3>Entering two texts</h3><p>The page has two text boxes. Put one text in witness alpha, on the left, and the other in witness beta. You can type, paste, or drop files: plain text, Word, OpenDocument, or TEI XML. Two files dropped together fill both boxes.</p><h3>Examples in nine languages</h3><p>The quickest way to start is the Example menu. It holds ten complete texts in nine languages, Coptic, Greek, English, Hebrew, Syriac, Latin, French, Chinese and Japanese, and ten short samples. Let us open the Chinese pair: the Gospel of Mark in the Union Version, once in literary Chinese and once in Mandarin.</p><h3>Sources and verse references</h3><p>Each complete text names its sources and its licence. Every line opens with a verse reference. ICoMa reads these references as citations: it shows them as verse numbers, and leaves them out of the comparison.</p><h3>What are you comparing? SIA</h3><p>On the right, say what you are comparing: quotations and allusions, versions of one text, near-identical copies, or very long texts. The default method, SIA, weighs every shared word by its rarity, and reports an alignment only when chance cannot explain it. Then press Run, or Ctrl+Enter.</p><h3>The results</h3><p>A few seconds later, the results: eight hundred and thirty alignments, covering seventy percent of the two texts. The note below the figures says how many of them passed the test of significance.</p><h3>Correspondences learned from the texts</h3><p>SIA also learns which words correspond, from the two texts alone. Here it finds the classic contrasts of the two registers: the literary and the colloquial word for &#x27;to say&#x27; (曰 ~ 說), the old and the new possessive particle (之 ~ 的), the old and the new word for &#x27;you&#x27; (爾 ~ 你). No dictionary was involved.</p><h3>Alignment flow</h3><p>The alignment flow joins every passage of alpha to its parallel in beta. Ribbons that run straight keep the same order; ribbons that cross show passages that were moved.</p><h3>The parallel reader</h3><p>In the Reader, the words of each parallel are shaded, darker where the agreement is closer. Select a parallel, and it is marked in both texts. The arrow keys step to the next one, and the bar gives its place by chapter and verse.</p><h3>Inspecting a parallel</h3><p>Inspect shows the parallel word by word: words that agree, spellings that differ, and words that only one witness has.</p><h3>Verdicts and notes</h3><p>Record your judgement as you read. Y accepts a parallel, U marks it as uncertain, and N rejects it. Verdicts and notes are kept in your browser, can be filtered, and go into every export.</p><h3>Search and concordance</h3><p>The search box looks in both texts at once: a word, a phrase, a wildcard, or a reference such as 1:3. The concordance lists every occurrence in its context, with its place.</p><h3>Right to left: Kings and Chronicles</h3><p>Right-to-left scripts run right to left. Here is the Hebrew Bible: First Kings against Second Chronicles. The Chronicler retold the history of the kings, often word for word, and each shared passage is cited by chapter and verse.</p><h3>Visual analytics</h3><p>Visual analytics give the overview: where the parallels lie in each text, how the two orders relate, and how much of each witness is covered.</p><h3>Findings and the index locorum</h3><p>Findings collects the index locorum, every parallel by its reference in either witness, together with transpositions, material unique to each witness, and recurring formulae.</p><h3>Export</h3><p>Export what you need: reports in seven languages, as PDF, Word, HTML, LaTeX or Markdown; tables for Excel and CSV; a TEI edition; and a research package that reopens the whole comparison later.</p><h3>Help, languages and History</h3><p>Every question mark opens help in place. The interface speaks seven languages, and the History keeps your recent comparisons in this browser.</p><h3>Where to find ICoMa</h3><p>ICoMa is free to use, at i-co-ma.vercel.app. Thank you for watching.</p></section>
 </main>
-<footer>ICoMa is free to use under CC BY 4.0 · <a href="https://github.com/somiyagawa/ICoMa-">GitHub</a> · <a href="https://github.com/somiyagawa/ICoMa-/blob/main/docs/examples.md">sources and licences of the examples</a></footer>
+<footer><span id="f-licence">ICoMa is free to use under CC BY 4.0</span> · <a href="https://github.com/somiyagawa/ICoMa-">GitHub</a> · <a href="https://github.com/somiyagawa/ICoMa-/blob/main/docs/examples.md" id="f-sources">sources and licences of the examples</a></footer>
 <script>
 const v=document.getElementById('v');
 document.querySelectorAll('nav button[data-t]').forEach(b=>b.addEventListener('click',()=>{v.currentTime=parseFloat(b.dataset.t);v.play().catch(()=>{});v.focus();}));
+// Captions, chapters and transcript in the interface language of ICoMa (?lang=, else the language chosen in the app,
+// else the browser's); the narration stays English. Strings and cues: /video/icoma-tour.i18n.json.
+(function(){
+  const LANGS=['en','ja','zh','ko','de','la','it'];
+  const sel=document.getElementById('cc');
+  const nav=[...document.querySelectorAll('nav button[data-t]')];
+  const tr=document.getElementById('transcript');
+  const orig={title:document.title,tr:tr.innerHTML,nav:nav.map(b=>b.lastChild.textContent),
+    ids:Object.fromEntries(['cc-label','note','a-open','a-mp4','a-vtt','tr','chap','f-licence','f-sources'].map(id=>[id,document.getElementById(id).textContent]))};
+  let data=null,cur='en';
+  const pick=()=>{
+    try{const q=new URLSearchParams(location.search).get('lang');if(q&&LANGS.includes(q))return q;}catch(e){}
+    try{const s=localStorage.getItem('icoma-lang');if(s&&LANGS.includes(s))return s;}catch(e){}
+    for(const p of (navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language])){const b=(p||'').toLowerCase().split('-')[0];if(LANGS.includes(b))return b;}
+    return 'en';
+  };
+  const showTrack=l=>{for(const t of v.textTracks)t.mode=t.language===l?'showing':'disabled';};
+  const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const secs=ts=>{const m=ts.split(/[:.]/).map(Number);return m[0]*3600+m[1]*60+m[2]+m[3]/1000;};
+  const texts=l=>{
+    if(l==='en'||!data){document.title=orig.title;tr.innerHTML=orig.tr;nav.forEach((b,i)=>b.lastChild.textContent=orig.nav[i]);
+      for(const[id,t]of Object.entries(orig.ids))document.getElementById(id).textContent=t;return;}
+    const u=k=>data.ui[k][l];
+    document.title=u('title');
+    const set={'cc-label':u('cc'),note:u('note'),'a-open':u('open'),'a-mp4':u('download'),'a-vtt':u('vtt'),tr:u('transcript'),chap:u('chapters'),'f-licence':u('licence'),'f-sources':u('sources')};
+    for(const[id,t]of Object.entries(set))document.getElementById(id).textContent=t;
+    nav.forEach((b,i)=>b.lastChild.textContent=' '+data.chapters[i][l]);
+    const joiner=(l==='ja'||l==='zh')?'':' ';
+    const parts=data.chapters.map((c,i)=>{const end=i+1<data.chapters.length?data.chapters[i+1].t:1e9;
+      const p=data.cues.filter(q=>{const a=secs(q.start);return a>=c.t&&a<end;}).map(q=>q[l]).join(joiner);
+      return '<h3>'+esc(c[l])+'</h3><p>'+esc(p)+'</p>';});
+    tr.innerHTML='<h2 id="tr">'+esc(u('transcript'))+'</h2>'+parts.join('');
+  };
+  const apply=(l,fromTrack)=>{
+    cur=l;sel.value=l;document.documentElement.lang=l;
+    const a=document.getElementById('a-vtt');a.href='/video/icoma-tour.'+l+'.vtt';
+    if(!fromTrack)showTrack(l);
+    texts(l);
+  };
+  sel.addEventListener('change',()=>{apply(sel.value,false);
+    try{const url=new URL(location.href);url.searchParams.set('lang',sel.value);history.replaceState(null,'',url);}catch(e){}});
+  // a language chosen in the player's own captions menu is followed by the page
+  v.textTracks.addEventListener('change',()=>{const on=[...v.textTracks].find(t=>t.mode==='showing');if(on&&on.language!==cur&&LANGS.includes(on.language))apply(on.language,true);});
+  const first=pick();
+  apply(first,false);
+  fetch('/video/icoma-tour.i18n.json').then(r=>r.ok?r.json():null).then(d=>{if(d){data=d;texts(cur);}}).catch(()=>{});
+})();
 </script>
 </body>
 </html>
