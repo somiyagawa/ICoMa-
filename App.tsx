@@ -50,6 +50,7 @@ import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useLang, useTx } from './services/uiLang';
 import { setChartLang } from './components/chartTheme';
 import { buildRefIndex, labelTokenMask } from './services/refs';
+import { buildMatchFilter, looksLikePlace } from './services/matchFilter';
 import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
 import { WorkspaceProvider, type Workspace } from './services/workspace';
 import { ownName, witnessName } from './services/witnessName';
@@ -916,32 +917,6 @@ const App: React.FC = () => {
     return figures;
   }, []);
 
-  // Only a review filter makes the list depend on the reviews (a verdict must not recompute the findings)
-  const reviewsForFilter = reviewFilter === 'all' ? null : reviews;
-  const sortedMatches = useMemo(() => {
-    if (!result) return [];
-    let list = [...result.matches];
-    if (simFilter === 'exact') list = list.filter(m => m.similarity >= 95);
-    else if (simFilter === 'high') list = list.filter(m => m.similarity >= 80 && m.similarity < 95);
-    else if (simFilter === 'low') list = list.filter(m => m.similarity < 80);
-
-    const q = matchSearch.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        m => m.sourcePhrase.toLowerCase().includes(q) || m.targetPhrase.toLowerCase().includes(q)
-      );
-    }
-    if (reviewFilter !== 'all' && reviewsForFilter) list = list.filter(m => passesReview(m, reviewsForFilter, reviewFilter));
-
-    if (sortBy === 'similarity') list.sort((a, b) => b.similarity - a.similarity);
-    else if (sortBy === 'source') list.sort((a, b) => a.sourcePosition - b.sourcePosition);
-    else if (sortBy === 'target') list.sort((a, b) => a.targetPosition - b.targetPosition);
-    else if (sortBy === 'length') list.sort((a, b) => (b.length || 0) - (a.length || 0) || b.similarity - a.similarity);
-    else if (sortBy === 'evalue') list.sort((a, b) => (a.evalue ?? Infinity) - (b.evalue ?? Infinity) || b.similarity - a.similarity);
-
-    return list;
-  }, [result, simFilter, matchSearch, sortBy, reviewFilter, reviewsForFilter]);
-
   // ── Review and references ─────────────────────────────────────────────────
   // A new result: remember the texts it was computed from (for line references) and
   // load the reviews stored for this pair of witnesses.
@@ -1019,6 +994,34 @@ const App: React.FC = () => {
   }, [reviews]);
   const refA = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.a, result.tokensA) : null), [result]);
   const refB = useMemo(() => (result ? buildRefIndex(resultTextsRef.current.b, result.tokensB) : null), [result]);
+  /** The filter of the matches: words (case and diacritics ignored) or a place (1:3, l. 12, β 31). */
+  const matchFilter = useMemo(
+    () => (result ? buildMatchFilter(matchSearch, refA, refB, result.tokensA.length, result.tokensB.length) : null),
+    [result, matchSearch, refA, refB]
+  );
+  /** Matches that pass the filter of the matches alone (for its note). */
+  const matchFilterCount = useMemo(() => (result && matchFilter ? result.matches.reduce((n, m) => n + (matchFilter.test(m) ? 1 : 0), 0) : 0), [result, matchFilter]);
+  // Only a review filter makes the list depend on the reviews (a verdict must not recompute the findings)
+  const reviewsForFilter = reviewFilter === 'all' ? null : reviews;
+  const sortedMatches = useMemo(() => {
+    if (!result) return [];
+    let list = [...result.matches];
+    if (simFilter === 'exact') list = list.filter(m => m.similarity >= 95);
+    else if (simFilter === 'high') list = list.filter(m => m.similarity >= 80 && m.similarity < 95);
+    else if (simFilter === 'low') list = list.filter(m => m.similarity < 80);
+
+    if (matchFilter) list = list.filter(m => matchFilter.test(m));
+    if (reviewFilter !== 'all' && reviewsForFilter) list = list.filter(m => passesReview(m, reviewsForFilter, reviewFilter));
+
+    if (sortBy === 'similarity') list.sort((a, b) => b.similarity - a.similarity);
+    else if (sortBy === 'source') list.sort((a, b) => a.sourcePosition - b.sourcePosition);
+    else if (sortBy === 'target') list.sort((a, b) => a.targetPosition - b.targetPosition);
+    else if (sortBy === 'length') list.sort((a, b) => (b.length || 0) - (a.length || 0) || b.similarity - a.similarity);
+    else if (sortBy === 'evalue') list.sort((a, b) => (a.evalue ?? Infinity) - (b.evalue ?? Infinity) || b.similarity - a.similarity);
+
+    return list;
+  }, [result, simFilter, matchFilter, sortBy, reviewFilter, reviewsForFilter]);
+
   /** The labels a witness cites by are words of this result (earlier versions; "collate as text"). */
   const labelsAreTokens = useMemo(
     () => ({
@@ -2593,20 +2596,23 @@ const App: React.FC = () => {
                       onChange={e => setMatchSearch(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Escape') { setMatchSearch(''); (e.target as HTMLInputElement).blur(); } }}
                       placeholder={`${tx(lang, 'ui.filter')}  /`}
-                      aria-label={tx(lang, 'ui.filter')}
+                      aria-label={tx(lang, 'flt.label')}
+                      aria-describedby="match-filter-hint"
+                      title={tx(lang, 'flt.hint')}
                       data-testid="match-filter"
                       className="w-full pl-7 pr-6 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-md focus:bg-white focus:border-academic-blue focus:outline-none"
                     />
-                    <svg className="w-3.5 h-3.5 text-gray-500 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <span id="match-filter-hint" className="sr-only">{tx(lang, 'flt.hint')}</span>
+                    <svg className="w-3.5 h-3.5 text-gray-500 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
                     {matchSearch && (
-                      <button onClick={() => setMatchSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 text-xs">✕</button>
+                      <button type="button" onClick={() => { setMatchSearch(''); filterInputRef.current?.focus(); }} aria-label={tx(lang, 'flt.clear')} title={tx(lang, 'flt.clear')} data-testid="match-filter-clear" className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 text-xs">✕</button>
                     )}
                   </div>
 
                   {/* Similarity Tier Chips */}
-                  <div className="flex items-center gap-1 text-[0.71875rem]">
+                  <div className="flex items-center gap-1 text-[0.71875rem]" role="group" aria-label={tx(lang, 'flt.band')}>
                     {([
                       { id: 'all', label: tx(lang, 'ui.all') },
                       { id: 'exact', label: '95%+' },
@@ -2615,7 +2621,9 @@ const App: React.FC = () => {
                     ] as const).map(tier => (
                       <button
                         key={tier.id}
+                        type="button"
                         onClick={() => setSimFilter(tier.id)}
+                        aria-pressed={simFilter === tier.id}
                         className={`px-2 py-1 rounded border font-mono font-semibold transition-colors ${
                           simFilter === tier.id
                             ? 'bg-academic-gold text-white border-academic-gold'
@@ -2672,11 +2680,30 @@ const App: React.FC = () => {
                     </span>
                   )}
 
-                  <span className="text-[0.71875rem] font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded" data-testid="match-count">
-                    {sortedMatches.length} / {result.matches.length}
+                  <span
+                    className="text-[0.71875rem] font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded"
+                    data-testid="match-count"
+                    title={tx(lang, 'flt.count', { n: fmtInt(lang, sortedMatches.length), total: fmtInt(lang, result.matches.length) })}
+                  >
+                    <span aria-hidden="true">{sortedMatches.length} / {result.matches.length}</span>
+                    <span className="sr-only">{tx(lang, 'flt.count', { n: fmtInt(lang, sortedMatches.length), total: fmtInt(lang, result.matches.length) })}</span>
                   </span>
                 </div>
               </div>
+
+              {/* What the filter of the matches found: wording, a place, or both */}
+              {matchFilter && (
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 -mt-1 text-[0.75rem] text-slate-700 font-sans" role="status" data-testid="match-filter-note">
+                  <span className="min-w-0 break-words">
+                    {(() => {
+                      const p = matchFilter.places.map(x => `${x.side === 'A' ? 'α' : 'β'} ${x.label}`).join(' · ');
+                      const v = { q: matchFilter.query, p, n: fmtInt(lang, matchFilterCount), total: fmtInt(lang, result.matches.length) };
+                      return tx(lang, !p ? 'flt.note.words' : matchFilter.words ? 'flt.note.both' : 'flt.note.place', v);
+                    })()}
+                    {matchFilter.places.length === 0 && looksLikePlace(matchFilter.query) && <span className="text-slate-600" data-testid="match-filter-noplace"> · {tx(lang, 'flt.noPlace')}</span>}
+                  </span>
+                </div>
+              )}
 
               {/* Match Stepper Bar (when a match is selected or quick-step) */}
               {selectedMatch && (
@@ -2801,7 +2828,21 @@ const App: React.FC = () => {
                       emptyHint={
                         <div className="h-full flex flex-col items-center justify-center text-gray-500 py-20 px-8 text-center">
                           <p className="text-xs uppercase font-bold tracking-widest">{t(lang, 'No Matches Detected')}</p>
-                          <p className="text-[0.75rem] mt-1">{matchSearch || simFilter !== 'all' ? 'Try clearing your active search or similarity filter.' : t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                          {matchSearch.trim() || simFilter !== 'all' || reviewFilter !== 'all' ? (
+                            <>
+                              <p className="text-[0.75rem] mt-1">{tx(lang, 'flt.empty')}</p>
+                              <button
+                                type="button"
+                                onClick={() => { setMatchSearch(''); setSimFilter('all'); setReviewFilter('all'); }}
+                                data-testid="match-filter-clear-all"
+                                className="mt-2 px-2.5 py-1 rounded border border-gray-300 bg-white text-[0.75rem] font-semibold text-slate-700 hover:border-academic-blue hover:text-academic-blue"
+                              >
+                                {tx(lang, 'flt.clearAll')}
+                              </button>
+                            </>
+                          ) : (
+                            <p className="text-[0.75rem] mt-1">{t(lang, 'Try lowering the threshold or increasing window size.')}</p>
+                          )}
                         </div>
                       }
                     />
@@ -3018,6 +3059,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.2 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The filter of the matches finds words as the reader’s search does</strong>: case and diacritics are ignored (θεου finds Θεοῦ, ⲛⲟⲩⲧⲉ finds the word with a stroke), and in Chinese and Japanese the spaces between characters do not count. Until now it compared the letters as written, so a word typed without its accents found nothing.</li>
+                  <li><strong>It also finds places</strong>, written as the cards cite them: a verse (<em>1:3</em>), a chapter (<em>3</em>), a span (<em>1:3–5</em>), a line (<em>l. 12</em>); <em>α</em> or <em>β</em> before a place looks in that witness only (<em>β 3:16</em>; <em>β 31</em> is β’s 31st word where β has no lines). The gallery, the table, the findings and exports then show the parallels of that place.</li>
+                  <li>A line under the toolbar says what the filter looked for and how many matches pass it, and that a place exists in neither witness; when nothing passes, the gallery says so in your language and offers <em>Clear all filters</em>.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.1 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

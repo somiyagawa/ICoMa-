@@ -35,6 +35,10 @@ const ASCII = /^[\x00-\x7f]*$/;
 /** Lower-cased and stripped of diacritics (plain ASCII needs only the first). */
 const foldForm = (s: string) => (ASCII.test(s) ? s.toLowerCase() : normalizeKey(s.toLowerCase(), { marks: true }));
 
+/** A phrase or query folded as the default search folds words (case and diacritics ignored, NFC),
+ *  white space made single: for the filter of the matches, which looks inside their wording. */
+export const foldText = (s: string) => foldForm(s.normalize('NFC')).replace(/\s+/g, ' ').trim();
+
 /** Case- and diacritic-folded forms of a witness's tokens (computed once per result). */
 export function foldedForms(tokens: readonly Token[]): string[] {
   let f = foldCache.get(tokens);

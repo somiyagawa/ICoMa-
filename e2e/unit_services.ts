@@ -18,6 +18,7 @@ import { clipWitness } from '../components/chartTheme';
 import { buildPassages } from '../services/insights';
 import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
+import { buildMatchFilter, looksLikePlace } from '../services/matchFilter';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
 import { execSiaJob, orderByStartDiagonal, siaContext, siaContextData, siaContextFrom, type SiaContext, type SiaJob, type SiaJobResult, type SiaPool } from '../services/sia';
@@ -604,6 +605,56 @@ const pseudo = (seed: number) => {
     }
   }
   eq('sia-neighbour-lookup', [same, total > 1000], [total, true]);
+}
+
+// ── the filter of the matches: places and wording (3.14.2) ──
+{
+  const psA = '1:1 beatus vir qui non abiit\n1:2 sed in lege domini voluntas eius\n1:3 et erit tamquam lignum\n2:1 quare fremuerunt gentes\n2:2 astiterunt reges terrae\n2:3 dirumpamus vincula eorum\n12 verbum\n12a et alterum\n12b et tertium';
+  const { tokens: tA } = dropLabelTokens(psA.normalize('NFC'), tokenize(psA));
+  const rA = buildRefIndex(psA, tA)!;
+  const words = (rs: [number, number][]) => rs.map(([a, b]) => tA.slice(a, b).map(t => t.text).join(' '));
+  eq('place-label', words(rA.ranges('1:2')), ['sed in lege domini voluntas eius']);
+  eq('place-chapter', [rA.ranges('2'), rA.span(rA.ranges('2')[0][0], rA.ranges('2')[0][1] - rA.ranges('2')[0][0])], [[[15, 24]], '2:1–3']);
+  eq('place-span', [words(rA.ranges('1:2–3')), words(rA.ranges('1:3-2:1')), words(rA.ranges('1–2')).length], [['sed in lege domini voluntas eius et erit tamquam lignum'], ['et erit tamquam lignum quare fremuerunt gentes'], 1]);
+  eq('place-verse-parts', words(rA.ranges('12')), ['verbum et alterum et tertium']);
+  eq('place-none', [rA.ranges('3'), rA.ranges('ⲛⲟⲩⲧⲉ'), rA.ranges(''), rA.ranges('1:2–1:1')], [[], [], [], []]);
+  const lines = 'In principio erat verbum\net verbum erat apud deum\n\net omnia per ipsum facta sunt';
+  const tL = tokenize(lines);
+  const rL = buildRefIndex(lines, tL)!;
+  eq('place-lines', [rL.kind, rL.ranges('l. 2'), rL.ranges('2'), rL.ranges('ll. 1–2'), rL.ranges('l. 3'), rL.ranges('l. 4'), rL.ranges('9')], ['line', [[4, 9]], [[4, 9]], [[0, 9]], [], [[9, 15]], []]);
+  const mm = (sp: number, len: number, tp: number, tl: number, a: string, b: string) => ({ sourceIndex: 0, targetIndex: 0, sourcePhrase: a, targetPhrase: b, similarity: 90, sourcePosition: sp, targetPosition: tp, length: len, targetLength: tl }) as Match;
+  const ms = [mm(6, 3, 0, 3, 'sed in lege', 'In principio erat'), mm(15, 3, 9, 3, 'quare fremuerunt gentes', 'et omnia per'), mm(26, 1, 30, 2, 'Θεὸς', 'ϩⲛ̄ ⲧⲉϩⲟⲩⲉⲓⲧⲉ')];
+  const pass = (q: string) => {
+    const f = buildMatchFilter(q, rA, rL, tA.length, tL.length);
+    return f ? ms.map((m, i) => (f.test(m) ? i : -1)).filter(i => i >= 0) : null;
+  };
+  eq('filter-words-folded', [pass('LEGE'), pass('θεος'), pass('ϩⲛ ⲧⲉϩ'), pass('  in   lege '), pass('nothing')], [[0], [2], [2], [0], []]);
+  eq('filter-place', [pass('1:2'), pass('2'), pass('α 2'), pass('β 2'), pass('β l. 3'), pass('β l. 4'), pass('12'), pass('1:1–1:2')], [[0], [1], [1], [], [], [1], [2], [0]]);
+  eq('filter-empty', pass('   '), null);
+  {
+    const zh = [mm(0, 4, 0, 4, '基 督 福 音', '基督福音的'), mm(4, 2, 4, 2, 'in principio', 'in  principio')];
+    const f = buildMatchFilter('督福', null, null, 9, 9)!;
+    const g = buildMatchFilter('督 福', null, null, 9, 9)!;
+    const h = buildMatchFilter('inprincipio', null, null, 9, 9)!;
+    eq('filter-cjk-spaces', [zh.map(m => f.test(m)), zh.map(m => g.test(m)), zh.map(m => h.test(m))], [[true, false], [true, false], [false, false]]);
+  }
+  {
+    const f = buildMatchFilter('2', rA, rL, tA.length, tL.length)!;
+    eq('filter-places-shown', [f.words, f.places.map(p => [p.side, p.label])], ['2', [['A', '2:1–3'], ['B', 'l. 2']]]);
+    const g = buildMatchFilter('α 1:2', rA, rL, tA.length, tL.length)!;
+    eq('filter-siglum-place-only', [g.words, g.places.map(p => [p.side, p.label])], ['', [['A', '1:2']]]);
+  }
+  // a witness without lines is cited by word numbers with its siglum, as on the cards
+  const para = 'in principio erat verbum et verbum erat apud deum';
+  const tP = tokenize(para);
+  const wp = (q: string) => {
+    const f = buildMatchFilter(q, null, buildRefIndex(para, tP), 3, tP.length)!;
+    return [f.places.map(p => [p.side, p.label, p.ranges]), f.test(mm(0, 1, 2, 2, 'x', 'y'))];
+  };
+  eq('filter-word-numbers', [wp('β 3'), wp('β 4–5'), wp('β 40'), wp('3')], [[[['B', '3', [[2, 3]]]], true], [[['B', '4–5', [[3, 5]]]], true], [[], false], [[], false]]);
+  // a Greek word that begins with α or β is a word, not a siglum
+  eq('filter-greek-not-siglum', buildMatchFilter('αρχη', rA, rL, 9, 9)!.places.length + (buildMatchFilter('αρχη', rA, rL, 9, 9)!.words === 'αρχη' ? 0 : 1), 0);
+  eq('looks-like-place', ['1:3', '3', '1:3–5', 'l. 12', 'β 31', 'Ps 26.4', '§ 5', 'verbum', 'αρχη', 'in principio'].map(looksLikePlace), [true, true, true, true, true, true, true, false, false, false]);
 }
 
 // ── why a collation failed: what the reader is told to do (3.13.2) ──

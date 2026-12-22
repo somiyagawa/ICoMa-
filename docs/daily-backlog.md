@@ -23,6 +23,12 @@ work, not by ease.
   diff view, the synopsis and the printed reports with Hebrew, Arabic and Syriac witnesses
   (base direction of each quotation, alignment of the columns).
 
+- **Filter of the matches** (3.14.2): a place typed in the filter could also take the reader there (scroll α and β
+  to it), and the command palette could offer "Filter by 1:3" when what is typed reads as a place; the filter is not
+  kept in the link to a comparison. The export's scope note ("filtered: search \"1:3\"") is English in reports of
+  every language.
+- **Gallery header on phones**: in German at 390 px the header of the match gallery cuts “VOLLBILD” off at the right
+  (title, count, help, zoom and full screen on one line); let it wrap.
 - **Concordance of β without lines** cites β's occurrences by word number (“#7”): write “β 7” or the
   word number with its context, consistent with the cards (3.13.5).
 - **Concordance CSV**: record the query's options (exact form or normalised as collated with its
@@ -168,6 +174,10 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.2 (2026-12-22): the filter of the matches finds words as the reader's search does (case and diacritics
+  ignored, CJK spaces) and places as the cards cite them (1:3, a chapter, 1:3–5, l. 12, α/β before a place,
+  β 31 for word numbers); a note under the toolbar; the empty gallery in seven languages with Clear all filters;
+  a11y of the field, chips and count (`e2e/ui_r27_match_filter.py`, 50 checks; unit 150).
 - 3.14.1 (2026-12-21): the author's answers of 2026-12-21 — the AI analysis sent only by the button unless
   “Run again after each collation” is ticked (off, remembered; a notice with Run again when the collation is newer;
   help in seven languages); the video tour's captions, chapters and transcript in the seven interface languages

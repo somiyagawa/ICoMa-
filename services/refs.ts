@@ -24,6 +24,34 @@ export interface RefIndex {
   openings: ReadonlyMap<number, string>;
   /** First tokens of the lines that bear this label ("1:3", "§ 5"; several when labels repeat). */
   locate(label: string): number[];
+  /** The tokens that stand at a place, as half-open ranges [from, to) in text order (empty when
+   *  the witness has no such place). A place is written as the cards cite it: a label ("1:3"),
+   *  a chapter of labels ("3" for 3:1, 3:2 …; "12" also takes 12a, 12b), a span ("1:3–5",
+   *  "3–4", "1:3–2:4"); in a witness cited by lines, a line ("l. 12", "12") or lines ("ll. 3–5"). */
+  ranges(place: string): [number, number][];
+}
+
+/** Ranges sorted and joined where they touch or overlap. */
+function mergeRanges(rs: [number, number][]): [number, number][] {
+  rs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out: [number, number][] = [];
+  for (const r of rs) {
+    if (r[1] <= r[0]) continue;
+    const last = out[out.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else out.push([r[0], r[1]]);
+  }
+  return out;
+}
+
+/** "1:3–5" → ["1:3", "1:5"]; "3–4", "ll. 3–5" → ["3", "4"], ["ll. 3", "5"]; no span → [place]. The end
+ *  may leave out what it shares with the start (its last components only). */
+function splitSpan(place: string): [string, string?] {
+  const m = /^(.+?)\s*[–—-]\s*(.+)$/.exec(place.trim());
+  if (!m) return [place.trim()];
+  const px = m[1].split(/([.:,])/);
+  const py = m[2].split(/([.:,])/);
+  return [m[1], py.length < px.length ? px.slice(0, px.length - py.length).join('') + m[2] : m[2]];
 }
 
 const LABEL = /^\s*(?:§\s*)?[[(]?(?:[A-Za-z]{1,6}\.?\s?)?\d+[a-z]?(?:[.:,]\d+[a-z]?){0,3}[\])]?(?=[\s.)\]]|$)/;
@@ -180,6 +208,63 @@ export function buildRefIndex(rawText: string, tokens: readonly Token[]): RefInd
     if (px.length === py.length && px.length > 1 && px.slice(0, -1).join('') === py.slice(0, -1).join('')) return `${x}–${py[py.length - 1]}`;
     return `${x}–${y}`;
   };
+  // ── places → token ranges (the filter of the matches) ──
+  /** First token at or after a line's first character (tokens.length past the last). */
+  const firstTokenOfLine = (l: number) => {
+    if (l >= starts.length) return tokens.length;
+    let lo = 0;
+    let hi = tokens.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tokens[mid].start < starts[l]) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  let openAt: number[] | null = null;
+  /** A label's tokens: from the token that opens its line to the next label's. */
+  const extent = (i: number): [number, number] => {
+    if (!openAt) openAt = [...openings.keys()].sort((x, y) => x - y);
+    let lo = 0;
+    let hi = openAt.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (openAt[mid] <= i) lo = mid + 1;
+      else hi = mid;
+    }
+    return [i, lo < openAt.length ? openAt[lo] : tokens.length];
+  };
+  const one = (place: string): [number, number][] => {
+    if (useLabels) {
+      const k = labelKey(place);
+      if (!k) return [];
+      const out: [number, number][] = [];
+      for (const i of byLabel.get(k) ?? []) out.push(extent(i));
+      // a chapter ("3" → 3:1, 3:2 …) and the parts of a verse ("12" → 12a, 12b)
+      const digitEnd = /\d$/.test(k);
+      for (const [key, at] of byLabel)
+        if (key.length > k.length && key.startsWith(k) && (key[k.length] === ':' || (digitEnd && /^[a-z]$/.test(key.slice(k.length))))) for (const i of at) out.push(extent(i));
+      return mergeRanges(out);
+    }
+    const m = /^(?:ll?\.?\s*)?(\d+)$/i.exec(place.trim());
+    if (!m) return [];
+    const n = Number(m[1]);
+    if (n < 1 || n > starts.length) return [];
+    return mergeRanges([[firstTokenOfLine(n - 1), firstTokenOfLine(n)]]);
+  };
+  const ranges = (place: string): [number, number][] => {
+    const [from, to] = splitSpan(place);
+    const xs = one(from);
+    if (to === undefined || xs.length === 0) return xs;
+    const ys = one(to);
+    const out: [number, number][] = [];
+    for (const x of xs) {
+      const y = ys.find(r => r[0] >= x[0]);
+      if (y) out.push([x[0], Math.max(x[1], y[1])]);
+    }
+    return mergeRanges(out);
+  };
+
   return {
     kind: useLabels ? 'label' : 'line',
     of,
@@ -187,6 +272,7 @@ export function buildRefIndex(rawText: string, tokens: readonly Token[]): RefInd
     anchor: (i: number) => origin[lineOf(i)],
     openings,
     locate: (label: string) => byLabel.get(labelKey(label)) ?? [],
+    ranges,
   };
 }
 
