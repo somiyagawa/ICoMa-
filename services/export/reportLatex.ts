@@ -168,7 +168,7 @@ export function buildLatexReport(m: ReportModel): string {
     L.push('\\begin{longtable}{p{0.47\\textwidth} p{0.47\\textwidth}}');
     for (const s of m.synopsis) {
       L.push(
-        `\\midrule\n\\multicolumn{2}{l}{\\small\\textbf{${t('lbl.passage')} ${s.n}} \\quad α ${s.passage.sStart + 1}–${s.passage.sEnd} \\quad β ${s.passage.tStart + 1}–${s.passage.tEnd} \\quad ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)}\\,\\% \\quad ${t('lbl.agreement')} ${tex(m.fmtPct(s.agreement, 0))}${s.passage.bits !== undefined ? ` \\quad ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` \\quad ${tex(t('lbl.formulaic'))}` : ''}} \\\\*`
+        `\\midrule\n\\multicolumn{2}{l}{\\small\\textbf{${t('lbl.passage')} ${s.n}} \\quad α ${tex(m.citeA(s.passage.sStart, s.passage.sEnd))} \\quad β ${tex(m.citeB(s.passage.tStart, s.passage.tEnd))} \\quad ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)}\\,\\% \\quad ${t('lbl.agreement')} ${tex(m.fmtPct(s.agreement, 0))}${s.passage.bits !== undefined ? ` \\quad ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` \\quad ${tex(t('lbl.formulaic'))}` : ''}} \\\\*`
       );
       L.push(`{\\footnotesize\\textcolor{alpha}{α · ${tex(m.witnessA)}}}\\newline ${unitsTex(s.units, 'alpha')} & {\\footnotesize\\textcolor{beta}{β · ${tex(m.witnessB)}}}\\newline ${unitsTex(s.units, 'beta')} \\\\`);
     }
@@ -198,8 +198,8 @@ export function buildLatexReport(m: ReportModel): string {
           'l l p{3cm} r p{6.5cm}',
           [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), t('lbl.sim'), t('lbl.text')],
           trans.map(d => [
-            `${d.passage.sStart + 1}–${d.passage.sEnd}`,
-            `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+            tex(m.citeA(d.passage.sStart, d.passage.sEnd)),
+            tex(m.citeB(d.passage.tStart, d.passage.tEnd)),
             tex(driftText(m, d.drift)),
             d.passage.maxSim.toFixed(1),
             tex(tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30)),
@@ -209,9 +209,9 @@ export function buildLatexReport(m: ReportModel): string {
   );
 
   L.push(`\\section{${t('sec.unique')}}`);
-  for (const [tag, name, spans, tokens] of [
-    ['α', m.witnessA, unique.spansA, tokensA],
-    ['β', m.witnessB, unique.spansB, tokensB],
+  for (const [tag, name, spans, tokens, cite] of [
+    ['α', m.witnessA, unique.spansA, tokensA, m.citeA],
+    ['β', m.witnessB, unique.spansB, tokensB, m.citeB],
   ] as const) {
     L.push(`\\subsection*{${tag} · ${tex(name)}}`);
     L.push(
@@ -219,7 +219,7 @@ export function buildLatexReport(m: ReportModel): string {
         ? longtable(
             'l r p{11cm}',
             [t('lbl.where'), t('lbl.length'), t('lbl.text')],
-            spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, m.fmtInt(s.end - s.start), tex(tokenText(tokens, s.start, s.end, 40))])
+            spans.slice(0, m.limits.unique).map(s => [tex(cite(s.start, s.end)), m.fmtInt(s.end - s.start), tex(tokenText(tokens, s.start, s.end, 40))])
           )
         : t('note.none')
     );
@@ -236,7 +236,7 @@ export function buildLatexReport(m: ReportModel): string {
             String(f.length),
             String(f.occurrencesA),
             String(f.occurrencesB),
-            tex(`α ${f.sitesA.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesA.length > 4 ? '…' : ''}; β ${f.sitesB.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesB.length > 4 ? '…' : ''}`),
+            tex(`α ${m.sitesA(f.sitesA, 4)}; β ${m.sitesB(f.sitesB, 4)}`),
           ])
         )
       : t('note.none')
@@ -247,15 +247,34 @@ export function buildLatexReport(m: ReportModel): string {
   L.push(
     '{\\small\n' +
       longtable(
-        'r r l l p{5cm} p{5cm}',
-        [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
+        m.reviewed ? 'r r l l p{3.8cm} p{3.8cm} p{2.6cm}' : 'r r l l p{5cm} p{5cm}',
+        [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β', ...(m.reviewed ? [t('lbl.verdict')] : [])],
         m.topMatches.map((x, i) => {
-          const L2 = Math.max(1, x.length || 1);
-          return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L2}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L2)}`, tex(x.sourcePhrase), tex(x.targetPhrase)];
+          const at = m.matchPlace(x);
+          return [String(i + 1), x.similarity.toFixed(1), tex(at.a), tex(at.b), tex(x.sourcePhrase), tex(x.targetPhrase), ...(m.reviewed ? [tex(m.verdictText(x))] : [])];
         })
       ) +
       '\n}'
   );
+
+  if (m.reviewedMatches.length) {
+    L.push(`\\section{${t('sec.reviewed')}}`);
+    L.push(`\\textit{\\small ${t('note.reviewed')}}`, '');
+    const rev = m.reviewedMatches.slice(0, m.limits.reviewed);
+    if (m.reviewedMatches.length > rev.length) L.push(`\\textit{\\small ${t('note.reviewedFirst', { n: rev.length, m: m.fmtInt(m.reviewedMatches.length) })}}`, '');
+    L.push(
+      '{\\small\n' +
+        longtable(
+          'p{3cm} l l r p{4.1cm} p{4.1cm}',
+          [t('lbl.verdict'), t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), 'α', 'β'],
+          rev.map(x => {
+            const at = m.matchPlace(x);
+            return [tex(m.verdictText(x)), tex(at.a), tex(at.b), x.similarity.toFixed(1), tex(x.sourcePhrase), tex(x.targetPhrase)];
+          })
+        ) +
+        '\n}'
+    );
+  }
 
   L.push(`\\section{${t('sec.figures')}}`);
   if (m.figures.length)

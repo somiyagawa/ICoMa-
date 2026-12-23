@@ -46,12 +46,32 @@ export interface LocusEntry {
 /** 1-based token range for witnesses without line structure ("12–20"). */
 export const tokenRange = (start: number, end: number) => (end - start > 1 ? `${start + 1}–${end}` : `${start + 1}`);
 
+/** A stretch [start, end) of a witness as the index, the lists and the reports cite it: by the
+ *  witness's reference (line, or the labels that open its lines) where it has lines, else by token
+ *  numbers counted from 1 ("12–20"). */
+export const citeSpan = (ref: RefIndex | null | undefined, start: number, end: number): string =>
+  ref ? ref.span(start, Math.max(1, end - start)) : tokenRange(start, end);
+
+/** Where the occurrences of a phrase begin (first tokens, 0-based): the reference of each, else its
+ *  token number; a place named twice (two occurrences in one verse) is given once — the same place,
+ *  not the same label: verse numbers that restart in each chapter stay apart. At most `max`
+ *  places, then "…". */
+export function citeSites(ref: RefIndex | null | undefined, sites: readonly number[], max: number): string {
+  const out: string[] = [];
+  const seen = new Set<number>();
+  for (const s of sites) {
+    const key = ref ? ref.anchor(s) : s;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(ref ? ref.of(s) : String(s + 1));
+    if (out.length > max) break;
+  }
+  return out.slice(0, max).join(', ') + (out.length > max ? '…' : '');
+}
+
 /** References of both sides of a passage (token ranges where a witness has no lines). */
 export function passageRefs(p: Passage, refA: RefIndex | null | undefined, refB: RefIndex | null | undefined): { a: string; b: string } {
-  return {
-    a: refA ? refA.span(p.sStart, p.sEnd - p.sStart) : tokenRange(p.sStart, p.sEnd),
-    b: refB ? refB.span(p.tStart, p.tEnd - p.tStart) : tokenRange(p.tStart, p.tEnd),
-  };
+  return { a: citeSpan(refA, p.sStart, p.sEnd), b: citeSpan(refB, p.tStart, p.tEnd) };
 }
 
 const wording = (tokens: readonly Token[], s: number, e: number, cap: number) => {

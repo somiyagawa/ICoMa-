@@ -14,10 +14,10 @@ import { agreement, diffTokenRanges, joinWords, type DiffUnit } from './textDiff
 import type { Figure } from './figureCapture';
 import { rt } from './reportStrings';
 import type { RefIndex } from '../refs';
-import type { Reviews } from '../review';
-import { buildIndexLocorum, type LocusEntry } from '../locorum';
+import { countReviews, matchKey, type Review, type ReviewCounts, type Reviews, type Verdict } from '../review';
+import { buildIndexLocorum, citeSites, citeSpan, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.14.2';
+export const ICOMA_VERSION = '3.14.3';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -47,7 +47,10 @@ export interface ReportInput {
   result: AnalysisResult;
   /** Matches covered by this report (the current filter, or all). */
   matches: readonly Match[];
+  /** What the matches were chosen by, in English (data files: JSON `scope`, TEI). */
   scopeNote?: string;
+  /** The same, as data, so that the reports say it in their own language (takes the place of `scopeNote` there). */
+  scope?: ExportScope;
   insights: CollationInsights;
   figures: Figure[];
   ai: AIAnalysisResult[];
@@ -61,6 +64,14 @@ export interface ReportInput {
   reviews?: Reviews;
 }
 
+/** What the matches of a report were chosen by. */
+export interface ExportScope {
+  /** The filter of the match list, when the report covers the current filter. */
+  filter?: { sim?: 'exact' | 'high' | 'low'; search?: string; review?: 'open' | Verdict };
+  /** Verdicts among the matches listed, and how many rejected ones were left out of the report. */
+  review?: { counts: ReviewCounts; dropped: number };
+}
+
 export interface Limits {
   synopsis: number;
   matches: number;
@@ -68,9 +79,10 @@ export interface Limits {
   unique: number;
   formulae: number;
   index: number;
+  reviewed: number;
 }
 
-const DEFAULT_LIMITS: Limits = { synopsis: 40, matches: 100, transpositions: 40, unique: 15, formulae: 30, index: 150 };
+const DEFAULT_LIMITS: Limits = { synopsis: 40, matches: 100, transpositions: 40, unique: 15, formulae: 30, index: 150, reviewed: 300 };
 
 export interface SynopsisItem {
   n: number;
@@ -101,6 +113,22 @@ export interface ReportModel extends ReportInput {
   /** Index locorum: the passages by their place in α, with the places in β (data files add the index by β). */
   indexLocorum: LocusEntry[];
   topMatches: Match[];
+  /** Places in α / β as the index cites them: reference span of [start, end), else token numbers. */
+  citeA: (start: number, end: number) => string;
+  citeB: (start: number, end: number) => string;
+  /** Where the occurrences of a phrase begin, by reference (at most `max`, then …). */
+  sitesA: (sites: readonly number[], max: number) => string;
+  sitesB: (sites: readonly number[], max: number) => string;
+  /** Both places of a match. */
+  matchPlace: (x: Match) => { a: string; b: string };
+  /** The scholar's verdict and note on a match (undefined: neither). */
+  reviewOf: (x: Match) => Review | undefined;
+  /** Verdict in the report's language, with the note after a dash (empty: not reviewed). */
+  verdictText: (x: Match) => string;
+  /** Verdicts among the matches of the report (null: none has a verdict or a note). */
+  reviewed: ReviewCounts | null;
+  /** The matches with a verdict or a note, in the order of α. */
+  reviewedMatches: Match[];
   limits: Limits;
   citation: { text: string; bibtex: string; cff: string };
   /** Scripts in the texts that need shaping or RTL layout (PDF can only approximate them). */
@@ -152,6 +180,54 @@ export function buildReportModel(input: ReportInput): ReportModel {
     { tag: 'β' as const, name: input.witnessB, tokens: lenB, chars: input.textB.length },
   ];
 
+  // places are cited as in the index locorum: by the witness's references, else by token numbers
+  const citeA = (s: number, e: number) => citeSpan(input.refA, s, e);
+  const citeB = (s: number, e: number) => citeSpan(input.refB, s, e);
+  const matchPlace = (x: Match) => {
+    const la = Math.max(1, x.length || 1);
+    const lb = Math.max(1, x.targetLength || la);
+    return { a: citeA(x.sourcePosition, x.sourcePosition + la), b: citeB(x.targetPosition, x.targetPosition + lb) };
+  };
+  const citesBy = (ref: RefIndex | null | undefined) =>
+    !ref ? t('cites.token') : ref.kind === 'label' ? t('cites.label', { ex: ref.of(0) }) : t('cites.line');
+
+  const reviews = input.reviews ?? {};
+  const reviewOf = (x: Match): Review | undefined => {
+    const r = reviews[matchKey(x)];
+    return r && (r.v || r.note?.trim()) ? r : undefined;
+  };
+  const verdictText = (x: Match) => {
+    const r = reviewOf(x);
+    if (!r) return '';
+    const note = r.note?.trim() ?? '';
+    return r.v ? t(`lbl.v.${r.v}`) + (note ? ` — ${note}` : '') : note;
+  };
+  const reviewedMatches = matches.filter(x => !!reviewOf(x)).sort((a, b) => a.sourcePosition - b.sourcePosition || a.targetPosition - b.targetPosition);
+  const reviewed = reviewedMatches.length ? countReviews(matches, reviews) : null;
+
+  // what the matches of the report were chosen by, in the report's language
+  const scopeText = (): string | undefined => {
+    const sc = input.scope;
+    if (!sc) return input.scopeNote;
+    const parts: string[] = [];
+    const f = sc.filter;
+    if (f) {
+      const what = [
+        f.sim ? t(`scope.sim.${f.sim}`) : '',
+        f.search?.trim() ? t('scope.search', { q: f.search.trim() }) : '',
+        f.review ? t(`scope.rev.${f.review}`) : '',
+      ].filter(Boolean);
+      if (what.length) parts.push(t('scope.filter', { what: what.join(', ') }));
+    }
+    if (sc.review && sc.review.counts.reviewed) {
+      const c = sc.review.counts;
+      parts.push(t('rev.counts', { r: fmtInt(c.reviewed), n: fmtInt(c.total), y: fmtInt(c.yes), q: fmtInt(c.maybe), x: fmtInt(c.no) }));
+      if (sc.review.dropped) parts.push(t('scope.dropped', { n: fmtInt(sc.review.dropped) }));
+    }
+    return parts.length ? parts.join('; ') : undefined;
+  };
+  const scopeNote = scopeText();
+
   const settings: Row[] = [
     { label: t('lbl.algorithm'), value: algorithmName },
     ...(config.algorithm === 'sia'
@@ -184,8 +260,9 @@ export function buildReportModel(input: ReportInput): ReportModel {
   }
   settings.push({
     label: t('lbl.scope'),
-    value: input.scopeNote ? t('scope.filtered', { n: fmtInt(matches.length), note: input.scopeNote }) : t('scope.all', { n: fmtInt(matches.length) }),
+    value: scopeNote ? t('scope.filtered', { n: fmtInt(matches.length), note: scopeNote }) : t('scope.all', { n: fmtInt(matches.length) }),
   });
+  settings.push({ label: t('lbl.cites'), value: `α: ${citesBy(input.refA)}; β: ${citesBy(input.refB)}` });
 
   const { order, unique, formulae, passages, longest } = insights;
   const covA = lenA ? 1 - unique.uncoveredA / lenA : 0;
@@ -201,11 +278,16 @@ export function buildReportModel(input: ReportInput): ReportModel {
     { label: t('lbl.tau'), value: order.tau.toFixed(3) },
     { label: t('lbl.transposed'), value: fmtInt(order.displaced.length) },
     { label: t('lbl.verbatim'), value: fmtPct(insights.verbatimShare) },
-    { label: t('lbl.longest'), value: longest ? `${fmtInt(longest.sEnd - longest.sStart)} (α ${longest.sStart + 1}–${longest.sEnd})` : '—' },
+    { label: t('lbl.longest'), value: longest ? `${fmtInt(longest.sEnd - longest.sStart)} (α ${citeA(longest.sStart, longest.sEnd)})` : '—' },
     { label: t('lbl.formulae'), value: fmtInt(formulae.length) },
     { label: t('lbl.uniqueA'), value: `${fmtInt(unique.uncoveredA)} (${fmtPct(lenA ? unique.uncoveredA / lenA : 0)})` },
     { label: t('lbl.uniqueB'), value: `${fmtInt(unique.uncoveredB)} (${fmtPct(lenB ? unique.uncoveredB / lenB : 0)})` },
   ];
+  if (reviewed && reviewed.reviewed)
+    stats.push({
+      label: t('lbl.reviewedRow'),
+      value: t('rev.counts', { r: fmtInt(reviewed.reviewed), n: fmtInt(reviewed.total), y: fmtInt(reviewed.yes), q: fmtInt(reviewed.maybe), x: fmtInt(reviewed.no) }),
+    });
 
   const A = input.witnessA,
     B = input.witnessB;
@@ -235,7 +317,7 @@ export function buildReportModel(input: ReportInput): ReportModel {
     );
     if (longest)
       summary.push(
-        t('sum.4', { len: fmtInt(longest.sEnd - longest.sStart), s: longest.sStart + 1, e: longest.sEnd, bs: longest.tStart + 1, be: longest.tEnd })
+        t('sum.4', { len: fmtInt(longest.sEnd - longest.sStart), a: citeA(longest.sStart, longest.sEnd), b: citeB(longest.tStart, longest.tEnd) })
       );
     if (formulae.length) {
       const f = formulae[0];
@@ -332,6 +414,15 @@ date-released: "${accessed}"
     synopsis,
     indexLocorum: buildIndexLocorum(passages, result.tokensA, result.tokensB, input.refA, input.refB, 'alpha', undefined, matches),
     topMatches,
+    citeA,
+    citeB,
+    sitesA: (sites, max) => citeSites(input.refA, sites, max),
+    sitesB: (sites, max) => citeSites(input.refB, sites, max),
+    matchPlace,
+    reviewOf,
+    verdictText,
+    reviewed,
+    reviewedMatches,
     limits,
     citation,
     complexScripts: detectComplexScripts(input.textA, input.textB),

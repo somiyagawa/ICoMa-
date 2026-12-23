@@ -175,7 +175,7 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
     })
   );
   for (const s of m.synopsis) {
-    const head = `${t('lbl.passage')} ${s.n}   ·   α ${s.passage.sStart + 1}–${s.passage.sEnd}   ·   β ${s.passage.tStart + 1}–${s.passage.tEnd}   ·   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ·   ${t(
+    const head = `${t('lbl.passage')} ${s.n}   ·   α ${m.citeA(s.passage.sStart, s.passage.sEnd)}   ·   β ${m.citeB(s.passage.tStart, s.passage.tEnd)}   ·   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ·   ${t(
       'lbl.agreement'
     )} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? `   ·   ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? `   ·   ${t('lbl.formulaic')}` : ''}`;
     const sideCell = (side: 'alpha' | 'beta') =>
@@ -228,8 +228,8 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
       ? table(
           [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), t('lbl.sim'), t('lbl.text')],
           trans.map(d => [
-            `${d.passage.sStart + 1}–${d.passage.sEnd}`,
-            `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+            m.citeA(d.passage.sStart, d.passage.sEnd),
+            m.citeB(d.passage.tStart, d.passage.tEnd),
             driftText(m, d.drift),
             d.passage.maxSim.toFixed(1),
             tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30),
@@ -241,16 +241,16 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
   );
 
   children.push(heading(++n, t('sec.unique')));
-  for (const [tag, name, spans, tokens] of [
-    ['α', m.witnessA, unique.spansA, tokensA],
-    ['β', m.witnessB, unique.spansB, tokensB],
+  for (const [tag, name, spans, tokens, cite] of [
+    ['α', m.witnessA, unique.spansA, tokensA, m.citeA],
+    ['β', m.witnessB, unique.spansB, tokensB, m.citeB],
   ] as const) {
     children.push(sub(`${tag} · ${name}`));
     children.push(
       spans.length
         ? table(
             [t('lbl.where'), t('lbl.length'), t('lbl.text')],
-            spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, m.fmtInt(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
+            spans.slice(0, m.limits.unique).map(s => [cite(s.start, s.end), m.fmtInt(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
             [14, 10, 76],
             [1]
           )
@@ -268,7 +268,7 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
             String(f.length),
             String(f.occurrencesA),
             String(f.occurrencesB),
-            `α ${f.sitesA.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesA.length > 4 ? '…' : ''}; β ${f.sitesB.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesB.length > 4 ? '…' : ''}`,
+            `α ${m.sitesA(f.sitesA, 4)}; β ${m.sitesB(f.sitesB, 4)}`,
           ]),
           [40, 9, 8, 8, 35],
           [1, 2, 3]
@@ -280,15 +280,33 @@ export async function buildDocxDocument(m: ReportModel): Promise<Document> {
   children.push(note(t('note.matches', { n: m.fmtInt(m.topMatches.length), m: m.fmtInt(m.matches.length) })));
   children.push(
     table(
-      [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
+      [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β', ...(m.reviewed ? [t('lbl.verdict')] : [])],
       m.topMatches.map((x, i) => {
-        const L = Math.max(1, x.length || 1);
-        return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
+        const at = m.matchPlace(x);
+        return [String(i + 1), x.similarity.toFixed(1), at.a, at.b, x.sourcePhrase, x.targetPhrase, ...(m.reviewed ? [m.verdictText(x)] : [])];
       }),
-      [6, 8, 11, 11, 32, 32],
+      m.reviewed ? [5, 11, 10, 10, 23, 23, 18] : [6, 11, 11, 11, 30.5, 30.5],
       [0, 1]
     )
   );
+
+  if (m.reviewedMatches.length) {
+    children.push(heading(++n, t('sec.reviewed')));
+    children.push(note(t('note.reviewed')));
+    const rev = m.reviewedMatches.slice(0, m.limits.reviewed);
+    if (m.reviewedMatches.length > rev.length) children.push(note(t('note.reviewedFirst', { n: rev.length, m: m.fmtInt(m.reviewedMatches.length) })));
+    children.push(
+      table(
+        [t('lbl.verdict'), t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), 'α', 'β'],
+        rev.map(x => {
+          const at = m.matchPlace(x);
+          return [m.verdictText(x), at.a, at.b, x.similarity.toFixed(1), x.sourcePhrase, x.targetPhrase];
+        }),
+        [18, 10, 10, 11, 25.5, 25.5],
+        [3]
+      )
+    );
+  }
 
   children.push(heading(++n, t('sec.figures')));
   if (m.figures.length) {

@@ -6,7 +6,7 @@ import { fmtInt, tx } from '../services/i18nExtra';
 import { witnessName } from '../services/witnessName';
 import { computeInsights } from '../services/insights';
 import type { Figure } from '../services/export/figureCapture';
-import { buildReportModel, detectComplexScripts, safeStem } from '../services/export/reportModel';
+import { buildReportModel, detectComplexScripts, safeStem, type ExportScope } from '../services/export/reportModel';
 import { REPORT_LANGUAGES } from '../services/export/reportStrings';
 import { passageDiffs } from '../services/export/tei';
 import { produce, saveBlob, type ExportFormat } from '../services/export/exportService';
@@ -40,6 +40,9 @@ interface Props {
   /** Removes rejected matches when the scholar chose to leave them out. */
   dropRejected?: (list: readonly Match[]) => readonly Match[];
   reviewNote?: (list: readonly Match[], kept: readonly Match[]) => string | undefined;
+  /** The current filter and the review counts as data, said by the reports in their own language. */
+  filterScope?: ExportScope['filter'];
+  reviewScope?: (list: readonly Match[], kept: readonly Match[]) => ExportScope['review'];
   rejectedCount?: number;
   excludeRejected?: boolean;
   setExcludeRejected?: (v: boolean) => void;
@@ -149,6 +152,7 @@ const ExportCenter: React.FC<Props> = props => {
         result,
         matches,
         scopeNote: notes.length ? notes.join('; ') : undefined,
+        scope: { filter: scope === 'filtered' ? props.filterScope : undefined, review: props.reviewScope?.(listed, matches) },
         insights,
         figures,
         ai: props.ai,

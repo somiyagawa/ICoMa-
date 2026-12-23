@@ -16,7 +16,7 @@ import type { NormalizeOptions } from '../services/normalize';
 import { ownName, shownLabel, witnessName } from '../services/witnessName';
 import { clipWitness } from '../components/chartTheme';
 import { buildPassages } from '../services/insights';
-import { buildIndexLocorum, indexRows, indexTSV, parallelsText } from '../services/locorum';
+import { buildIndexLocorum, citeSites, citeSpan, indexRows, indexTSV, parallelsText } from '../services/locorum';
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
 import { buildMatchFilter, looksLikePlace } from '../services/matchFilter';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
@@ -160,6 +160,30 @@ eq('ref-anchor', [refA.anchor(1), refA.anchor(6), refA.anchor(12), refA.anchor(1
 const textC = 'Ps 26.1 dominus illuminatio mea\net salus mea quem timebo\nPs 26.2 dominus protector vitae meae';
 const refC = buildRefIndex(textC, tokenize(textC))!;
 eq('ref-carried', [refC.kind, refC.of(8), refC.anchor(8), refC.anchor(12)], ['label', 'Ps 26.1', 0, 2]);
+
+// ── places as the index, the Findings and the reports cite them (3.14.3) ──
+{
+  const lines = 'In principio erat verbum\net verbum erat apud deum\net omnia per ipsum';
+  const refL = buildRefIndex(lines, tokenize(lines))!;
+  eq('cite-span', [citeSpan(refA, 1, 4), citeSpan(refA, 1, 9), citeSpan(refL, 0, 4), citeSpan(refL, 2, 9), citeSpan(null, 11, 20), citeSpan(undefined, 4, 5), citeSpan(refC, 8, 9)], [
+    '1',
+    '1–2',
+    'l. 1',
+    'll. 1–2',
+    '12–20',
+    '5',
+    'Ps 26.1',
+  ]);
+  // one place once; the same label at another place (verse 1 of the next chapter) kept apart; at most max, then …
+  eq('cite-sites', [citeSites(refA, [1, 3, 6, 12], 4), citeSites(refA, [1, 6, 12, 18], 2), citeSites(null, [0, 9, 30], 2), citeSites(null, [4], 3), citeSites(refL, [], 3), citeSites(refL, [0, 2, 9], 3)], [
+    '1, 2, 1',
+    '1, 2…',
+    '1, 10…',
+    '5',
+    '',
+    'l. 1, l. 3',
+  ]);
+}
 
 // ── index locorum ──
 const textB = 'Dicit: in principio erat verbum.\nEt iterum: in principio erat verbum.\nOmnia per ipsum facta sunt, ait.';

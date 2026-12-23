@@ -36,7 +36,7 @@ import ExportCenter from './components/ExportCenter';
 import SynopsisPanel from './components/SynopsisPanel';
 import { ImportError, importFile, type ImportedSession, type ImportNote, type TeiReading } from './services/import/importText';
 import { captureFigure, type Figure } from './services/export/figureCapture';
-import { buildReportModel, safeStem, ICOMA_VERSION } from './services/export/reportModel';
+import { buildReportModel, safeStem, ICOMA_VERSION, type ExportScope } from './services/export/reportModel';
 import { passageDiffs } from './services/export/tei';
 import { produce, saveBlob, type ExportFormat } from './services/export/exportService';
 import { fmtInt, tx } from './services/i18nExtra';
@@ -1065,6 +1065,14 @@ const App: React.FC = () => {
     if (reviewFilter !== 'all') parts.push(`review: ${reviewFilter === 'open' ? 'not yet reviewed' : reviewFilter === 'yes' ? 'accepted' : reviewFilter === 'maybe' ? 'uncertain' : 'rejected'}`);
     return parts.length ? `filtered: ${parts.join(', ')}` : undefined;
   }, [simFilter, matchSearch, reviewFilter]);
+  /** The same filter as data, which the reports put in their own language (the note above stays in the data files). */
+  const exportFilter = useMemo<ExportScope['filter']>(() => {
+    const f: NonNullable<ExportScope['filter']> = {};
+    if (simFilter !== 'all') f.sim = simFilter;
+    if (matchSearch.trim()) f.search = matchSearch.trim();
+    if (reviewFilter !== 'all') f.review = reviewFilter;
+    return Object.keys(f).length ? f : undefined;
+  }, [simFilter, matchSearch, reviewFilter]);
   /** Matches that go into exports: the current list, without rejected matches unless asked to keep them. */
   const dropRejected = useCallback(
     (list: readonly Match[]) => (excludeRejected && reviewCounts?.no ? list.filter(m => reviews[matchKey(m)]?.v !== 'no') : list),
@@ -1077,6 +1085,11 @@ const App: React.FC = () => {
       const dropped = list.length - kept.length;
       return `review: ${c.reviewed} of ${c.total} matches reviewed (${c.yes} accepted, ${c.maybe} uncertain, ${c.no} rejected)${dropped ? `; ${dropped} rejected left out` : ''}`;
     },
+    [reviewCounts, reviews]
+  );
+  const reviewScope = useCallback(
+    (list: readonly Match[], kept: readonly Match[]): ExportScope['review'] =>
+      reviewCounts?.reviewed ? { counts: countReviews(list, reviews), dropped: list.length - kept.length } : undefined,
     [reviewCounts, reviews]
   );
 
@@ -1099,6 +1112,7 @@ const App: React.FC = () => {
           result,
           matches: kept,
           scopeNote: notes.length ? notes.join('; ') : undefined,
+          scope: { filter: exportFilter, review: reviewScope(sortedMatches, kept) },
           insights: ins,
           figures: [],
           ai: aiAnalysisResults,
@@ -1113,7 +1127,7 @@ const App: React.FC = () => {
         notify(tx(lang, 'xc.failed', { msg: (e as Error)?.message || String(e) }), undefined, 12000, 'export-error');
       }
     },
-    [result, insights, lang, witnessAlphaName, witnessBetaName, nameA, nameB, sourceText, targetText, config, sortedMatches, exportScope, aiAnalysisResults, dropRejected, reviewNote, refA, refB, reviews]
+    [result, insights, lang, witnessAlphaName, witnessBetaName, nameA, nameB, sourceText, targetText, config, sortedMatches, exportScope, exportFilter, aiAnalysisResults, dropRejected, reviewNote, reviewScope, refA, refB, reviews]
   );
   const exportActions = useMemo(
     () => [
@@ -1815,6 +1829,8 @@ const App: React.FC = () => {
           reviews={reviews}
           dropRejected={dropRejected}
           reviewNote={reviewNote}
+          filterScope={exportFilter}
+          reviewScope={reviewScope}
           rejectedCount={reviewCounts?.no ?? 0}
           excludeRejected={excludeRejected}
           setExcludeRejected={setExcludeRejected}
@@ -3059,6 +3075,14 @@ const App: React.FC = () => {
               </button>
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.3 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The reports cite places as the index locorum does</strong> (PDF, Word, HTML, LaTeX, Markdown): the synopsis, the transposed passages, the unique material, the recurring formulae, the strongest matches, the longest passage and the summary give each place by the witness’s own references — a verse (<em>1:3–5</em>) or a line (<em>l. 12</em>) — instead of token numbers, which remain only for a witness without line breaks. A row of the settings says how each witness is cited. In Findings, the unique material, the recurring formulae and the longest passage are cited the same way.</li>
+                  <li><strong>Your review is in the reports</strong>: a section <em>Reviewed matches</em> lists every match you accepted, marked uncertain or annotated (and those you rejected, unless the export leaves them out), in the order of α, with the verdict, both places, the similarity, both wordings and your note; the strongest matches have a <em>Review</em> column, and the statistics count the verdicts. Without a review the reports are as before.</li>
+                  <li>What a report covers (the current filter, the verdicts, rejected matches left out) is now written in the report’s language; it was in English in every report. The data files keep the English note.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.2 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

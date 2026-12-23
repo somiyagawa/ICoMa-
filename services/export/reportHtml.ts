@@ -6,6 +6,8 @@
 import { joinWords, needsSpace, type DiffUnit } from './textDiff';
 import { aiCategory, driftText, tokenText, type ReportModel } from './reportModel';
 import { parallelsText } from '../locorum';
+import { VERDICT_STYLE } from '../review';
+import type { Match } from '../../types';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -99,7 +101,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .only-b{color:var(--b);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .gap{color:var(--ink3);font-size:.85em;vertical-align:super}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:baseline}
-.note{font-size:13px;color:var(--ink3);font-style:italic}
+.note{font-size:13px;color:var(--ink2);font-style:italic}
+.verdict{display:inline-block;white-space:nowrap;font:600 12px Inter,'Noto Sans',sans-serif;border-radius:4px;padding:1px 6px;border:1px solid}
+.v-yes{color:#166534;background:#dcfce7;border-color:#86efac}.v-maybe{color:#92400e;background:#fef3c7;border-color:#fcd34d}.v-no{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
+.rnote{display:block;font-size:13px;color:var(--ink2);margin-top:3px}
 figure{margin:18px 0 26px;break-inside:avoid}
 figure .fig-svg{width:100%;height:auto;border:1px solid var(--rule);border-radius:4px;background:#fff}
 figcaption{font-size:14px;color:var(--ink2);margin-top:6px}
@@ -116,6 +121,17 @@ footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--rule);font:11
 
 const FONTS =
   'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;600&family=IBM+Plex+Mono&family=Noto+Sans+Coptic&family=Noto+Sans+Syriac&family=Noto+Sans+Hebrew&family=Noto+Sans+Devanagari&family=Noto+Sans+Ethiopic&display=swap';
+
+/** Verdict (coloured as in ICoMa) and the scholar's note. */
+function verdictHtml(m: ReportModel, x: Match): string {
+  const r = m.reviewOf(x);
+  if (!r) return '';
+  const note = r.note?.trim();
+  return (
+    (r.v ? `<span class="verdict v-${r.v}">${VERDICT_STYLE[r.v].icon} ${esc(m.t(`lbl.v.${r.v}`))}</span>` : '') +
+    (note ? `<span class="rnote">${esc(note)}</span>` : '')
+  );
+}
 
 export function buildHtmlReport(m: ReportModel): string {
   const t = m.t;
@@ -154,9 +170,7 @@ export function buildHtmlReport(m: ReportModel): string {
       (m.synopsis.length
         ? m.synopsis
             .map(
-              s => `<section class="pass" id="p${s.n}"><header><b>${t('lbl.passage')} ${s.n}</b><span>α ${s.passage.sStart + 1}–${s.passage.sEnd}</span><span>β ${s.passage.tStart + 1}–${
-                s.passage.tEnd
-              }</span><span>${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %</span><span>${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}</span>${s.passage.bits !== undefined ? `<span>${Math.round(s.passage.bits)} bits</span>` : ''}${s.passage.formulaic ? `<span>${t('lbl.formulaic')}</span>` : ''}</header><div class="cols"><div class="col a" dir="auto"><span class="who">α · ${esc(
+              s => `<section class="pass" id="p${s.n}"><header><b>${t('lbl.passage')} ${s.n}</b><span>α ${esc(m.citeA(s.passage.sStart, s.passage.sEnd))}</span><span>β ${esc(m.citeB(s.passage.tStart, s.passage.tEnd))}</span><span>${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %</span><span>${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}</span>${s.passage.bits !== undefined ? `<span>${Math.round(s.passage.bits)} bits</span>` : ''}${s.passage.formulaic ? `<span>${t('lbl.formulaic')}</span>` : ''}</header><div class="cols"><div class="col a" dir="auto"><span class="who">α · ${esc(
                 m.witnessA
               )}</span>${unitsHtml(s.units, 'alpha')}</div><div class="col b" dir="auto"><span class="who">β · ${esc(m.witnessB)}</span>${unitsHtml(s.units, 'beta')}</div></div></section>`
             )
@@ -189,8 +203,8 @@ export function buildHtmlReport(m: ReportModel): string {
         ? table(
             [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), '#' + t('lbl.sim'), t('lbl.text')],
             trans.map(d => [
-              `${d.passage.sStart + 1}–${d.passage.sEnd}`,
-              `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+              esc(m.citeA(d.passage.sStart, d.passage.sEnd)),
+              esc(m.citeB(d.passage.tStart, d.passage.tEnd)),
               esc(driftText(m, d.drift)),
               sim(d.passage.maxSim),
               `<span class="txt">${esc(tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30))}</span>`,
@@ -199,15 +213,15 @@ export function buildHtmlReport(m: ReportModel): string {
         : `<p>${t('note.none')}</p>`),
   });
 
-  const uniq = (spans: typeof unique.spansA, tokens: typeof tokensA, tag: string, name: string) =>
+  const uniq = (spans: typeof unique.spansA, tokens: typeof tokensA, tag: string, name: string, cite: (s: number, e: number) => string) =>
     `<h3>${tag} · ${esc(name)}</h3>` +
     (spans.length
       ? table(
           [t('lbl.where'), '#' + t('lbl.length'), t('lbl.text')],
-          spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, m.fmtInt(s.end - s.start), `<span class="txt">${esc(tokenText(tokens, s.start, s.end, 40))}</span>`])
+          spans.slice(0, m.limits.unique).map(s => [esc(cite(s.start, s.end)), m.fmtInt(s.end - s.start), `<span class="txt">${esc(tokenText(tokens, s.start, s.end, 40))}</span>`])
         )
       : `<p>${t('note.none')}</p>`);
-  sections.push({ id: 'unique', title: t('sec.unique'), html: uniq(unique.spansA, tokensA, 'α', m.witnessA) + uniq(unique.spansB, tokensB, 'β', m.witnessB) });
+  sections.push({ id: 'unique', title: t('sec.unique'), html: uniq(unique.spansA, tokensA, 'α', m.witnessA, m.citeA) + uniq(unique.spansB, tokensB, 'β', m.witnessB, m.citeB) });
 
   sections.push({
     id: 'formulae',
@@ -220,7 +234,7 @@ export function buildHtmlReport(m: ReportModel): string {
             String(f.length),
             String(f.occurrencesA),
             String(f.occurrencesB),
-            `α ${f.sitesA.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesA.length > 4 ? '…' : ''} · β ${f.sitesB.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesB.length > 4 ? '…' : ''}`,
+            esc(`α ${m.sitesA(f.sitesA, 4)} · β ${m.sitesB(f.sitesB, 4)}`),
           ])
         )
       : `<p>${t('note.none')}</p>`,
@@ -232,20 +246,40 @@ export function buildHtmlReport(m: ReportModel): string {
     html:
       `<p class="note">${t('note.matches', { n: m.fmtInt(m.topMatches.length), m: m.fmtInt(m.matches.length) })}</p>` +
       table(
-        ['#' + t('lbl.rank'), '#' + t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), `α · ${esc(m.witnessA)}`, `β · ${esc(m.witnessB)}`],
+        ['#' + t('lbl.rank'), '#' + t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), `α · ${esc(m.witnessA)}`, `β · ${esc(m.witnessB)}`, ...(m.reviewed ? [t('lbl.verdict')] : [])],
         m.topMatches.map((x, i) => {
-          const L = Math.max(1, x.length || 1);
+          const at = m.matchPlace(x);
           return [
             String(i + 1),
             sim(x.similarity),
-            `${x.sourcePosition + 1}–${x.sourcePosition + L}`,
-            `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`,
+            esc(at.a),
+            esc(at.b),
             `<span class="txt">${esc(x.sourcePhrase)}</span>`,
             `<span class="txt">${esc(x.targetPhrase)}</span>`,
+            ...(m.reviewed ? [verdictHtml(m, x)] : []),
           ];
         })
       ),
   });
+
+  if (m.reviewedMatches.length) {
+    const rev = m.reviewedMatches.slice(0, m.limits.reviewed);
+    sections.push({
+      id: 'reviewed',
+      title: t('sec.reviewed'),
+      html:
+        `<p class="note">${esc(t('note.reviewed'))}</p>` +
+        (m.reviewedMatches.length > rev.length ? `<p class="note">${esc(t('note.reviewedFirst', { n: rev.length, m: m.fmtInt(m.reviewedMatches.length) }))}</p>` : '') +
+        table(
+          [t('lbl.verdict'), t('lbl.alphaPos'), t('lbl.betaPos'), '#' + t('lbl.sim'), `α · ${esc(m.witnessA)}`, `β · ${esc(m.witnessB)}`],
+          rev.map(x => {
+            const at = m.matchPlace(x);
+            return [verdictHtml(m, x), esc(at.a), esc(at.b), sim(x.similarity), `<span class="txt">${esc(x.sourcePhrase)}</span>`, `<span class="txt">${esc(x.targetPhrase)}</span>`];
+          }),
+          'rev'
+        ),
+    });
+  }
 
   sections.push({
     id: 'figures',

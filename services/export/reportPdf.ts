@@ -379,7 +379,7 @@ function drawSynopsis(c: Ctx) {
     doc.text(head, PAGE.ml + 2, c.y + 4.1);
     setFont(c, c.fk.ui, 'normal', 8, INK2);
     doc.text(
-      `α ${s.passage.sStart + 1}–${s.passage.sEnd}   β ${s.passage.tStart + 1}–${s.passage.tEnd}   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? `   ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? `   ${t('lbl.formulaic')}` : ''}`,
+      `α ${m.citeA(s.passage.sStart, s.passage.sEnd)}   β ${m.citeB(s.passage.tStart, s.passage.tEnd)}   ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} %   ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? `   ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? `   ${t('lbl.formulaic')}` : ''}`,
       PAGE.ml + 4 + doc.getTextWidth(head) + 2,
       c.y + 4.1
     );
@@ -516,8 +516,8 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
       c,
       [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), t('lbl.sim'), t('lbl.text')],
       trans.map(d => [
-        `${d.passage.sStart + 1}–${d.passage.sEnd}`,
-        `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+        m.citeA(d.passage.sStart, d.passage.sEnd),
+        m.citeB(d.passage.tStart, d.passage.tEnd),
         driftText(m, d.drift),
         d.passage.maxSim.toFixed(1),
         tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30),
@@ -527,9 +527,9 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
   else para(c, t('note.none'), 10, INK2, 2);
 
   heading(c, t('sec.unique'));
-  for (const [tag, name, spans, tokens] of [
-    ['α', m.witnessA, unique.spansA, tokensA],
-    ['β', m.witnessB, unique.spansB, tokensB],
+  for (const [tag, name, spans, tokens, cite] of [
+    ['α', m.witnessA, unique.spansA, tokensA, m.citeA],
+    ['β', m.witnessB, unique.spansB, tokensB, m.citeB],
   ] as const) {
     ensure(c, 14);
     setFont(c, fk.family(name) !== 'ICoMaSans' ? fk.family(name) : fk.ui, 'bold', 10.5, ACCENT);
@@ -539,7 +539,7 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
       table(
         c,
         [t('lbl.where'), t('lbl.length'), t('lbl.text')],
-        spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, m.fmtInt(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
+        spans.slice(0, m.limits.unique).map(s => [cite(s.start, s.end), m.fmtInt(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
         { widths: [22, 16, 'auto'], numCols: [1] }
       );
     else para(c, t('note.none'), 10, INK2, 2);
@@ -555,7 +555,7 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
         String(f.length),
         String(f.occurrencesA),
         String(f.occurrencesB),
-        `α ${f.sitesA.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesA.length > 4 ? '…' : ''}; β ${f.sitesB.slice(0, 4).map(x => x + 1).join(', ')}${f.sitesB.length > 4 ? '…' : ''}`,
+        `α ${m.sitesA(f.sitesA, 4)}; β ${m.sitesB(f.sitesB, 4)}`,
       ]),
       { widths: ['auto', 14, 12, 12, 48], numCols: [1, 2, 3] }
     );
@@ -565,13 +565,29 @@ export async function buildPdfReport(m: ReportModel, onStatus?: (s: string) => v
   para(c, t('note.matches', { n: m.fmtInt(m.topMatches.length), m: m.fmtInt(m.matches.length) }), 8.5, INK3, 1.5);
   table(
     c,
-    [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
+    [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β', ...(m.reviewed ? [t('lbl.verdict')] : [])],
     m.topMatches.map((x, i) => {
-      const L = Math.max(1, x.length || 1);
-      return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
+      const at = m.matchPlace(x);
+      return [String(i + 1), x.similarity.toFixed(1), at.a, at.b, x.sourcePhrase, x.targetPhrase, ...(m.reviewed ? [m.verdictText(x)] : [])];
     }),
-    { widths: [9, 18, 18, 18, 'auto', 'auto'], numCols: [0, 1], fontSize: 8 }
+    { widths: m.reviewed ? [8, 18, 18, 18, 'auto', 'auto', 28] : [9, 18, 18, 18, 'auto', 'auto'], numCols: [0, 1], fontSize: 8 }
   );
+
+  if (m.reviewedMatches.length) {
+    heading(c, t('sec.reviewed'));
+    para(c, t('note.reviewed'), 8.5, INK3, 1.5);
+    const rev = m.reviewedMatches.slice(0, m.limits.reviewed);
+    if (m.reviewedMatches.length > rev.length) para(c, t('note.reviewedFirst', { n: rev.length, m: m.fmtInt(m.reviewedMatches.length) }), 8.5, INK3, 1.5);
+    table(
+      c,
+      [t('lbl.verdict'), t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), 'α', 'β'],
+      rev.map(x => {
+        const at = m.matchPlace(x);
+        return [m.verdictText(x), at.a, at.b, x.similarity.toFixed(1), x.sourcePhrase, x.targetPhrase];
+      }),
+      { widths: [30, 18, 18, 19, 'auto', 'auto'], numCols: [3], fontSize: 8 }
+    );
+  }
 
   heading(c, t('sec.figures'));
   if (m.figures.length) {

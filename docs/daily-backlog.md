@@ -25,8 +25,8 @@ work, not by ease.
 
 - **Filter of the matches** (3.14.2): a place typed in the filter could also take the reader there (scroll α and β
   to it), and the command palette could offer "Filter by 1:3" when what is typed reads as a place; the filter is not
-  kept in the link to a comparison. The export's scope note ("filtered: search \"1:3\"") is English in reports of
-  every language.
+  kept in the link to a comparison. A place without a siglum is looked for in both witnesses: kept so (the author's
+  answer of 2026-12-22).
 - **Gallery header on phones**: in German at 390 px the header of the match gallery cuts “VOLLBILD” off at the right
   (title, count, help, zoom and full screen on one line); let it wrap.
 - **Concordance of β without lines** cites β's occurrences by word number (“#7”): write “β 7” or the
@@ -43,12 +43,17 @@ work, not by ease.
   of the lines in between as well.
 - **Index locorum by plain lines**: witnesses without labels keep one entry per passage. Offer
   "line by line" as an option of the index (useful for verse, one line per verse).
-- **References and verdicts in the printed synopsis** and in the tables of the reports
-  (strongest matches, transpositions): the reports still cite these by token numbers.
+- **The apparatus by references**: the negative apparatus (reports' synopsis key, `apparatus.ts`, TEI) still numbers
+  α's words ("Numbers are α word positions"); where α has verse labels, give the verse and the word within it
+  (1:3.4 or "1:3 erat]").
 - **TEI**: write the label system into `<refsDecl>`; read `<milestone n>`, `<lb n>` and
   `<l n>` back in as labels when a TEI file is imported.
 
 ### Review
+- **Reports (3.14.3)**: the section *Reviewed matches* lists in the order of α only; an option to group it by verdict,
+  or to print only accepted matches as the list of quotations, would serve an edition's apparatus fontium. The Word
+  report does not keep a section heading with the table under it (“10 Reviewed matches” can end a page); set
+  keep-with-next on headings. In the PDF's statistics, long values wrap onto three lines (the review row).
 - **Kinds of reuse**: a tag beside the verdict (quotation, allusion, paraphrase, formula,
   shared source), in filters, statistics and exports.
 - **Parallels added by hand**: mark a stretch in α and one in β that the engine did not find;
@@ -174,6 +179,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.3 (2026-12-23): the reports cite places as their index locorum does (synopsis, transpositions, unique material,
+  formulae, strongest matches, longest passage, summary; a settings row says how each witness is cited; token numbers
+  only without line breaks), and so do the Findings' unique material, formulae and longest tile; a section *Reviewed
+  matches*, a Review column and a statistics row in all five report formats; the scope of a report in its own
+  language (`e2e/ui_r28_report_citations_reviews.py`, 59 checks; unit 152).
 - 3.14.2 (2026-12-22): the filter of the matches finds words as the reader's search does (case and diacritics
   ignored, CJK spaces) and places as the cards cite them (1:3, a chapter, 1:3–5, l. 12, α/β before a place,
   β 31 for word numbers); a note under the toolbar; the empty gallery in seven languages with Clear all filters;

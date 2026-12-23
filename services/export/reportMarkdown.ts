@@ -54,7 +54,7 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
   out.push(`${t('leg.title')}: **${t('leg.variant')}** · *${t('leg.ortho')}* · [+…+] ${t('leg.alphaOnly')} / ${t('leg.betaOnly')} · ⁁ ${t('leg.gap')}`, '');
   for (const s of m.synopsis) {
     out.push(
-      `**${t('lbl.passage')} ${s.n}** — α ${s.passage.sStart + 1}–${s.passage.sEnd} · β ${s.passage.tStart + 1}–${s.passage.tEnd} · ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} % · ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? ` · ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` · ${t('lbl.formulaic')}` : ''}`,
+      `**${t('lbl.passage')} ${s.n}** — α ${m.citeA(s.passage.sStart, s.passage.sEnd)} · β ${m.citeB(s.passage.tStart, s.passage.tEnd)} · ${t('lbl.sim')} ${s.passage.maxSim.toFixed(1)} % · ${t('lbl.agreement')} ${m.fmtPct(s.agreement, 0)}${s.passage.bits !== undefined ? ` · ${Math.round(s.passage.bits)} bits` : ''}${s.passage.formulaic ? ` · ${t('lbl.formulaic')}` : ''}`,
       '',
       `> **α** ${unitsMd(s.units, 'alpha')}`,
       '>',
@@ -76,8 +76,8 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
       ? tbl(
           [t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.drift'), t('lbl.sim'), t('lbl.text')],
           trans.map(d => [
-            `${d.passage.sStart + 1}–${d.passage.sEnd}`,
-            `${d.passage.tStart + 1}–${d.passage.tEnd}`,
+            m.citeA(d.passage.sStart, d.passage.sEnd),
+            m.citeB(d.passage.tStart, d.passage.tEnd),
             driftText(m, d.drift),
             d.passage.maxSim.toFixed(1),
             tokenText(tokensA, d.passage.sStart, d.passage.sEnd, 30),
@@ -89,16 +89,16 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
   );
 
   h2(t('sec.unique'));
-  for (const [tag, name, spans, tokens] of [
-    ['α', m.witnessA, unique.spansA, tokensA],
-    ['β', m.witnessB, unique.spansB, tokensB],
+  for (const [tag, name, spans, tokens, cite] of [
+    ['α', m.witnessA, unique.spansA, tokensA, m.citeA],
+    ['β', m.witnessB, unique.spansB, tokensB, m.citeB],
   ] as const) {
     out.push(`### ${tag} · ${name}`, '');
     out.push(
       spans.length
         ? tbl(
             [t('lbl.where'), t('lbl.length'), t('lbl.text')],
-            spans.slice(0, m.limits.unique).map(s => [`${s.start + 1}–${s.end}`, String(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
+            spans.slice(0, m.limits.unique).map(s => [cite(s.start, s.end), String(s.end - s.start), tokenText(tokens, s.start, s.end, 40)]),
             ['l', 'r', 'l']
           )
         : t('note.none'),
@@ -110,9 +110,9 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
   out.push(
     formulae.length
       ? tbl(
-          [t('lbl.phrase'), t('lbl.length'), t('lbl.occA'), t('lbl.occB')],
-          formulae.slice(0, m.limits.formulae).map(f => [f.text, String(f.length), String(f.occurrencesA), String(f.occurrencesB)]),
-          ['l', 'r', 'r', 'r']
+          [t('lbl.phrase'), t('lbl.length'), t('lbl.occA'), t('lbl.occB'), t('lbl.where')],
+          formulae.slice(0, m.limits.formulae).map(f => [f.text, String(f.length), String(f.occurrencesA), String(f.occurrencesB), `α ${m.sitesA(f.sitesA, 4)} · β ${m.sitesB(f.sitesB, 4)}`]),
+          ['l', 'r', 'r', 'r', 'l']
         )
       : t('note.none'),
     ''
@@ -122,15 +122,33 @@ export function buildMarkdownReport(m: ReportModel, opts: { figurePath?: string 
   out.push(`_${t('note.matches', { n: m.fmtInt(m.topMatches.length), m: m.fmtInt(m.matches.length) })}_`, '');
   out.push(
     tbl(
-      [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β'],
+      [t('lbl.rank'), t('lbl.sim'), t('lbl.alphaPos'), t('lbl.betaPos'), 'α', 'β', ...(m.reviewed ? [t('lbl.verdict')] : [])],
       m.topMatches.map((x, i) => {
-        const L = Math.max(1, x.length || 1);
-        return [String(i + 1), x.similarity.toFixed(1), `${x.sourcePosition + 1}–${x.sourcePosition + L}`, `${x.targetPosition + 1}–${x.targetPosition + (x.targetLength || L)}`, x.sourcePhrase, x.targetPhrase];
+        const at = m.matchPlace(x);
+        return [String(i + 1), x.similarity.toFixed(1), at.a, at.b, x.sourcePhrase, x.targetPhrase, ...(m.reviewed ? [m.verdictText(x)] : [])];
       }),
-      ['r', 'r', 'l', 'l', 'l', 'l']
+      ['r', 'r', 'l', 'l', 'l', 'l', 'l']
     ),
     ''
   );
+
+  if (m.reviewedMatches.length) {
+    h2(t('sec.reviewed'));
+    out.push(`_${t('note.reviewed')}_`, '');
+    const rev = m.reviewedMatches.slice(0, m.limits.reviewed);
+    if (m.reviewedMatches.length > rev.length) out.push(`_${t('note.reviewedFirst', { n: rev.length, m: m.fmtInt(m.reviewedMatches.length) })}_`, '');
+    out.push(
+      tbl(
+        [t('lbl.verdict'), t('lbl.alphaPos'), t('lbl.betaPos'), t('lbl.sim'), 'α', 'β'],
+        rev.map(x => {
+          const at = m.matchPlace(x);
+          return [m.verdictText(x), at.a, at.b, x.similarity.toFixed(1), x.sourcePhrase, x.targetPhrase];
+        }),
+        ['l', 'l', 'l', 'r', 'l', 'l']
+      ),
+      ''
+    );
+  }
 
   if (m.figures.length) {
     h2(t('sec.figures'));

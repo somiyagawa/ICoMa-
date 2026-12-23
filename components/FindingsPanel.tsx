@@ -7,7 +7,7 @@ import { fmtInt, tx } from '../services/i18nExtra';
 import { KeepGreek, SegmentedControl, VizPanel } from './VizUI';
 import { INK, SELECTION, TRANSPOSITION_RAMP, WITNESS, similarityColor } from './chartTheme';
 import { useRefs } from '../services/workspace';
-import { buildIndexLocorum, indexRows, indexTSV, passageRefs, type IndexSide } from '../services/locorum';
+import { buildIndexLocorum, citeSites, citeSpan, indexRows, indexTSV, passageRefs, type IndexSide } from '../services/locorum';
 import { toCSV } from '../services/export/dataExports';
 import { saveBlob } from '../services/export/exportService';
 import { safeStem } from '../services/export/reportModel';
@@ -147,7 +147,7 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
             <Tile
               label={tx(lang, 'tile.longest')}
               value={longest ? fmtInt(lang, longest.sEnd - longest.sStart) : '—'}
-              note={longest ? tx(lang, 'tile.longest.note', { s: longest.sStart + 1, e: longest.sEnd }) : undefined}
+              note={longest ? tx(lang, 'tile.longest.note', { at: citeSpan(refA, longest.sStart, longest.sEnd) }) : undefined}
             />
           </div>
 
@@ -329,8 +329,8 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {(
                   [
-                    { name: witnessAlphaName, color: WITNESS.alpha, spans: unique.spansA, tokens: tokensA, tag: 'α' },
-                    { name: witnessBetaName, color: WITNESS.beta, spans: unique.spansB, tokens: tokensB, tag: 'β' },
+                    { name: witnessAlphaName, color: WITNESS.alpha, spans: unique.spansA, tokens: tokensA, tag: 'α', ref: refA },
+                    { name: witnessBetaName, color: WITNESS.beta, spans: unique.spansB, tokens: tokensB, tag: 'β', ref: refB },
                   ] as const
                 ).map(col => (
                   <div key={col.tag} className="border border-gray-200 rounded-md overflow-hidden">
@@ -343,10 +343,10 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
                     ) : (
                       <div className="max-h-[330px] overflow-y-auto custom-scrollbar">
                         {col.spans.map(s => (
-                          <div key={s.start} className="px-3 py-2 border-b border-gray-100 last:border-b-0">
-                            <div className="flex items-baseline justify-between gap-2 text-[0.75rem] font-mono text-slate-500 tabular-nums">
-                              <span>
-                                {col.tag} {s.start + 1}–{s.end}
+                          <div key={s.start} className="px-3 py-2 border-b border-gray-100 last:border-b-0" data-testid="unique-row">
+                            <div className={`flex items-baseline justify-between gap-2 text-[0.75rem] ${col.ref ? 'font-sans' : 'font-mono'} text-slate-500 tabular-nums`}>
+                              <span data-testid="unique-ref" title={`${col.tag} ${s.start + 1}–${s.end}`}>
+                                {col.tag} {citeSpan(col.ref, s.start, s.end)}
                               </span>
                               <span>
                                 {fmtInt(lang, s.end - s.start)} {tx(lang, 'col.tokens')}
@@ -379,9 +379,7 @@ const FindingsPanel = forwardRef<HTMLDivElement, Props>(
                   <div className="max-h-[360px] overflow-y-auto custom-scrollbar">
                     {formulae.slice(0, limFormula).map((f, i) => {
                       const sel = !!selectedMatch && f.positionsA.includes(selectedMatch.sourcePosition) && f.positionsB.includes(selectedMatch.targetPosition);
-                      const where =
-                        `α ${f.sitesA.slice(0, 3).map(x => x + 1).join(', ')}${f.sitesA.length > 3 ? '…' : ''}` +
-                        ` · β ${f.sitesB.slice(0, 3).map(x => x + 1).join(', ')}${f.sitesB.length > 3 ? '…' : ''}`;
+                      const where = `α ${citeSites(refA, f.sitesA, 3)} · β ${citeSites(refB, f.sitesB, 3)}`;
                       return (
                         <button
                           key={i}
