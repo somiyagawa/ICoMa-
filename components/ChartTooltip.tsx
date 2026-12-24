@@ -4,6 +4,8 @@ import { color as d3color } from 'd3';
 import { Match } from '../types';
 import { similarityColor } from './chartTheme';
 import { useTx } from '../services/uiLang';
+import { useRefs } from '../services/workspace';
+import { matchRefs } from '../services/refs';
 
 export interface TooltipState {
   visible: boolean;
@@ -52,6 +54,7 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
   witnessBetaName = 'Target',
 }) => {
   const L = useTx();
+  const { refA, refB } = useRefs();
   if (!tooltip || !tooltip.visible) return null;
 
   // Keep tooltip within viewport bounds
@@ -62,6 +65,12 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
   const top = tooltip.y + 160 > vh ? Math.max(8, tooltip.y - 140) : tooltip.y + 14;
 
   const m = tooltip.match;
+  // Each witness's place as the cards cite it: by its references (1:3, l. 12, 1:3–5) where it has
+  // them, else by the siglum and the number of the first word, counted from 1 (it was the token
+  // index, counted from 0: “pos 12”).
+  const refs = m ? matchRefs(m, refA, refB) : {};
+  const placeA = m ? refs.a ?? `α ${m.sourcePosition + 1}` : '';
+  const placeB = m ? refs.b ?? `β ${m.targetPosition + 1}` : '';
 
   const portalTarget =
     typeof document !== 'undefined'
@@ -73,11 +82,11 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
       className="fixed z-[9999] pointer-events-none transition-opacity duration-75 font-sans"
       style={{ left, top, maxWidth }}
     >
-      <div className="bg-slate-900/95 backdrop-blur-md text-white rounded-md shadow-2xl border border-slate-700/80 px-3 py-2.5 text-[0.75rem] leading-snug">
+      <div data-testid="chart-tooltip" className="bg-slate-900/95 backdrop-blur-md text-white rounded-md shadow-2xl border border-slate-700/80 px-3 py-2.5 text-[0.75rem] leading-snug">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-slate-700/70">
           <span className="font-bold text-slate-100 truncate">
-            {tooltip.title || (m ? 'Parallel Match' : '')}
+            {tooltip.title || (m ? L('viz.tip.match') : '')}
           </span>
           {(tooltip.badge || m) && (
             <span
@@ -102,7 +111,7 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
             <div className="bg-slate-800/80 rounded px-2 py-1 border-l-2 border-blue-400">
               <div className="flex justify-between text-[0.6875rem] text-blue-300 font-semibold mb-0.5">
                 <span className="truncate max-w-[160px]">{witnessAlphaName}</span>
-                <span className="font-mono opacity-80">pos {m.sourcePosition}</span>
+                <span className={`opacity-80 shrink-0 ${refs.a ? 'font-sans tabular-nums' : 'font-mono'}`} data-testid="tip-place-a">{placeA}</span>
               </div>
               <div className="font-coptic text-[0.75rem] text-slate-100 line-clamp-2 break-words">
                 "{m.sourcePhrase}"
@@ -111,7 +120,7 @@ const ChartTooltip: React.FC<ChartTooltipProps> = ({
             <div className="bg-slate-800/80 rounded px-2 py-1 border-l-2 border-amber-400">
               <div className="flex justify-between text-[0.6875rem] text-amber-300 font-semibold mb-0.5">
                 <span className="truncate max-w-[160px]">{witnessBetaName}</span>
-                <span className="font-mono opacity-80">pos {m.targetPosition}</span>
+                <span className={`opacity-80 shrink-0 ${refs.b ? 'font-sans tabular-nums' : 'font-mono'}`} data-testid="tip-place-b">{placeB}</span>
               </div>
               <div className="font-coptic text-[0.75rem] text-slate-100 line-clamp-2 break-words">
                 "{m.targetPhrase}"

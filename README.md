@@ -36,10 +36,11 @@ Developed by the **So Miyagawa Computational Linguistics Lab, University of Tsuk
 *   **Advanced Visualizations:**
     *   **Alignment Flow:** Visualizes connections between the two witnesses (α and β) as ribbons.
     *   **Parallel Viewer:** Side-by-side text comparison with highlighted matches.
-    *   **Network Graph:** Visualizes clusters of related text segments.
+    *   **Network Graph (cluster view):** the strongest matches as a network of wordings (α blue, β orange); a wording used in several matches is one node, so formulae and repeated passages form clusters. Labels keep their size at every zoom and stand beside their own node without covering another; the layout keeps the places of the nodes that remain when the filters or the number shown change.
     *   **Dispersion Plot:** Shows where the matches lie in each witness, with the share of each that they cover.
     *   **Similarity Histogram:** Displays the distribution of similarity scores.
     *   **Heatmap:** Matrix view of text similarities.
+    *   The tooltip of a match in every figure cites both places as the cards do (verse, line or section, else the siglum and the word number).
 
 ## Tech Stack
 

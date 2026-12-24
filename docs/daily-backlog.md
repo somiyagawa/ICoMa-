@@ -50,8 +50,8 @@ work, not by ease.
   `<l n>` back in as labels when a TEI file is imported.
 
 ### Review
-- **Reports (3.14.3)**: the section *Reviewed matches* lists in the order of α only; an option to group it by verdict,
-  or to print only accepted matches as the list of quotations, would serve an edition's apparatus fontium. The Word
+- **Reports (3.14.3)**: the section *Reviewed matches* stays one table in the order of α (the author's answer of
+  2026-12-23; accepted matches alone are had with the review filter before exporting). The Word
   report does not keep a section heading with the table under it (“10 Reviewed matches” can end a page); set
   keep-with-next on headings. In the PDF's statistics, long values wrap onto three lines (the review row).
 - **Kinds of reuse**: a tag beside the verdict (quotation, allusion, paraphrase, formula,
@@ -100,7 +100,7 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 ### Help texts written before SIA
 - Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
   only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
-  *Macro-level alignment flow*, *Match gallery*, *Cluster view*, *Similarity distribution*.
+  *Macro-level alignment flow*, *Match gallery*, *Similarity distribution*. (*Cluster view*: 3.14.4.)
 - The changelog dialog has no role, name or Esc (as the help had before 3.13.3).
 - The AI panel's notice for texts that need entering (`ai.needTexts`) still says “source and target texts”
   (ja 底本・対校本): use α and β as elsewhere. The AI analysis is marked as older only after a new collation
@@ -125,8 +125,16 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   and Target Text”; the witnesses' names are not passed to it.
 
 ### Layout
-- The network graph's labels overlap with only a few nodes (two parallels of a short pair: “In principio
-  era…” over a node, “omnia per ipsum …” over another); place labels away from nodes and from each other.
+- **Cluster view, after 3.14.4**: in a dense graph (the Greek Gospels, 120 matches) the overview names phrases
+  at the edge of the cloud and five steps of zoom name its middle, but between 1× and 1.7× hardly any label finds
+  room (labels of about 100 px between nodes 50–80 px apart). Shorter labels at those zooms, or a label placed a
+  step further with a short leader line, would fill that gap. Links may still cross a label (they are avoided
+  where possible, not always). The nodes cannot be reached by the keyboard (Friday).
+- On phones the floating “≡” and “↑” buttons cover the similarity legend at the bottom left of the cluster view
+  (and of other figures); give the figures' legends a margin there or move the buttons while a figure is in view.
+- Tooltips of the figures that are not drawn per match (density landscape, dispersion strips at many matches,
+  histogram bars) give no places; where a tooltip names one match, cite it as the cards do (3.14.4 did so for
+  every figure whose elements carry a match).
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
   view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
 - The in-app changelog is in English only; at least its headings and the newest entry should
@@ -174,11 +182,16 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
 - **Small witnesses**: for a few hundred words the fitted decay of the chance scores is steep
   (λ above 1 per bit) and the level is reached at about 16 bits. Check the calibration of the
   null for short texts against planted pairs of that size.
-- The network graph lays out afresh for every filter change; keep positions of nodes that stay.
 - `buildAlignments` for small inputs links every equal word pair of the two witnesses; restrict
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.4 (2026-12-24): the cluster view's labels keep their size at every zoom and stand beside their own node clear
+  of other nodes, labels and keys (as many as fit); its layout keeps the places of the nodes that remain when the
+  filters, the number shown, the size or the language change (0 px moved; ▶ rearranges); the tooltips of the figures
+  cite places as the cards do (no “pos”, counted from 1) under titles in the interface language; the help on the
+  cluster view rewritten in seven languages (`e2e/ui_r29_network_labels_tooltips.py`, 37 checks). The author's answer
+  of 2026-12-23 (the section *Reviewed matches* stays one table in the order of α) recorded; nothing to change.
 - 3.14.3 (2026-12-23): the reports cite places as their index locorum does (synopsis, transpositions, unique material,
   formulae, strongest matches, longest passage, summary; a settings row says how each witness is cited; token numbers
   only without line breaks), and so do the Findings' unique material, formulae and longest tile; a section *Reviewed

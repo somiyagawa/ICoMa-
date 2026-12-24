@@ -31,6 +31,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   const linkSelectionRef = useRef<any>(null);
   const nodeSelectionRef = useRef<any>(null);
   const labelSelectionRef = useRef<any>(null);
+  // Where each node stood (offset from the centre of the canvas), so that a new layout — after the
+  // filters, the number shown, the size or the language change — starts from the old one.
+  const positionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
 
   const [isEmpty, setIsEmpty] = useState(false);
   const [maxEdges, setMaxEdges] = useState<number>(60);
@@ -107,15 +110,20 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     svgRef.current = svg.node();
     const g = svg.append('g');
 
+    // Labels stand on a layer of their own above the graph, in screen coordinates: they keep their
+    // size at every zoom (they used to scale with it — 21 px in a small graph framed at 2×, 5 px in a
+    // large one at 0.5×) and are placed beside their own node, clear of the others.
+    let zoomT = d3.zoomIdentity;
+    let labelFrame = 0;
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.2, 6])
       .on('zoom', event => {
         g.attr('transform', event.transform);
-        zoomK = event.transform.k;
-        updateLabelsRef.current?.();
+        zoomT = event.transform;
+        // one placement per frame, however many zoom events arrive
+        if (!labelFrame) labelFrame = requestAnimationFrame(() => { labelFrame = 0; updateLabelsRef.current?.(); });
       });
-    let zoomK = 1;
     svg.call(zoom);
     zoomBehaviorRef.current = zoom;
 
@@ -147,6 +155,68 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
     nodesDataRef.current = nodes;
 
+    // Start from the previous layout: nodes that stay take their old places; a new node is put beside
+    // a partner that has one, or else on a ring just outside the kept cloud. The physics then settles
+    // the new nodes only (see below), so the graph keeps its shape when a filter changes.
+    const cx0 = width / 2;
+    const cy0 = height / 2;
+    const saved = positionsRef.current;
+    let kept = 0;
+    nodes.forEach((n: any) => {
+      const p = saved.get(n.id);
+      if (p) {
+        n.x = cx0 + p.x;
+        n.y = cy0 + p.y;
+        kept++;
+      }
+    });
+    // Too little of the old layout left (another comparison): lay the graph out afresh
+    if (kept > 0 && kept < Math.max(2, 0.3 * nodes.length)) {
+      nodes.forEach((n: any) => {
+        delete n.x;
+        delete n.y;
+      });
+      kept = 0;
+    }
+    if (kept > 0 && kept < nodes.length) {
+      const partners = new Map<string, any[]>();
+      const byId = new Map(nodes.map((n: any) => [n.id, n]));
+      links.forEach(l => {
+        const a = byId.get(l.source);
+        const b = byId.get(l.target);
+        if (!a || !b) return;
+        (partners.get(a.id) || partners.set(a.id, []).get(a.id)!).push(b);
+        (partners.get(b.id) || partners.set(b.id, []).get(b.id)!).push(a);
+      });
+      let rx = 0;
+      let ry = 0;
+      nodes.forEach((n: any) => {
+        if (n.x === undefined) return;
+        rx = Math.max(rx, Math.abs(n.x - cx0));
+        ry = Math.max(ry, Math.abs(n.y - cy0));
+      });
+      let ring = 0;
+      nodes.forEach((n: any, i: number) => {
+        if (n.x !== undefined) return;
+        const p = (partners.get(n.id) || []).find((q: any) => q.x !== undefined);
+        const a = (i + 1) * 2.399963; // golden angle: spread, and the same for the same input
+        if (p) {
+          n.x = p.x + 30 * Math.cos(a);
+          n.y = p.y + 30 * Math.sin(a);
+        } else {
+          const b = ring++ * 2.399963;
+          n.x = cx0 + (rx + 40) * Math.cos(b);
+          n.y = cy0 + (ry + 40) * Math.sin(b);
+        }
+      });
+    }
+    const savePositions = () => {
+      if (saved.size > 1500) saved.clear();
+      nodes.forEach((n: any) => {
+        if (Number.isFinite(n.x) && Number.isFinite(n.y)) saved.set(n.id, { x: n.x - cx0, y: n.y - cy0 });
+      });
+    };
+
     const radiusFor = (d: any) => Math.min(12, 4.5 + Math.sqrt(d.degree) * 1.8);
     // Link weight follows similarity (1px at ≤60%, 2.5px at 100%)
     const linkWidth = (d: any) => 1 + Math.max(0, Math.min(1, (d.value - 60) / 40)) * 1.5;
@@ -156,8 +226,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     // so on a 650×350 canvas only ~1 node in 8 was visible. Bounded charge plus
     // aspect-aware centring keeps the cloud compact and canvas-shaped.
     const aspect = width / Math.max(1, height);
-    const strengthY = 0.16;
-    const strengthX = Math.max(0.03, Math.min(strengthY, strengthY / (aspect * aspect)));
+    // (on a canvas taller than wide — a phone — the cloud is drawn tall, not round in the middle)
+    const strengthY = Math.max(0.03, Math.min(0.16, 0.16 * aspect * aspect));
+    const strengthX = Math.max(0.03, Math.min(0.16, 0.16 / (aspect * aspect)));
     const simulation = d3
       .forceSimulation(nodes)
       .force('link', d3.forceLink(links).id((d: any) => d.id).distance(55))
@@ -173,10 +244,28 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     // nodes), so it can be framed immediately instead of drifting off-canvas while
     // the live simulation cools down. Dragging or ▶ still re-runs the physics.
     simulation.stop();
-    const settleTicks = Math.ceil(Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay()));
+    // Nodes that keep their places are held there while the new ones find room among them (with
+    // nothing new, nothing moves); ▶ runs the physics over all of them again.
+    if (kept > 0) {
+      nodes.forEach((n: any) => {
+        if (saved.has(n.id)) {
+          n.fx = n.x;
+          n.fy = n.y;
+        }
+      });
+    }
+    const startAlpha = kept === 0 ? 1 : kept < nodes.length ? 0.5 : 0;
+    simulation.alpha(startAlpha);
+    const settleTicks = startAlpha > 0 ? Math.ceil(Math.log(simulation.alphaMin() / startAlpha) / Math.log(1 - simulation.alphaDecay())) : 0;
     for (let i = 0; i < settleTicks; i++) simulation.tick();
+    nodes.forEach((n: any) => {
+      n.fx = null;
+      n.fy = null;
+    });
+    savePositions();
     simulation.on('end', () => {
       setIsPaused(true);
+      savePositions();
       updateLabelsRef.current?.();
     });
     setIsPaused(true);
@@ -205,7 +294,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
           x: event.clientX,
           y: event.clientY,
           match: d.matchData,
-          title: 'Cluster Link',
+          title: L('viz.tip.match'),
         });
       })
       .on('mousemove', event => {
@@ -231,6 +320,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .attr('fill', (d: any) => (d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta))
       .attr('stroke', CHROME.surface)
       .attr('stroke-width', 1.5)
+      .attr('data-group', (d: any) => d.group)
       .style('cursor', 'pointer')
       .on('mouseenter', function (event, d: any) {
         node.attr('opacity', (n: any) =>
@@ -289,47 +379,92 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
             if (!event.active) simulation.alphaTarget(0);
             d.fx = null;
             d.fy = null;
+            savePositions();
           })
       );
 
     nodeSelectionRef.current = node;
 
-    // Labels carry a white halo (paint-order: stroke) instead of boxed backgrounds
-    const label = g
-      .append('g')
+    // Labels carry a white halo (paint-order: stroke) instead of boxed backgrounds. They are drawn on
+    // a layer of their own (screen coordinates, above the graph, below the keys' plates).
+    const shortLabel = (d: any) => (d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label);
+    const LABEL_SIZE = 10.5;
+    const LABEL_H = 14;
+    const labelLayer = svg.append('g').attr('class', 'net-labels').style('pointer-events', 'none');
+    const label = labelLayer
       .selectAll('text')
       .data(nodes)
       .join('text')
       .attr('class', 'net-label')
-      .text((d: any) => (d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label))
-      .attr('font-size', 10.5)
+      .text(shortLabel)
+      .attr('font-size', LABEL_SIZE)
       .attr('font-weight', 500)
       .attr('fill', INK.secondary)
-      .attr('text-anchor', 'middle')
+      .attr('text-anchor', 'start')
       .attr('stroke', CHROME.surface)
       .attr('stroke-width', 3)
       .attr('stroke-linejoin', 'round')
       .style('paint-order', 'stroke')
       .style('pointer-events', 'none')
-      .style('display', showLabels ? null : 'none');
+      .style('display', 'none');
 
     labelSelectionRef.current = label;
 
-    // Semantic zoom for labels: at the fitted overview only phrases shared by several
-    // matches (degree ≥ 2), the selection and the hovered neighbourhood are named;
-    // zooming in past 1.3× reveals every label.
+    // Every node in view may be named; the selection and the hovered neighbourhood come first, then
+    // phrases shared by several matches. Zooming in makes room for more.
     let hoverIds = new Set<string>();
-    // Label boxes in graph coordinates (labels scale with the zoom, so overlaps do not depend on it)
-    const labelBox = new Map<string, { w: number; h: number }>();
-    nodes.forEach((d: any) => {
-      const s = d.label.length > 18 ? d.label.substring(0, 16) + '…' : d.label;
-      labelBox.set(d.id, { w: estTextW(s, 10.5) + 6, h: 14 });
+    // Label boxes in screen pixels, measured once (estimated where the figure is not laid out); bold,
+    // for the selection, is a little wider: 8 % allowed
+    const labelW = new Map<string, number>();
+    label.style('display', null).each(function (d: any) {
+      let w = 0;
+      try {
+        w = (this as SVGTextElement).getComputedTextLength();
+      } catch {
+        w = 0;
+      }
+      const est = estTextW(shortLabel(d), LABEL_SIZE);
+      labelW.set(d.id, (w > 0 ? Math.max(w, est * 0.5) : est) * 1.08 + 6);
     });
-    // A label stands below its node — or above it, where a label that must be shown (the two
-    // phrases of the selected match, the hovered neighbourhood) would otherwise cover another.
-    const labelY = (d: any) => (d.labelAbove ? d.y - radiusFor(d) - 6 : d.y + radiusFor(d) + 10);
-    // Greedy placement: the selection and the hovered neighbourhood first, then the most connected
-    // and most similar phrases; a label that would overlap one already placed stays hidden.
+    label.style('display', 'none');
+    // Areas a label must leave free: the witness keys (top) and the similarity legend (bottom)
+    let reserved: number[][] = [];
+    const sx = (d: any) => zoomT.applyX(d.x ?? 0);
+    const sy = (d: any) => zoomT.applyY(d.y ?? 0);
+    const boxHitsCircle = (b: number[], x: number, y: number, r: number) => {
+      const qx = Math.max(b[0], Math.min(x, b[2]));
+      const qy = Math.max(b[1], Math.min(y, b[3]));
+      return (qx - x) * (qx - x) + (qy - y) * (qy - y) < r * r;
+    };
+    // labels keep a little air between them (4 px across, 2 px down), so that a column of labels
+    // does not read as one block
+    const boxesMeet = (a: number[], b: number[]) => a[0] < b[2] + 4 && a[2] + 4 > b[0] && a[1] < b[3] + 2 && a[3] + 2 > b[1];
+    // does the segment (x1,y1)–(x2,y2) pass through the box? (Liang–Barsky)
+    const segHitsBox = (b: number[], x1: number, y1: number, x2: number, y2: number) => {
+      if (Math.max(x1, x2) < b[0] || Math.min(x1, x2) > b[2] || Math.max(y1, y2) < b[1] || Math.min(y1, y2) > b[3]) return false;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      let t0 = 0;
+      let t1 = 1;
+      const p = [-dx, dx, -dy, dy];
+      const q = [x1 - b[0], b[2] - x1, y1 - b[1], b[3] - y1];
+      for (let i = 0; i < 4; i++) {
+        if (p[i] === 0) {
+          if (q[i] < 0) return false;
+          continue;
+        }
+        const t = q[i] / p[i];
+        if (p[i] < 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+        if (t0 > t1) return false;
+      }
+      return true;
+    };
+    // Greedy placement, in screen pixels: the selection and the hovered neighbourhood first, then the
+    // most connected and most similar phrases. Each label tries eight places around its own node —
+    // below, above, right, left, then the four corners — and takes the first that covers no node, no
+    // other label and no key, preferring one that no link crosses. A label without room stays hidden,
+    // unless it must be shown (it then takes the place with the fewest collisions).
     const updateLabels = () => {
       const sel = selectedRef.current;
       const selIds = sel ? new Set([`A::${sel.sourcePhrase}`, `B::${sel.targetPhrase}`]) : new Set<string>();
@@ -337,45 +472,106 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         label.style('display', 'none');
         return;
       }
+      const k = zoomT.k;
       const force = (d: any) => selIds.has(d.id) || hoverIds.has(d.id);
-      const cand = (nodes as any[]).filter(d => zoomK >= 1.3 || d.degree >= 2 || force(d));
+      const circles = (nodes as any[]).map(d => ({ x: sx(d), y: sy(d), r: radiusFor(d) * k + 2 }));
+      const segs = (links as any[]).map(l => [sx(l.source), sy(l.source), sx(l.target), sy(l.target)]);
+      const inView = (d: any, i: number) => {
+        const c = circles[i];
+        return c.x > -c.r && c.x < width + c.r && c.y > -c.r && c.y < height + c.r;
+      };
+      const idx = new Map((nodes as any[]).map((d, i) => [d.id, i]));
+      const cand = (nodes as any[]).filter((d, i) => inView(d, i));
       cand.sort((a, b) => (force(b) ? 1 : 0) - (force(a) ? 1 : 0) || b.degree - a.degree || b.maxSim - a.maxSim);
-      const placed: number[][] = [];
+      const placed: number[][] = reserved.slice();
       const show = new Set<string>();
       for (const d of cand) {
-        const s = labelBox.get(d.id)!;
-        const x0 = (d.x ?? 0) - s.w / 2;
-        const x1 = x0 + s.w;
-        const hits = (y0: number) => placed.some(p => x0 < p[2] && x1 > p[0] && y0 < p[3] && y0 + s.h > p[1]);
-        const below = (d.y ?? 0) + radiusFor(d) + 10 - s.h + 3;
-        const above = (d.y ?? 0) - radiusFor(d) - 6 - s.h + 3;
-        let y0 = below;
-        d.labelAbove = false;
-        if (hits(below)) {
-          if (!force(d)) continue;
-          if (!hits(above)) {
-            y0 = above;
-            d.labelAbove = true;
+        const own = idx.get(d.id)!;
+        const { x, y, r } = circles[own];
+        const R = r - 2;
+        const w = labelW.get(d.id)!;
+        const h = LABEL_H;
+        const dg = R * 0.75;
+        // [left, top, anchor]: a label left of its node ends at the node, one to the right begins
+        // there, one above or below is centred on it (so that the text, not only its box, is close)
+        const spots: [number, number, 'start' | 'middle' | 'end'][] = [
+          [x - w / 2, y + R + 2, 'middle'],
+          [x - w / 2, y - R - 2 - h, 'middle'],
+          [x + R + 4, y - h / 2, 'start'],
+          [x - R - 4 - w, y - h / 2, 'end'],
+          [x + dg + 2, y + dg, 'start'],
+          [x - dg - 2 - w, y + dg, 'end'],
+          [x + dg + 2, y - dg - h, 'start'],
+          [x - dg - 2 - w, y - dg - h, 'end'],
+        ];
+        let best: number[] | null = null;
+        let bestAnchor: 'start' | 'middle' | 'end' = 'middle';
+        let bestCost = Infinity;
+        let fallback: number[] | null = null;
+        let fallbackAnchor: 'start' | 'middle' | 'end' = 'middle';
+        let fallbackCost = Infinity;
+        for (let s = 0; s < spots.length; s++) {
+          const b = [spots[s][0], spots[s][1], spots[s][0] + w, spots[s][1] + h];
+          // collisions: the edge of the canvas, labels already placed, nodes (counted in full only for
+          // a label that must be shown, which may need the least bad place)
+          const must = force(d);
+          let hard = b[0] < 0 || b[2] > width || b[1] < 0 || b[3] > height ? 1 : 0;
+          for (let j = 0; j < placed.length && (must || !hard); j++) if (boxesMeet(b, placed[j])) hard++;
+          // (the eight places stand clear of the label's own node by construction)
+          for (let j = 0; j < circles.length && (must || !hard); j++) if (j !== own && boxHitsCircle(b, circles[j].x, circles[j].y, circles[j].r)) hard++;
+          if (hard > 0) {
+            if (hard < fallbackCost) {
+              fallbackCost = hard;
+              fallback = b;
+              fallbackAnchor = spots[s][2];
+            }
+            continue;
           }
+          let crossings = 0;
+          for (const sg of segs) if (segHitsBox(b, sg[0], sg[1], sg[2], sg[3])) crossings++;
+          const cost = crossings + s * 0.01;
+          if (cost < bestCost) {
+            bestCost = cost;
+            best = b;
+            bestAnchor = spots[s][2];
+          }
+          if (crossings === 0) break;
         }
-        placed.push([x0, y0, x1, y0 + s.h]);
+        const b = best || (force(d) ? fallback : null);
+        if (!b) continue;
+        const anchor = best ? bestAnchor : fallbackAnchor;
+        placed.push(b);
+        d.la = anchor;
+        d.lx = (anchor === 'start' ? b[0] + 3 : anchor === 'end' ? b[2] - 3 : (b[0] + b[2]) / 2) - x;
+        d.ly = b[1] - y;
         show.add(d.id);
       }
-      label.style('display', (d: any) => (show.has(d.id) ? null : 'none')).attr('y', labelY);
+      label
+        .style('display', (d: any) => (show.has(d.id) ? null : 'none'))
+        .attr('text-anchor', (d: any) => d.la || 'middle')
+        .attr('x', (d: any) => (show.has(d.id) ? sx(d) + d.lx : 0))
+        .attr('y', (d: any) => (show.has(d.id) ? sy(d) + d.ly + 10.5 : 0));
+    };
+    // Between two placements (while the physics runs) a label keeps its place beside its node
+    const followNodes = () => {
+      label
+        .filter((d: any) => d.lx !== undefined)
+        .attr('x', (d: any) => sx(d) + d.lx)
+        .attr('y', (d: any) => sy(d) + d.ly + 10.5);
     };
     updateLabelsRef.current = updateLabels;
 
 
     let tickN = 0;
     const ticked = () => {
-      if (++tickN % 6 === 0) updateLabels();
       link
         .attr('x1', (d: any) => d.source.x)
         .attr('y1', (d: any) => d.source.y)
         .attr('x2', (d: any) => d.target.x)
         .attr('y2', (d: any) => d.target.y);
       node.attr('cx', (d: any) => d.x).attr('cy', (d: any) => d.y);
-      label.attr('x', (d: any) => d.x).attr('y', labelY);
+      if (++tickN % 6 === 0) updateLabels();
+      else followNodes();
     };
     simulation.on('tick', ticked);
     ticked();
@@ -393,15 +589,18 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       nodes.forEach((n: any) => {
         const r = radiusFor(n);
-        const half = Math.max(r, (showLabels ? labelBox.get(n.id)?.w || 0 : 0) / 2);
-        x0 = Math.min(x0, n.x - half);
-        x1 = Math.max(x1, n.x + half);
+        x0 = Math.min(x0, n.x - r);
+        x1 = Math.max(x1, n.x + r);
         y0 = Math.min(y0, n.y - r);
-        y1 = Math.max(y1, n.y + r + (showLabels ? 16 : 0));
+        y1 = Math.max(y1, n.y + r);
       });
-      const pad = 14;
-      const availH = Math.max(40, height - TOP_RESERVED - BOTTOM_RESERVED - 2 * pad);
-      const k = Math.max(0.2, Math.min(2, (width - 2 * pad) / Math.max(1, x1 - x0), availH / Math.max(1, y1 - y0)));
+      // labels keep their size in pixels: leave room for them around the nodes
+      const labelsOn = showLabelsRef.current;
+      const padX = 14 + (labelsOn ? Math.min(60, width * 0.1, Math.max(0, ...Array.from(labelW.values())) / 2) : 0);
+      const padY = 14 + (labelsOn ? LABEL_H + 2 : 0);
+      const availW = Math.max(40, width - 2 * padX);
+      const availH = Math.max(40, height - TOP_RESERVED - BOTTOM_RESERVED - 2 * padY);
+      const k = Math.max(0.2, Math.min(2, availW / Math.max(1, x1 - x0), availH / Math.max(1, y1 - y0)));
       const tx = width / 2 - (k * (x0 + x1)) / 2;
       const ty = (TOP_RESERVED + height - BOTTOM_RESERVED) / 2 - (k * (y0 + y1)) / 2;
       applyTransform(d3.zoomIdentity.translate(tx, ty).scale(k), duration);
@@ -477,13 +676,6 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       updateLabels();
     };
 
-    // Initial view: keep an existing selection highlighted (e.g. after changing
-    // "Top N" or resizing), otherwise frame the whole graph.
-    applySelection(false);
-    updateLabels();
-    if (selectedRef.current) focusOn(selectedRef.current, 0);
-    else fitToContent(0);
-
     // Keys (top-left) and similarity legend (bottom-left) stay fixed while the graph pans
     const keys = svg.append('g').style('pointer-events', 'none');
     const witnessKeys = keys.append('g');
@@ -504,10 +696,21 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         .attr('rx', 3)
         .attr('fill', CHROME.surface)
         .attr('fill-opacity', 0.92);
+      reserved.push([bb.x - 6, bb.y - 5, bb.x + bb.width + 6, bb.y + bb.height + 5]);
     }
+    svg.attr('data-kept-positions', kept);
+
+    // Initial view: keep an existing selection highlighted (e.g. after changing
+    // "Top N" or resizing), otherwise frame the whole graph.
+    applySelection(false);
+    if (selectedRef.current) focusOn(selectedRef.current, 0);
+    else fitToContent(0);
+    updateLabels();
 
     return () => {
       simulation.stop();
+      savePositions();
+      if (labelFrame) cancelAnimationFrame(labelFrame);
       svg.interrupt();
     };
     // showLabels is read for the initial fit only; toggling labels must not rebuild the layout.
@@ -531,7 +734,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     'w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 text-[0.75rem] font-sans';
 
   return (
-    <div className="w-full flex flex-col">
+    <div className="w-full flex flex-col" data-testid="network-graph">
       <ChartControlsRow
         left={
           <>

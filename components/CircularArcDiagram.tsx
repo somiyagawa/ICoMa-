@@ -183,14 +183,20 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
       .on('mouseenter', function (event, d) {
         chords.attr('fill-opacity', r => (r === d ? 0.85 : isSameMatch(selectedMatch, r) ? 0.6 : 0.04));
         d3.select(this).raise();
-        const shift = positionalShift(d.sourcePosition, d.targetPosition, sourceLength, targetLength);
+        // the same wording as the alignment flow's (“Appears 12% later in β”), in the interface language
+        const shift = (d.targetPosition / Math.max(1, targetLength) - d.sourcePosition / Math.max(1, sourceLength)) * 100;
         setTooltip({
           visible: true,
           x: event.clientX,
           y: event.clientY,
           match: d,
-          title: 'Chord',
-          subtitle: `Positional shift ${(shift * 100).toFixed(0)}%`,
+          title: L('viz.tip.match'),
+          subtitle:
+            Math.abs(shift) < 5
+              ? L('viz.linear')
+              : shift > 0
+              ? L('viz.later', { p: shift.toFixed(0), w: witnessBetaName })
+              : L('viz.earlier', { p: Math.abs(shift).toFixed(0), w: witnessBetaName }),
         });
       })
       .on('mousemove', event => {
@@ -216,7 +222,7 @@ const CircularArcDiagram: React.FC<CircularArcDiagramProps> = ({
   }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, minSim, dims, L]);
 
   return (
-    <div className="w-full flex flex-col">
+    <div className="w-full flex flex-col" data-testid="circos">
       <ChartControlsRow
         left={
           <SegmentedControl<ColorMode>

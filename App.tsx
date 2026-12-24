@@ -3076,6 +3076,15 @@ const App: React.FC = () => {
             </div>
             <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.4 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The labels of the cluster view (network graph) can be read at every zoom</strong>: they keep their size (they grew to 21 px in a small graph and shrank to 5 px in a large one) and stand beside their own node — below, above, to the right or the left — without covering another node, another label or the keys; as many are shown as find room, the selected match and the hovered phrases first, then phrases shared by several matches. Zoom in to name more.</li>
+                  <li><strong>The cluster view keeps its layout when the filters change</strong>: after another number of matches (30, 60, 120), a filter of the matches, a similarity band or the review filter, the nodes that remain keep their places and new ones are added beside their partners or around the graph, so one picture can be compared with the next; clearing the filter gives every node its place back. ▶ lets the physics rearrange the graph. On a phone the graph is drawn to the shape of the screen.</li>
+                  <li><strong>The tooltips of the figures cite places as the cards do</strong>: a verse (<em>1:3</em>), a line (<em>l. 12</em>) or a section, else the siglum and the word number counted from 1 (<em>β 31</em>); they showed the token index counted from 0 (“pos 30”). Their titles are in your language (“Cluster Link”, “Chord” and “Parallel Match” were English), and the circos diagram words the shift of a match as the alignment flow does.</li>
+                  <li>The help on the cluster view is rewritten in the seven languages: what a node and a line are, how to read clusters, the labels and the layout.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.3 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>The reports cite places as the index locorum does</strong> (PDF, Word, HTML, LaTeX, Markdown): the synopsis, the transposed passages, the unique material, the recurring formulae, the strongest matches, the longest passage and the summary give each place by the witness’s own references — a verse (<em>1:3–5</em>) or a line (<em>l. 12</em>) — instead of token numbers, which remain only for a witness without line breaks. A row of the settings says how each witness is cited. In Findings, the unique material, the recurring formulae and the longest passage are cited the same way.</li>

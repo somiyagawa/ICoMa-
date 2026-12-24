@@ -656,7 +656,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "Cluster View (Network Graph)",
-      body: "A force-directed network graph visualizing the relationships between matching text segments. Nodes represent text segments, and edges represent similarity links. Clusters (groups of highly connected nodes) can reveal thematic hubs, frequently repeated formulas, or highly conserved textual traditions."
+      body: "The strongest matches (30, 60 or 120, by similarity) drawn as a network: each node is one wording — blue in α, orange in β — and each line a match between two wordings, coloured and weighted by its similarity. A wording that recurs in several matches is a single node with several lines, so that formulae and passages used more than once gather into clusters; pairs standing alone are passages that correspond once.",
+      items: [
+        { label: "Reading it", text: "Point at a node: it and its neighbours are named and the rest fade; the tooltip gives the number of its connections. A click on a node selects its strongest match in every view, a click on a line that match. The tooltip of a line gives both wordings and their places, cited as on the cards (1:3, l. 12 …).", colorClass: "blue" },
+        { label: "Labels", text: "Labels keep their size at every zoom and stand beside their own node. As many are shown as fit without covering another node or label: the selected match and the hovered neighbourhood first, then wordings shared by several matches. Zoom in (scroll, or + and −) to make room for more; Fit frames the whole graph again; Labels hides and shows them.", colorClass: "gray" },
+        { label: "Layout", text: "When the filters above the results or the number shown change, the nodes that remain keep their places and new ones are added beside their partners or around the graph, so that one picture can be compared with the next. Drag a node to move it; ▶ lets the physics rearrange the whole graph.", colorClass: "gray" },
+      ],
+      tip: "Distance and direction in this graph say nothing about the texts: they come from the physics of the layout. Where the matches lie in each witness is shown by the heatmap and the dispersion plot.",
     },
     witnessDispersion: {
       title: "Witness Dispersion",
@@ -785,7 +791,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "クラスタビュー（ネットワークグラフ）",
-      body: "マッチングテキストセグメント間の関係を可視化する力有向ネットワークグラフ。ノードはテキストセグメントを表し、エッジは類似性リンクを表します。クラスター（高度に接続されたノードのグループ）は、主題的ハブ、頻繁に繰り返される公式、または高度に保存されたテキスト伝統を明らかにすることができます。"
+      body: "類似度の高い一致（上位 30・60・120 件）をネットワークとして描きます。ノードは一つの文言で、α は青、β はオレンジです。線は二つの文言の間の一致で、類似度に応じて色と太さが変わります。同じ文言が複数の一致に現れる場合は一つのノードから複数の線が出るので、定型句や繰り返し用いられる箇所がまとまり（クラスタ）を作ります。孤立した二点の組は、一度だけ対応する箇所です。",
+      items: [
+        { label: "読み方", text: "ノードにポインターを重ねると、そのノードと隣接するノードの名称が示され、ほかは薄くなります。ツールチップには結びつきの数が出ます。ノードをクリックすると最も強い一致が、線をクリックするとその一致が、すべての表示で選ばれます。線のツールチップには、両方の文言と、カードと同じ書き方の箇所（1:3、l. 12 など）が示されます。", colorClass: "blue" },
+        { label: "ラベル", text: "ラベルは拡大・縮小しても同じ大きさで、自分のノードの横に置かれます。ほかのノードやラベルに重ならない範囲で、選択中の一致とポインターを重ねた周辺を最優先に、次に複数の一致に共通する文言から順に表示します。拡大する（スクロール、または ＋ と −）と表示できるラベルが増えます。「全体」でグラフ全体を表示し直し、「ラベル」で表示を切り替えます。", colorClass: "gray" },
+        { label: "配置", text: "結果の上の絞り込みや表示する件数を変えても、残るノードは同じ位置にとどまり、新しいノードは相手のノードの横かグラフの周囲に加わります。そのため、前後の図を見比べることができます。ノードはドラッグで動かせ、▶ を押すと物理演算がグラフ全体を配置し直します。", colorClass: "gray" },
+      ],
+      tip: "このグラフでの距離や方向は配置の物理演算によるもので、テクストについては何も意味しません。一致が各証拠文本のどこにあるかは、ヒートマップと証拠文本分散で示されます。",
     },
     witnessDispersion: {
       title: "証拠文本分散",
@@ -914,7 +926,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "群集视图（网络图）",
-      body: "一个力导向的网络图，可视化匹配文本段之间的关系。节点表示文本段，边表示相似性链接。群集（高度连接的节点组）可以揭示主题中心、频繁重复的公式或高度保留的文本传统。"
+      body: "将相似度最高的匹配（前 30、60 或 120 个）绘成网络：每个节点是一种措辞，α 为蓝色，β 为橙色；每条线是两种措辞之间的一个匹配，颜色和粗细随相似度而变。同一措辞出现在多个匹配中时，是一个节点连出多条线，因此套语和多次使用的段落会聚成群集；单独成对的两点，是只对应一次的段落。",
+      items: [
+        { label: "如何阅读", text: "把指针停在节点上：显示它及相邻节点的名称，其余变淡；提示框给出它的连接数。点击节点，在所有视图中选中它最强的匹配；点击线条则选中该匹配。线条的提示框给出两边的措辞及其位置，写法与卡片相同（1:3、l. 12 等）。", colorClass: "blue" },
+        { label: "标签", text: "标签在任何缩放比例下大小不变，位于其节点旁。在不遮挡其他节点和标签的范围内尽量多地显示：先是所选匹配和指针所在的邻域，再是多个匹配共有的措辞。放大（滚动，或 + 与 −）可腾出位置显示更多；“适应”重新显示整个图；“标签”切换显示。", colorClass: "gray" },
+        { label: "布局", text: "更改结果上方的筛选或显示数量时，留下的节点保持原位，新节点加在其对应节点旁或图的外围，便于前后对比。可拖动节点移动它；按 ▶ 由物理模拟重新排列整个图。", colorClass: "gray" },
+      ],
+      tip: "图中的距离和方向来自布局的物理模拟，与文本无关。匹配在各证据文本中的位置，请看热力图和证人文本分散图。",
     },
     witnessDispersion: {
       title: "证人文本分散",
@@ -1043,7 +1061,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "클러스터 보기(네트워크 그래프)",
-      body: "일치 텍스트 세그먼트 간의 관계를 시각화하는 힘 지향 네트워크 그래프입니다. 노드는 텍스트 세그먼트를 나타내고 모서리는 유사성 링크를 나타냅니다. 클러스터(높은 연결된 노드 그룹)는 주제 중심, 자주 반복되는 공식 또는 고도로 보존된 텍스트 전통을 드러낼 수 있습니다."
+      body: "유사도가 높은 일치(상위 30·60·120개)를 네트워크로 그립니다. 각 노드는 하나의 문구로, α는 파랑, β는 주황입니다. 각 선은 두 문구 사이의 일치이며 유사도에 따라 색과 굵기가 달라집니다. 같은 문구가 여러 일치에 나타나면 하나의 노드에서 여러 선이 나오므로, 정형구나 여러 번 쓰인 구절이 클러스터를 이룹니다. 따로 떨어진 두 점의 쌍은 한 번만 대응하는 구절입니다.",
+      items: [
+        { label: "읽는 법", text: "노드에 포인터를 올리면 그 노드와 이웃 노드의 이름이 표시되고 나머지는 흐려집니다. 툴팁에는 연결 수가 나옵니다. 노드를 클릭하면 가장 강한 일치가, 선을 클릭하면 그 일치가 모든 보기에서 선택됩니다. 선의 툴팁에는 양쪽 문구와, 카드와 같은 방식으로 적은 위치(1:3, l. 12 등)가 나옵니다.", colorClass: "blue" },
+        { label: "레이블", text: "레이블은 확대·축소해도 크기가 같고 자기 노드 옆에 놓입니다. 다른 노드나 레이블을 가리지 않는 범위에서, 선택한 일치와 포인터를 올린 주변을 먼저, 그다음 여러 일치에 공통된 문구 순으로 표시합니다. 확대하면(스크롤 또는 +와 −) 더 많이 표시됩니다. ‘맞춤’은 그래프 전체를 다시 보여 주고, ‘레이블’은 표시를 켜고 끕니다.", colorClass: "gray" },
+        { label: "배치", text: "결과 위의 필터나 표시 개수를 바꿔도 남는 노드는 제자리에 있고, 새 노드는 짝이 되는 노드 옆이나 그래프 둘레에 추가됩니다. 그래서 앞뒤 그림을 비교할 수 있습니다. 노드는 끌어서 옮길 수 있고, ▶를 누르면 물리 시뮬레이션이 그래프 전체를 다시 배치합니다.", colorClass: "gray" },
+      ],
+      tip: "이 그래프의 거리와 방향은 배치의 물리 시뮬레이션에서 나온 것으로, 텍스트에 관해서는 아무 의미가 없습니다. 일치가 각 증거 텍스트의 어디에 있는지는 히트맵과 증거 텍스트 분산에서 볼 수 있습니다.",
     },
     witnessDispersion: {
       title: "증거 텍스트 분산",
@@ -1172,7 +1196,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "Cluster-Ansicht (Netzwerkdiagramm)",
-      body: "Ein kraftgerichteter Netzwerkgraph, der die Beziehungen zwischen übereinstimmenden Textsegmenten visualisiert. Knoten stellen Textsegmente dar und Kanten stellen Ähnlichkeitslinks dar. Cluster (Gruppen von stark verbundenen Knoten) können thematische Zentren, häufig wiederholte Formeln oder hochgradig erhaltene Texttradition en offenbaren."
+      body: "Die stärksten Treffer (30, 60 oder 120, nach Ähnlichkeit) als Netzwerk: Jeder Knoten ist ein Wortlaut – blau in α, orange in β –, jede Linie ein Treffer zwischen zwei Wortlauten, nach seiner Ähnlichkeit gefärbt und gewichtet. Ein Wortlaut, der in mehreren Treffern wiederkehrt, ist ein einziger Knoten mit mehreren Linien; so sammeln sich Formeln und mehrfach verwendete Stellen zu Clustern. Allein stehende Paare sind Stellen, die einander einmal entsprechen.",
+      items: [
+        { label: "Lesen", text: "Zeigen Sie auf einen Knoten: Er und seine Nachbarn werden benannt, die übrigen treten zurück; der Tooltip nennt die Zahl seiner Verbindungen. Ein Klick auf einen Knoten wählt seinen stärksten Treffer in allen Ansichten, ein Klick auf eine Linie diesen Treffer. Der Tooltip einer Linie gibt beide Wortlaute und ihre Stellen, zitiert wie auf den Karten (1:3, l. 12 …).", colorClass: "blue" },
+        { label: "Beschriftungen", text: "Beschriftungen behalten bei jedem Zoom ihre Größe und stehen neben ihrem eigenen Knoten. Es werden so viele gezeigt, wie Platz finden, ohne einen anderen Knoten oder eine andere Beschriftung zu verdecken: zuerst der gewählte Treffer und die Nachbarschaft unter dem Zeiger, dann Wortlaute, die mehreren Treffern gemeinsam sind. Vergrößern (Scrollen oder + und −) schafft Platz für mehr; „Einpassen“ zeigt wieder das ganze Diagramm; „Beschriftungen“ blendet sie aus und ein.", colorClass: "gray" },
+        { label: "Anordnung", text: "Ändern sich die Filter über den Ergebnissen oder die Zahl der gezeigten Treffer, behalten die verbleibenden Knoten ihren Platz, und neue kommen neben ihre Partner oder an den Rand des Diagramms; so lässt sich ein Bild mit dem nächsten vergleichen. Ziehen Sie einen Knoten, um ihn zu verschieben; ▶ lässt die Physik das ganze Diagramm neu ordnen.", colorClass: "gray" },
+      ],
+      tip: "Abstand und Richtung bedeuten in diesem Diagramm nichts über die Texte; sie stammen aus der Physik der Anordnung. Wo die Treffer in jedem Zeugen liegen, zeigen die Wärmekarte und die Zeugentexte-Streuung.",
     },
     witnessDispersion: {
       title: "Zeugentexte-Streuung",
@@ -1291,7 +1321,13 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     clusterView: {
       title: "Aspectus Aggregati (Diagramma Retis)",
-      body: "Diagramma retis vi directum relationes inter segmenta textus congruentia visualizans. Nodi segmenta textus repraesentant, et connexiones similitudines linkas repraesentant. Aggregata (coetus nodorum altissime connexorum) centra thematica, formulas frequenter repetitas, aut traditiones textuales altissime servatas revelare possunt."
+      body: "Congruentiae fortissimae (30, 60 vel 120, secundum similitudinem) ut rete delineatae: quisque nodus una verborum forma est — caeruleus in α, aurantius in β —, quaeque linea congruentia inter duas formas, pro similitudine colorata et crassa. Forma quae in pluribus congruentiis redit unus nodus est cum pluribus lineis, ita ut formulae et loci saepius adhibiti in aggregata coeant; paria sola loci sunt qui semel inter se respondent.",
+      items: [
+        { label: "Quomodo legatur", text: "Cursore super nodum posito, ipse et vicini nominantur, ceteri pallescunt; titulus volans numerum nexuum eius dat. Nodus pulsatus congruentiam eius fortissimam in omnibus conspectibus eligit, linea pulsata illam congruentiam. Titulus volans lineae utramque formam et loca eius dat, ut in chartis citantur (1:3, l. 12 …).", colorClass: "blue" },
+        { label: "Tituli", text: "Tituli in omni amplificatione magnitudinem suam servant et iuxta nodum suum stant. Tot ostenduntur quot locum inveniunt nec alium nodum nec alium titulum tegentes: primum congruentia electa et vicinia sub cursore, deinde formae pluribus congruentiis communes. Amplifica (volvendo, vel + et −) ut plures locum habeant; «Totum» totum diagramma rursus ostendit; «Tituli» eos celat et ostendit.", colorClass: "gray" },
+        { label: "Dispositio", text: "Cum filtra supra eventus vel numerus ostensus mutantur, nodi qui manent locum suum servant, novi iuxta socios suos vel circa diagramma adduntur, ut imago cum sequenti comparari possit. Nodum trahe ut moveas; ▶ vi physica totum diagramma rursus disponit.", colorClass: "gray" },
+      ],
+      tip: "Distantia et directio in hoc diagrammate nihil de textibus significant: ex vi physica dispositionis oriuntur. Ubi congruentiae in utroque teste iaceant, pictura caloris et dispersio testimoniorum ostendunt.",
     },
     witnessDispersion: {
       title: "Dispersio Testimoniorum",
@@ -1367,9 +1403,14 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: 'Un picco vicino al 100% suggerisce citazione diretta; una distribuzione ampia suggerisce variazione stilistica.',
     },
     clusterView: {
-      title: 'Vista Cluster (Grafo di Rete)',
-      body: 'Rappresenta le corrispondenze come un grafo di rete dove frasi simili sono raggruppate insieme.',
-      tip: 'I cluster più grandi spesso rappresentano passaggi formulaici o tematicamente correlati.',
+      title: "Vista Cluster (Grafo di Rete)",
+      body: "Le corrispondenze più forti (30, 60 o 120, per similarità) disegnate come una rete: ogni nodo è una formulazione — blu in α, arancione in β — e ogni linea una corrispondenza fra due formulazioni, colorata e spessa secondo la sua similarità. Una formulazione che ricorre in più corrispondenze è un solo nodo con più linee, così che formule e passi usati più volte si raccolgono in cluster; le coppie isolate sono passi che si corrispondono una sola volta.",
+      items: [
+        { label: "Come leggerlo", text: "Passando su un nodo, il nodo e i suoi vicini vengono nominati e gli altri sbiadiscono; il riquadro indica il numero dei suoi collegamenti. Un clic su un nodo seleziona in tutte le viste la sua corrispondenza più forte, un clic su una linea quella corrispondenza. Il riquadro di una linea mostra le due formulazioni e i loro luoghi, citati come sulle schede (1:3, l. 12 …).", colorClass: "blue" },
+        { label: "Etichette", text: "Le etichette mantengono la stessa dimensione a ogni zoom e stanno accanto al proprio nodo. Se ne mostrano quante trovano posto senza coprire un altro nodo o un'altra etichetta: prima la corrispondenza selezionata e l'intorno sotto il puntatore, poi le formulazioni comuni a più corrispondenze. Ingrandisci (scorrendo, o con + e −) per fare posto ad altre; «Adatta» mostra di nuovo l'intero grafo; «Etichette» le nasconde e le mostra.", colorClass: "gray" },
+        { label: "Disposizione", text: "Quando cambiano i filtri sopra i risultati o il numero mostrato, i nodi che restano mantengono il loro posto e i nuovi si aggiungono accanto al proprio partner o attorno al grafo, così che un'immagine si possa confrontare con la successiva. Trascina un nodo per spostarlo; ▶ fa riordinare l'intero grafo dalla simulazione.", colorClass: "gray" },
+      ],
+      tip: "Distanza e direzione in questo grafo non dicono nulla sui testi: derivano dalla simulazione fisica della disposizione. Dove le corrispondenze si trovino in ciascun testimone lo mostrano la mappa di calore e la dispersione del testimone.",
     },
     witnessDispersion: {
       title: "Dispersione del Testimone",
