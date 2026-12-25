@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Match } from '../types';
 import ChartTooltip, { TooltipState } from './ChartTooltip';
@@ -34,6 +34,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   // Where each node stood (offset from the centre of the canvas), so that a new layout — after the
   // filters, the number shown, the size or the language change — starts from the old one.
   const positionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  // The wording that holds the graph's one tab stop (kept across layouts while it is shown)
+  const kbIdRef = useRef<string | null>(null);
+  const kbdHintId = useId();
 
   const [isEmpty, setIsEmpty] = useState(false);
   const [maxEdges, setMaxEdges] = useState<number>(60);
@@ -53,6 +56,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   const applySelectionRef = useRef<((animate: boolean) => void) | null>(null);
   const fitRef = useRef<((duration: number) => void) | null>(null);
   const focusRef = useRef<((m: Match, duration: number) => void) | null>(null);
+  const syncTabStopRef = useRef<(() => void) | null>(null);
 
   const handleResetView = () => {
     // "Fit" = frame the whole graph (the identity transform left most nodes off-canvas)
@@ -88,11 +92,14 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       applySelectionRef.current = null;
       fitRef.current = null;
       focusRef.current = null;
+      syncTabStopRef.current = null;
       d3.select(containerRef.current).selectAll('*').remove();
       return;
     }
     setIsEmpty(false);
 
+    // a wording that had the keyboard focus gets it back in the new layout (after a resize, say)
+    const hadFocus = containerRef.current.contains(document.activeElement);
     d3.select(containerRef.current).selectAll('*').remove();
     // The hovered element is about to be destroyed, so its mouseleave will never
     // fire: drop the tooltip here or it stays pinned on screen.
@@ -115,6 +122,10 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     // large one at 0.5×) and are placed beside their own node, clear of the others.
     let zoomT = d3.zoomIdentity;
     let labelFrame = 0;
+    // The wording reached by the keyboard: ringed, with a tooltip, both following the view (set below)
+    let kbNode: any = null;
+    let placeRing: () => void = () => {};
+    let followKb: () => void = () => {};
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.2, 6])
@@ -122,7 +133,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         g.attr('transform', event.transform);
         zoomT = event.transform;
         // one placement per frame, however many zoom events arrive
-        if (!labelFrame) labelFrame = requestAnimationFrame(() => { labelFrame = 0; updateLabelsRef.current?.(); });
+        if (!labelFrame) labelFrame = requestAnimationFrame(() => { labelFrame = 0; updateLabelsRef.current?.(); followKb(); });
       });
     svg.call(zoom);
     zoomBehaviorRef.current = zoom;
@@ -323,29 +334,8 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       .attr('data-group', (d: any) => d.group)
       .style('cursor', 'pointer')
       .on('mouseenter', function (event, d: any) {
-        node.attr('opacity', (n: any) =>
-          n.id === d.id || adjacency.has(`${d.id}|${n.id}`) ? 1 : 0.18
-        );
-        link.attr('stroke-opacity', (l: any) =>
-          l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.06
-        );
-        hoverIds = new Set(nodes.filter((n: any) => n.id === d.id || adjacency.has(`${d.id}|${n.id}`)).map((n: any) => n.id));
-        updateLabels();
-        setTooltip({
-          visible: true,
-          x: event.clientX,
-          y: event.clientY,
-          title: d.group === 'alpha' ? witnessAlphaName : witnessBetaName,
-          subtitle: `"${d.label}"`,
-          badge: {
-            label: `${d.maxSim.toFixed(1)}%`,
-            color: d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta,
-          },
-          lines: [
-            { label: L('viz.net.degree'), value: String(d.degree) },
-            { label: L('viz.net.clickNode'), value: L('viz.net.inspectBest'), color: '#93c5fd' },
-          ],
-        });
+        highlightAround(d);
+        setTooltip(nodeTip(d, event.clientX, event.clientY, false));
       })
       .on('mousemove', event => {
         setTooltip(prev => (prev ? { ...prev, x: event.clientX, y: event.clientY } : null));
@@ -384,6 +374,31 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       );
 
     nodeSelectionRef.current = node;
+
+    // A wording and its neighbours stand out, the rest fade (pointer and keyboard alike)
+    function highlightAround(d: any) {
+      node.attr('opacity', (n: any) => (n.id === d.id || adjacency.has(`${d.id}|${n.id}`) ? 1 : 0.18));
+      link.attr('stroke-opacity', (l: any) => (l.source.id === d.id || l.target.id === d.id ? 0.95 : 0.06));
+      hoverIds = new Set(nodes.filter((n: any) => n.id === d.id || adjacency.has(`${d.id}|${n.id}`)).map((n: any) => n.id));
+      updateLabels();
+    }
+    function nodeTip(d: any, x: number, y: number, keyboard: boolean): TooltipState {
+      return {
+        visible: true,
+        x,
+        y,
+        title: d.group === 'alpha' ? witnessAlphaName : witnessBetaName,
+        subtitle: `"${d.label}"`,
+        badge: {
+          label: `${d.maxSim.toFixed(1)}%`,
+          color: d.group === 'alpha' ? WITNESS.alpha : WITNESS.beta,
+        },
+        lines: [
+          { label: L('viz.net.degree'), value: String(d.degree) },
+          { label: keyboard ? L('viz.net.enterKey') : L('viz.net.clickNode'), value: L('viz.net.inspectBest'), color: '#93c5fd' },
+        ],
+      };
+    }
 
     // Labels carry a white halo (paint-order: stroke) instead of boxed backgrounds. They are drawn on
     // a layer of their own (screen coordinates, above the graph, below the keys' plates).
@@ -551,6 +566,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         .attr('text-anchor', (d: any) => d.la || 'middle')
         .attr('x', (d: any) => (show.has(d.id) ? sx(d) + d.lx : 0))
         .attr('y', (d: any) => (show.has(d.id) ? sy(d) + d.ly + 10.5 : 0));
+      placeRing();
     };
     // Between two placements (while the physics runs) a label keeps its place beside its node
     const followNodes = () => {
@@ -558,6 +574,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         .filter((d: any) => d.lx !== undefined)
         .attr('x', (d: any) => sx(d) + d.lx)
         .attr('y', (d: any) => sy(d) + d.ly + 10.5);
+      placeRing();
     };
     updateLabelsRef.current = updateLabels;
 
@@ -644,6 +661,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
         return srcId === alphaId || tgtId === betaId || srcId === betaId || tgtId === alphaId;
       };
       const tr = (selection: any) => (animate ? selection.transition().duration(350) : selection.interrupt());
+      node.attr('aria-pressed', (d: any) => (isSelected(d) ? 'true' : 'false'));
 
       tr(node)
         .attr('stroke', (d: any) => (isSelected(d) ? SELECTION.fill : CHROME.surface))
@@ -676,6 +694,144 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       updateLabels();
     };
 
+    // --- Keyboard -------------------------------------------------------------
+    // The graph is one tab stop (a roving tabindex): Tab enters at the wording last visited, else at
+    // the selected match's α wording, else at the strongest. The arrow keys move to the nearest
+    // wording in that direction (the view follows), Home to the strongest; Enter or Space selects its
+    // strongest match, as a click does; Esc clears the selection. The wording so reached is ringed,
+    // named with its neighbours and described in a tooltip; screen readers read its name.
+    const nodeById = new Map<string, any>((nodes as any[]).map(n => [n.id, n]));
+    const witnessOf = (d: any) => (d.group === 'alpha' ? witnessAlphaName : witnessBetaName);
+    svg
+      .attr('role', 'group')
+      .attr('aria-label', L('viz.net.graphAria', { n: nodes.length, m: links.length }))
+      .attr('aria-describedby', kbdHintId);
+    node
+      .attr('role', 'button')
+      .attr('data-node-id', (d: any) => d.id)
+      .attr('aria-label', (d: any) => L('viz.net.nodeAria', { w: witnessOf(d), p: d.label, n: d.degree, s: d.maxSim.toFixed(1) }))
+      // the ring below marks the focus at every zoom (an outline would be the node's box)
+      .style('outline', 'none', 'important');
+    const setTabStop = (id: string | null) => {
+      const sel = selectedRef.current;
+      const selA = sel ? `A::${sel.sourcePhrase}` : null;
+      const target = id && nodeById.has(id) ? id : selA && nodeById.has(selA) ? selA : (nodes[0] as any).id;
+      kbIdRef.current = target;
+      node.attr('tabindex', (d: any) => (d.id === target ? 0 : -1));
+    };
+    setTabStop(kbIdRef.current);
+    // a match selected elsewhere: Tab enters the graph at its α wording
+    syncTabStopRef.current = () => {
+      const sel = selectedRef.current;
+      if (!sel || (svg.node() as SVGSVGElement).contains(document.activeElement)) return;
+      setTabStop(`A::${sel.sourcePhrase}`);
+    };
+    const ring = svg
+      .append('circle')
+      .attr('class', 'net-focus-ring')
+      .attr('fill', 'none')
+      .attr('stroke', '#2563eb')
+      .attr('stroke-width', 2.5)
+      .style('pointer-events', 'none')
+      .style('display', 'none');
+    placeRing = () => {
+      if (!kbNode) return;
+      ring.attr('cx', sx(kbNode)).attr('cy', sy(kbNode)).attr('r', radiusFor(kbNode) * zoomT.k + 4);
+    };
+    const tipPoint = (d: any) => {
+      const r = (svg.node() as SVGSVGElement).getBoundingClientRect();
+      const fx = r.width / width || 1;
+      const fy = r.height / height || 1;
+      return { x: r.left + (sx(d) + radiusFor(d) * zoomT.k) * fx, y: r.top + sy(d) * fy };
+    };
+    followKb = () => {
+      if (!kbNode) return;
+      placeRing();
+      const p = tipPoint(kbNode);
+      setTooltip(prev => (prev ? { ...prev, x: p.x, y: p.y } : prev));
+    };
+    // Bring a wording that lies outside the frame (or under the keys) into view, at the same zoom
+    const reveal = (d: any) => {
+      const x = sx(d);
+      const y = sy(d);
+      const m = 30;
+      if (x >= m && x <= width - m && y >= TOP_RESERVED + m && y <= height - BOTTOM_RESERVED - m) return;
+      const k = zoomT.k;
+      applyTransform(d3.zoomIdentity.translate(width / 2 - k * d.x, (TOP_RESERVED + height - BOTTOM_RESERVED) / 2 - k * d.y).scale(k), 300);
+    };
+    // The nearest wording in a direction: ahead of this one, the distance ahead plus twice and a half
+    // the distance aside (so that a wording straight ahead wins over a nearer one far to the side)
+    const nearestToward = (d: any, ux: number, uy: number) => {
+      let best: any = null;
+      let bestCost = Infinity;
+      for (const n of nodes as any[]) {
+        if (n === d) continue;
+        const dx = n.x - d.x;
+        const dy = n.y - d.y;
+        const ahead = dx * ux + dy * uy;
+        if (ahead <= 0.5) continue;
+        const cost = ahead + 2.5 * Math.abs(dx * uy - dy * ux);
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = n;
+        }
+      }
+      return best;
+    };
+    const DIRS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    node
+      .on('focus', function (_event: FocusEvent, d: any) {
+        setTabStop(d.id);
+        // a click also focuses the node: the ring and the tooltip are for the keyboard only
+        let byKeyboard = true;
+        try {
+          byKeyboard = (this as Element).matches(':focus-visible');
+        } catch {
+          byKeyboard = true;
+        }
+        if (!byKeyboard) return;
+        kbNode = d;
+        ring.style('display', null);
+        placeRing();
+        highlightAround(d);
+        reveal(d);
+        const p = tipPoint(d);
+        setTooltip(nodeTip(d, p.x, p.y, true));
+      })
+      .on('blur', () => {
+        if (!kbNode) return;
+        kbNode = null;
+        ring.style('display', 'none');
+        hoverIds = new Set();
+        applySelectionRef.current?.(false);
+        setTooltip(null);
+      })
+      .on('keydown', (event: KeyboardEvent, d: any) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        let next: any = null;
+        const dir = DIRS[event.key];
+        if (dir) next = nearestToward(d, dir[0], dir[1]);
+        else if (event.key === 'Home') next = nodes[0];
+        else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (d.bestMatch) onSelectMatch(d.bestMatch);
+          return;
+        } else if (event.key === 'Escape') {
+          if (!selectedRef.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onSelectMatch(null);
+          return;
+        } else return;
+        // the page's arrow keys step through the matches: not while a wording has the focus
+        event.preventDefault();
+        event.stopPropagation();
+        if (!next || next === d) return;
+        const el = node.filter((n: any) => n === next).node() as SVGCircleElement | null;
+        el?.focus({ preventScroll: true });
+      });
+
     // Keys (top-left) and similarity legend (bottom-left) stay fixed while the graph pans
     const keys = svg.append('g').style('pointer-events', 'none');
     const witnessKeys = keys.append('g');
@@ -706,6 +862,10 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
     if (selectedRef.current) focusOn(selectedRef.current, 0);
     else fitToContent(0);
     updateLabels();
+    if (hadFocus) {
+      const el = node.filter((n: any) => n.id === kbIdRef.current).node() as SVGCircleElement | null;
+      el?.focus({ preventScroll: true });
+    }
 
     return () => {
       simulation.stop();
@@ -726,6 +886,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
   useEffect(() => {
     if (!applySelectionRef.current) return;
     applySelectionRef.current(true);
+    syncTabStopRef.current?.();
     if (selectedMatch) focusRef.current?.(selectedMatch, 650);
     else fitRef.current?.(450);
   }, [selectedMatch]);
@@ -771,6 +932,10 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({
       </div>
       <div className="mt-1 text-[0.75rem] text-slate-500 font-sans">
         {L('viz.net.hint')}
+      </div>
+      {/* how to use the graph from the keyboard (also the graph's description for screen readers) */}
+      <div id={kbdHintId} className="hidden sm:block mt-0.5 text-[0.75rem] text-slate-500 font-sans" data-testid="network-kbd-hint">
+        {L('viz.net.keys')}
       </div>
       <ChartTooltip tooltip={tooltip} witnessAlphaName={witnessAlphaName} witnessBetaName={witnessBetaName} />
     </div>

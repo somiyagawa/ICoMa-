@@ -101,7 +101,9 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
   only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
   *Macro-level alignment flow*, *Match gallery*, *Similarity distribution*. (*Cluster view*: 3.14.4.)
-- The changelog dialog has no role, name or Esc (as the help had before 3.13.3).
+- Dialogs opened from the keyboard (help, changelog) draw the blue focus outline round the whole panel, since the
+  panel itself takes the focus; consider moving the focus to the title or the close button instead (the outline is a
+  correct indicator, only heavy).
 - The AI panel's notice for texts that need entering (`ai.needTexts`) still says “source and target texts”
   (ja 底本・対校本): use α and β as elsewhere. The AI analysis is marked as older only after a new collation
   (3.14.1), not when the texts are edited without collating.
@@ -129,7 +131,11 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   at the edge of the cloud and five steps of zoom name its middle, but between 1× and 1.7× hardly any label finds
   room (labels of about 100 px between nodes 50–80 px apart). Shorter labels at those zooms, or a label placed a
   step further with a short leader line, would fill that gap. Links may still cross a label (they are avoided
-  where possible, not always). The nodes cannot be reached by the keyboard (Friday).
+  where possible, not always). The overview's labels stay as they are (the author's answer of 2026-12-24: as many as fit).
+- **Cluster view by keyboard, after 3.14.5**: the nodes are reached by Tab and the arrow keys, but the links are not; a
+  match whose two wordings both have a stronger match elsewhere can be selected only by a pointer (or from the gallery).
+  Enter on a wording reached from a neighbour could select the match between the two; or `[` / `]` could cycle a
+  wording's matches. The other figures (heatmap, dispersion strips, circos, alignment flow) are still pointer-only.
 - On phones the floating “≡” and “↑” buttons cover the similarity legend at the bottom left of the cluster view
   (and of other figures); give the figures' legends a margin there or move the buttons while a figure is in view.
 - Tooltips of the figures that are not drawn per match (density landscape, dispersion strips at many matches,
@@ -186,6 +192,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.5 (2026-12-25): the cluster view from the keyboard (one tab stop, arrow keys to the nearest wording in their
+  direction, Home, Enter/Space select, Esc clears; ring, label and tooltip of the wording reached; nodes named for screen
+  readers; help in seven languages); the changelog an accessible dialog (role, name, Esc, focus in and back, named close
+  button) (`e2e/ui_r30_network_keyboard_changelog.py`, 50 checks). The author's answer of 2026-12-24 (the overview's
+  labels: as many as fit) recorded; nothing to change.
 - 3.14.4 (2026-12-24): the cluster view's labels keep their size at every zoom and stand beside their own node clear
   of other nodes, labels and keys (as many as fit); its layout keeps the places of the nodes that remain when the
   filters, the number shown, the size or the language change (0 px moved; ▶ rearranges); the tooltips of the figures

@@ -272,8 +272,9 @@ const HelpButton = ({ topic, onClick }: { topic: string; onClick: (topic: string
   );
 };
 
-const HelpDialog = ({ topic, lang, onClose }: { topic: string; lang: Language; onClose: () => void }) => {
-  const panelRef = useRef<HTMLDivElement>(null);
+/** A modal dialog's keyboard: the focus moves into the panel and back to where it was when the dialog
+ *  closes; Esc closes it; Tab and Shift+Tab stay inside. */
+const useDialogKeys = (panelRef: React.RefObject<HTMLDivElement | null>, onClose: () => void) => {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -306,7 +307,13 @@ const HelpDialog = ({ topic, lang, onClose }: { topic: string; lang: Language; o
       window.removeEventListener('keydown', onKey, true);
       if (before && document.contains(before)) before.focus();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+};
+
+const HelpDialog = ({ topic, lang, onClose }: { topic: string; lang: Language; onClose: () => void }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogKeys(panelRef, onClose);
   const helpData = renderHelpContent(topic, lang);
   if (!helpData) return null;
   return (
@@ -341,6 +348,48 @@ const HelpDialog = ({ topic, lang, onClose }: { topic: string; lang: Language; o
         {/* focusable, so that a long topic can be scrolled with the keyboard */}
         <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6 focus-ring-inset" tabIndex={0} data-testid="help-body">
           {helpData.content}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** The changelog: a dialog named by its title, closed by Esc, by its button (named) or a click outside;
+ *  the focus moves in and returns to what opened it. */
+const ChangelogDialog = ({ lang, onClose, children }: { lang: Language; onClose: () => void; children: React.ReactNode }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogKeys(panelRef, onClose);
+  return (
+    <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm" onClick={onClose}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="changelog-title"
+        tabIndex={-1}
+        data-testid="changelog-dialog"
+        className="bg-white rounded-sm shadow-2xl max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden focus:outline-none"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center gap-3 bg-gray-50">
+          <h2 id="changelog-title" className="min-w-0 text-lg font-bold text-academic-blue font-serif tracking-tight flex items-center gap-2">
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <span className="min-w-0 break-words">{t(lang, 'Changelog')}</span>
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 p-1 rounded text-gray-500 hover:text-academic-red transition-colors"
+            aria-label={tx(lang, 'ui.changelogClose')}
+            title={tx(lang, 'ui.changelogClose')}
+            data-testid="changelog-close"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        {/* focusable, so that the long list can be scrolled with the keyboard */}
+        <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6 focus-ring-inset" tabIndex={0} data-testid="changelog-body">
+          {children}
         </div>
       </div>
     </div>
@@ -3043,8 +3092,8 @@ const App: React.FC = () => {
               <span>(<a href="https://somiyagawa.com/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue underline transition-colors">So Miyagawa</a>)</span>
             </div>
             <span className="text-gray-300">|</span>
-            <button onClick={() => setIsChangelogOpen(true)} className="hover:text-academic-blue transition-colors flex items-center gap-1">
-              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <button type="button" onClick={() => setIsChangelogOpen(true)} aria-haspopup="dialog" data-testid="changelog-open" className="hover:text-academic-blue transition-colors flex items-center gap-1">
+              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
               {t(lang, 'Changelog')}
             </button>
             <span className="text-gray-300">|</span>
@@ -3061,20 +3110,17 @@ const App: React.FC = () => {
          <p className="text-[0.6875rem] text-gray-500 mt-1">© 2026 <a href="https://somiyagawa.com/" target="_blank" rel="noopener noreferrer" className="hover:text-academic-blue underline transition-colors">So Miyagawa</a> Computational Linguistics Lab, University of Tsukuba</p>
       </footer>
 
-      {/* Changelog Modal */}
+      {/* Changelog: a dialog (role, name, Esc, focus kept inside and given back) */}
       {isChangelogOpen && (
-        <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setIsChangelogOpen(false)}>
-          <div className="bg-white rounded-sm shadow-2xl max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-              <h2 className="text-lg font-bold text-academic-blue font-serif tracking-tight flex items-center gap-2">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                {t(lang, 'Changelog')}
-              </h2>
-              <button onClick={() => setIsChangelogOpen(false)} className="text-gray-500 hover:text-academic-red transition-colors">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto font-sans text-sm text-gray-700 space-y-6">
+        <ChangelogDialog lang={lang} onClose={() => setIsChangelogOpen(false)}>
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.5 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The cluster view (network graph) can be used from the keyboard</strong>: Tab enters the graph — at the wording last visited, else at the α wording of the selected match, else at the strongest — and the next Tab goes on to the next control, so the graph is a single stop however many nodes it has. The arrow keys move to the nearest wording in that direction (the view follows when it leaves the frame), Home to the strongest; Enter or Space selects its strongest match in every view, as a click does, and Esc clears the selection. While a wording has the focus, the arrow keys move in the graph instead of stepping through the matches. The wording reached is ringed in blue, named with its neighbours and described in a tooltip.</li>
+                  <li><strong>Screen readers</strong> hear the figure as a group (“Cluster view: 79 wordings joined by 60 matches”) described by the keyboard keys, and each wording as a button named by its witness, its wording, the number of its connections and its strongest similarity, pressed when it belongs to the selected match. A line under the graph gives the keys; the help on the cluster view explains them in the seven languages.</li>
+                  <li><strong>This changelog is a dialog</strong>: it is named by its title, the focus moves into it and back to what opened it, Esc closes it and Tab stays inside; its close button, which had no name, is named in your language.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.4 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
@@ -3409,9 +3455,7 @@ const App: React.FC = () => {
                   <li>Added interactive visualization dashboard for text reuse analysis.</li>
                 </ul>
               </div>
-            </div>
-          </div>
-        </div>
+        </ChangelogDialog>
       )}
 
       {/* Help: a dialog named by its topic; Esc closes it and the focus returns to the "?" that opened it */}
