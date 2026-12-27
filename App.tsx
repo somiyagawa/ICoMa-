@@ -40,6 +40,7 @@ import { buildReportModel, safeStem, ICOMA_VERSION, type ExportScope } from './s
 import { passageDiffs } from './services/export/tei';
 import { produce, saveBlob, type ExportFormat } from './services/export/exportService';
 import { fmtInt, tx } from './services/i18nExtra';
+import { LATEST_CHANGES, LEAD_SEPARATOR } from './services/changelogLatest';
 import { SIA_LEVELS, formatE } from './services/sia';
 import SiaSummary from './components/SiaSummary';
 import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
@@ -2930,6 +2931,7 @@ const App: React.FC = () => {
                 selectedMatch={selectedMatch}
                 onLocate={locateInReader}
                 onSetupAI={openAISettings}
+                help={<HelpButton topic="synopsis" onClick={setActiveHelpModal} />}
               />
             )}
 
@@ -2947,6 +2949,7 @@ const App: React.FC = () => {
                 witnessAlphaName={nameA}
                 witnessBetaName={nameB}
                 lang={lang}
+                help={<HelpButton topic="findings" onClick={setActiveHelpModal} />}
                 onOpenTable={
                   activeWorkspaceTab === 'overview'
                     ? () => {
@@ -2958,7 +2961,7 @@ const App: React.FC = () => {
               />
             )}
             {activeWorkspaceTab === 'findings' && (
-              <MatchTable ref={matchTableRef} matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} lang={lang} exports={exportActions} />
+              <MatchTable ref={matchTableRef} matches={sortedMatches} selectedMatch={selectedMatch} onSelectMatch={setSelectedMatch} lang={lang} exports={exportActions} help={<HelpButton topic="matchTable" onClick={setActiveHelpModal} />} />
             )}
 
             {/* Visual analytics grid — every panel shares the VizPanel chrome */}
@@ -3113,6 +3116,32 @@ const App: React.FC = () => {
       {/* Changelog: a dialog (role, name, Esc, focus kept inside and given back) */}
       {isChangelogOpen && (
         <ChangelogDialog lang={lang} onClose={() => setIsChangelogOpen(false)}>
+              {/* The newest version in the interface language (services/changelogLatest.ts, the author's answer of
+                  2026-12-25). When a new version is written there, move the English items of the one it replaces
+                  here, at the top of the earlier versions. */}
+              <div data-testid="changelog-latest">
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v{LATEST_CHANGES.version} Enterprise ({LATEST_CHANGES.date[lang]})</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  {LATEST_CHANGES.items[lang].map((it, i) => (
+                    <li key={i}>
+                      {it.lead && (
+                        <>
+                          <strong>{it.lead}</strong>
+                          {LEAD_SEPARATOR[lang]}
+                        </>
+                      )}
+                      {it.text}
+                    </li>
+                  ))}
+                </ul>
+                {lang !== 'en' && (
+                  <p className="mt-3 text-[0.75rem] text-gray-500" data-testid="changelog-earlier-note">
+                    {tx(lang, 'ui.changelogEarlier')}
+                  </p>
+                )}
+              </div>
+              {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
+              <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.5 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
@@ -3454,6 +3483,7 @@ const App: React.FC = () => {
                   <li>Support for Character and Word N-Grams, Jaccard, and Levenshtein distance.</li>
                   <li>Added interactive visualization dashboard for text reuse analysis.</li>
                 </ul>
+              </div>
               </div>
         </ChangelogDialog>
       )}

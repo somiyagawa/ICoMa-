@@ -1,7 +1,7 @@
 /**
  * Help Content for ICoMa
- * Comprehensive help documentation in 6 languages:
- * English (en), Japanese (ja), Chinese (zh), Korean (ko), German (de), Latin (la)
+ * Comprehensive help documentation in 7 languages:
+ * English (en), Japanese (ja), Chinese (zh), Korean (ko), German (de), Latin (la), Italian (it)
  */
 
 import { Language } from './i18n';
@@ -1884,10 +1884,264 @@ const aiTopics: Record<Language, Record<string, HelpTopic>> = {
   },
 };
 
+/**
+ * Help on three panels of the results whose “?” was never shown (3.14.6): the synopsis and critical apparatus, the
+ * Findings and the match table took a `help` prop that App.tsx did not fill. Written from the components
+ * (SynopsisPanel, FindingsPanel, MatchTable, insights.ts, textDiff.ts); the labels quoted are those of the interface
+ * in each language.
+ */
+const panelTopics: Record<Language, Record<string, HelpTopic>> = {
+  en: {
+    synopsis: {
+      title: 'Synopsis and critical apparatus',
+      body: 'Every parallel passage among the matches shown, compared word by word. Words are compared as the collation compared them: case, accents and supralinear strokes do not make two words different, but such differences are shown as orthographic variants. Synopsis sets the wording of each passage in α and in β side by side (one above the other on a narrow screen) and marks every difference; Apparatus gives the same differences as a negative apparatus with α as base text, as in an edition: an entry only where β differs, keyed to the word numbers of α.',
+      items: [
+        { label: 'Reading a passage', text: 'Each passage is headed by its number (§, counted in the order of α), its places in α and β (verse, section or line where the witness has them, else word numbers), the agreement of its words, the information the two wordings share in bits (rare words weigh more than common ones) and, with SIA, its E-value. “formulaic?” marks a passage of few and frequent shared words, which may be a common formula rather than a sign of dependence. Point at a marked word for the kind of its difference. “Show in reader →” takes the passage to the parallel text reader; “✦ AI commentary” asks your AI provider for translations and an assessment of each variant (with a key only).', colorClass: 'blue' },
+        { label: 'Kinds of difference', text: 'Substitutions: β reads another word — spelling (phonetic: the same once vowel interchange, iotacism, aspirates or doubled letters are set aside), word form (another form of the same word) or lexical (another word). Transpositions: the same words in another order. om. in β and add. in β: words of α that β lacks, words of β that α lacks. Orthographic: the same word spelled otherwise. The chips above the list count the entries of each kind and hide or show them; in Synopsis, Identical shows the passages without any difference. An omission or addition that a mechanical cause would explain — an eye-skip between similar endings or beginnings (homoeot., homoeoarct.), a repeated word written once or twice (haplogr., dittogr.) — is marked as a possibility, not a proof.', colorClass: 'amber' },
+        { label: 'Order', text: 'α order lists the passages as they stand in α (the § numbers always follow this order); Significance puts first the passages whose shared words carry the most information; Extent puts first the longest passages, weighted by their similarity.', colorClass: 'green' },
+        { label: 'Copy and download', text: 'Copy apparatus and Download .txt give the apparatus as plain text, headed by the names of the witnesses and the version of ICoMa, with the kinds of difference that are switched on. They can be used once every passage has been compared: long comparisons run in the background, the passages on screen first. The reports (Export, key E) contain the synopsis and the apparatus as well.', colorClass: 'gray' },
+      ],
+      tip: 'The synopsis follows the filter above the views: filter by a phrase, a place or a verdict to read only those passages. The key under the buttons explains the marks: dotted underline, same word in another spelling; yellow, variant reading; violet, transposition; blue and brown underline, only in α or only in β; ⁁, where text of the other witness stands.',
+    },
+    findings: {
+      title: 'Findings',
+      body: 'A read-out of the matches shown at the level of passages: overlapping and neighbouring matches are merged into parallel passages, which the tiles and the four lists describe. Everything here is computed from the matches that pass the filter above the views (similarity, phrase or place, verdict), so a filter changes the findings too; the line beside the lists says from how many matches.',
+      items: [
+        { label: 'The tiles', text: 'Parallel passages, and how many matches were merged into them. Order preserved: the share of the parallel text (by its length in α) that lies on the longest chain of passages standing in the same order in both witnesses, with Kendall’s τ over the starts of all passages (1: the same order throughout; 0: no relation; −1: reversed). Transposed passages: those off that chain. Unique to α and Unique to β: the share of each witness that no match touches. Longest parallel: its length in words and its place in α.', colorClass: 'blue' },
+        { label: 'Index locorum', text: 'Every passage by its place in one witness — By α → β or By β → α — with the corresponding places in the other and the highest similarity. Places are cited by the witness’s own references (a verse 1:3, a section § 5, a line), by word numbers where the witness has no line breaks; a passage that runs through several verses is entered under each. Copy table pastes into Word or a spreadsheet; ↓ CSV saves the index.', colorClass: 'green' },
+        { label: 'Transpositions', text: 'The passages off the longest order-preserving chain, the longest first. Drift is how far a passage has moved, as a share of the text — earlier in β or later in β. Material that one witness repeats appears here too.', colorClass: 'amber' },
+        { label: 'Unique material and formulae', text: 'Unique material lists the longest stretches of each witness that no match touches (three words or more): additions, omissions, or material from another source. Recurring formulae lists phrases matched more than once in at least one witness — formulae, refrains, stock expressions — with the number of their occurrences in α and in β.', colorClass: 'gray' },
+      ],
+      tip: 'A place in the index, or a row of the transpositions or the formulae, selects its match in every view (the reader, the gallery, the figures). “Match table & export →” opens the table of all matches.',
+    },
+    matchTable: {
+      title: 'Match table',
+      body: 'Every match shown, one row each, in the order of the gallery: # is the place of a match in that order, set by the sort menu beside the filter above the views. The columns give the similarity, the places in α and β, the length and both wordings. The table follows the filter and stays quick with tens of thousands of rows, since only the rows in view are drawn.',
+      items: [
+        { label: 'Sorting', text: 'Click a column heading to sort by it, and again to reverse the order; ▲ or ▼ marks the column. Similarity and length begin with the largest; the wordings sort alphabetically, without regard to case and accents. Sorting the table does not change the order of the gallery.', colorClass: 'green' },
+        { label: 'Selecting', text: 'Click a row to select its match in every view (the reader, the gallery, the figures); the selected row is red. In the table (reached with Tab), ↓ and ↑ select the next and the previous row, and a match selected elsewhere is scrolled into view. A verdict you have given stands before the number.', colorClass: 'blue' },
+        { label: 'Places and length', text: 'α pos. and β pos. cite each match as the cards do — verse, section or line where the witness has them, else the word numbers counted from 1, which the tooltip gives in any case. Len. is the length in words of α. With SIA, the tooltip of the similarity gives the E-value and the score in bits.', colorClass: 'gray' },
+        { label: 'Export', text: 'CSV · matches, Excel and TEI XML save at once the matches that pass the current filter; Export … opens every format (reports, data, edition, figures, everything in one package), as the key E does.', colorClass: 'amber' },
+      ],
+      tip: 'To find a place quickly, type it in the filter above the views (1:3, β 3:16): the table then holds only its matches.',
+    },
+  },
+  ja: {
+    synopsis: {
+      title: 'シノプシスと校勘注',
+      body: '表示中の一致に含まれるすべての並行箇所を、語ごとに比べます。語は照合と同じ基準で比べられ、大文字・小文字、アクセント、上線の有無は語の違いとしませんが、そうした違いは表記の差として示されます。「シノプシス」は各並行箇所の α と β の文言を左右に並べ（幅の狭い画面では上下に並びます）、すべての違いに印を付けます。「校勘注」は同じ違いを、校訂本と同じく α を底本とする消極的校勘注として示します。β が異なる箇所にだけ項目があり、α の語番号で位置を示します。',
+      items: [
+        { label: '並行箇所の見方', text: '各並行箇所の見出しには、番号（§、α の順に数えます）、α と β での箇所（証拠文本に節・段・行の番号があればそれ、なければ語番号）、語の一致率、二つの文言が共有する情報量（ビット。稀な語ほど重く数えます）、SIA では E 値が並びます。「定型句？」は、共有する語が少なく頻出語ばかりの並行箇所に付き、直接の依存関係ではなく、ありふれた定型句である可能性を示します。印の付いた語にポインターを重ねると、その違いの種類が表示されます。「リーダーで表示 →」でその箇所を対照テクスト・リーダーに表示し、「✦ AI 注解」で AI の提供元に訳と各異読の評価を求めます（キーを設定した場合のみ）。', colorClass: 'blue' },
+        { label: '違いの種類', text: '「置換」は β が別の語を読むもので、綴り（音韻的：母音の交替、イオタシズム、帯気音、重子音などを除けば同じ）、語形（同じ語の別の形）、語彙（別の語）に分かれます。「語順の入れ替え」は同じ語が別の順に並ぶもの、「β で欠落（om.）」と「β で付加（add.）」は β にない α の語と α にない β の語、「表記の差」は同じ語の別の綴りです。一覧の上のチップは種類ごとの項目数を示し、クリックで表示・非表示を切り替えます。「シノプシス」では「完全一致」で違いのない並行箇所も表示できます。欠落や付加が機械的な原因、すなわち似た語尾・語頭による目移り（homoeot.、homoeoarct.）や、重複する語の脱落・重複（haplogr.、dittogr.）で説明できる場合には印を付けますが、可能性を示すもので、断定ではありません。', colorClass: 'amber' },
+        { label: '並べ方', text: '「α の順」は並行箇所を α に現れる順に並べます（§ の番号は常にこの順です）。「有意性順」は共有する語の情報量が多いものから、「規模順」は長いものから（類似度で重み付けして）並べます。', colorClass: 'green' },
+        { label: 'コピーとダウンロード', text: '「校勘注をコピー」と「.txt をダウンロード」は、校勘注をプレーンテキストで出力します。冒頭に証拠文本の名前と ICoMa の版を記し、表示をオンにしている種類の違いだけを含めます。すべての並行箇所の比較が終わると使えます（長い比較は、画面に見えている箇所から順に裏で進みます）。シノプシスと校勘注は、「出力」（キー E）で作る報告書にも含まれます。', colorClass: 'gray' },
+      ],
+      tip: 'シノプシスは表示の上にある絞り込みに従います。語句・箇所・判定で絞り込めば、その並行箇所だけを読めます。ボタンの下の凡例が印の意味を示します：点線の下線は同語・綴りの違い、黄色は異読、紫は語順の入れ替え、青と茶色の下線は α のみ・β のみ、⁁ はもう一方の証拠文本にのみある語の位置です。',
+    },
+    findings: {
+      title: '所見',
+      body: '表示中の一致を並行箇所の単位で読み取ったものです。重なり合う一致や隣り合う一致を並行箇所にまとめ、上のタイルと四つの一覧でそれを示します。ここに示すものはすべて、表示の上にある絞り込み（類似度・語句や箇所・判定）を通った一致から計算されるため、絞り込みを変えると所見も変わります。一覧の横の行に、いくつの一致から計算したかを示します。',
+      items: [
+        { label: 'タイル', text: '「並行箇所」はその数と、まとめられた一致の数です。「順序の保存率」は、並行箇所のうち（α での長さで数えて）両方の証拠文本で同じ順に並ぶ最長の連鎖に乗る割合で、すべての並行箇所の開始位置についてのケンドールの τ を添えます（1：全体が同じ順、0：無関係、−1：逆順）。「転置された一節」はその連鎖から外れた並行箇所、「α のみ」「β のみ」は各証拠文本のうちどの一致にも含まれない部分の割合、「最長の並行箇所」はその長さ（語数）と α での箇所です。', colorClass: 'blue' },
+        { label: '箇所索引', text: 'すべての並行箇所を一方の証拠文本での箇所の順に（「α 順（α → β）」または「β 順（β → α）」）、他方での対応箇所と最高の類似度を添えて示します。箇所は証拠文本自身の番号（節 1:3、段 § 5、行）で示し、改行のない証拠文本では語番号で示します。複数の節にまたがる並行箇所は各節の下に掲げます。「表をコピー」で Word や表計算ソフトに貼り付けられ、「↓ CSV」で保存できます。', colorClass: 'green' },
+        { label: '転置', text: '順序を保つ最長の連鎖から外れた並行箇所を、長いものから示します。「ドリフト」は箇所が動いた距離をテクスト全体に対する割合で表し、「β で前方へ」「β で後方へ」と示します。一方の証拠文本が繰り返す部分もここに現れます。', colorClass: 'amber' },
+        { label: '固有部分と反復定型句', text: '「固有部分」は、各証拠文本のうちどの一致にも含まれない最長の部分（3 語以上）で、付加、欠落、あるいは別の典拠に由来する部分にあたります。「反復定型句」は、少なくとも一方の証拠文本で 2 回以上一致した句（定型句、リフレイン、慣用表現）を、α と β での出現回数とともに示します。', colorClass: 'gray' },
+      ],
+      tip: '箇所索引の箇所、転置や反復定型句の行をクリックすると、その一致がすべての表示（リーダー、ギャラリー、図）で選ばれます。「マッチ表とエクスポート →」ですべての一致の表を開きます。',
+    },
+    matchTable: {
+      title: 'マッチ表',
+      body: '表示中のすべての一致を 1 行ずつ、ギャラリーと同じ順に示します。「#」はその順での番号で、順は表示の上の絞り込み欄の横にある並べ替えメニューで決まります。各列は類似度、α と β での位置、長さ、両方の文言です。表は絞り込みに従い、見えている行だけを描くため、数万行でも軽く動きます。',
+      items: [
+        { label: '並べ替え', text: '列の見出しをクリックするとその列で並べ替え、もう一度クリックすると逆順になります。▲・▼ が並べ替えた列を示します。類似度と長さは大きいものから始まり、文言は大文字・小文字やアクセントを区別せず文字の順に並びます。表を並べ替えても、ギャラリーの順は変わりません。', colorClass: 'green' },
+        { label: '選択', text: '行をクリックすると、その一致がすべての表示（リーダー、ギャラリー、図）で選ばれ、選んだ行は赤く示されます。表の中で（Tab で移動）↓ と ↑ を押すと、次・前の行を選べます。ほかの場所で選んだ一致は、表の中で見える位置までスクロールされます。付けた判定は番号の前に表示されます。', colorClass: 'blue' },
+        { label: '位置と長さ', text: '「α 位置」「β 位置」はカードと同じく、証拠文本に節・段・行の番号があればそれで、なければ 1 から数えた語番号で示します（語番号はツールチップに常に示されます）。「長さ」は α の語数です。SIA では、類似度のツールチップに E 値とビット単位のスコアが示されます。', colorClass: 'gray' },
+        { label: '書き出し', text: '「CSV · マッチ」「Excel」「TEI XML」は、現在の絞り込みを通った一致をすぐに保存します。「出力 …」はすべての形式（報告書、データ、校訂、図、すべてを一つにまとめたパッケージ）を開きます。キー E でも同じです。', colorClass: 'amber' },
+      ],
+      tip: '特定の箇所を探すには、表示の上の絞り込み欄に箇所（1:3、β 3:16 など）を入力してください。表にはその箇所の一致だけが残ります。',
+    },
+  },
+  zh: {
+    synopsis: {
+      title: '对照与校勘记',
+      body: '逐词比较当前所显示匹配中的每一处平行段落。词的比较标准与校勘相同：大小写、重音符号和字母上方的横线不算作不同的词，但这类差别会作为书写差异标出。“对照”把每处平行段落在 α 与 β 中的文字左右并列（窄屏上下排列），并标出每一处差别；“校勘记”以 α 为底本，按校勘本的做法，把同样的差别写成消极校勘记：只在 β 有异之处出条，以 α 的词序号标明位置。',
+      items: [
+        { label: '如何阅读一处段落', text: '每处段落的标题依次给出：编号（§，按 α 的顺序编号）、在 α 和 β 中的出处（证据文本有节、段、行编号时用编号，否则用词序号）、词的一致率、两段文字共有的信息量（以比特计，罕见词的权重大于常见词），使用 SIA 时还有 E 值。“套语？”标在共有词少而多为常用词的段落上，表示它可能是通行的套语，而非直接依存的迹象。把指针移到带标记的词上，可看到该差别的类型。“在阅读器中显示 →”在平行文本阅读器中打开该段落；“✦ AI 注释”请您的 AI 服务商提供译文及各异文的评价（仅在设置了密钥时）。', colorClass: 'blue' },
+        { label: '差别的类型', text: '“替换”：β 读作另一个词，分为拼写（语音的：撇开元音交替、i 音化、送气音、双写字母等即相同）、词形（同一词的另一形式）和词汇（另一个词）。“语序互换”：相同的词顺序不同。“β 脱文（om.）”和“β 衍文（add.）”：β 缺少的 α 之词，α 所无的 β 之词。“书写差异”：同一个词的不同写法。列表上方的标签显示各类条目的数量，点击可显示或隐藏；在“对照”中，“完全一致”可显示没有任何差别的段落。脱文或衍文若可用机械成因解释——因相似词尾或词首而跳读（homoeot.、homoeoarct.），重复词少写或多写（haplogr.、dittogr.）——会加以标注，但仅表示可能性，并非定论。', colorClass: 'amber' },
+        { label: '排列顺序', text: '“按 α 顺序”按段落在 α 中出现的顺序排列（§ 编号始终依此顺序）；“按显著性”把共有词信息量最大的段落排在前面；“按规模”把最长的段落排在前面（以相似度加权）。', colorClass: 'green' },
+        { label: '复制与下载', text: '“复制校勘记”和“下载 .txt”以纯文本输出校勘记，开头注明证据文本的名称和 ICoMa 的版本，只包含当前开启的差别类型。所有段落比较完毕后方可使用：较长的比较在后台进行，先比较屏幕上可见的段落。用“导出”（快捷键 E）生成的报告中也包含对照与校勘记。', colorClass: 'gray' },
+      ],
+      tip: '对照遵循视图上方的筛选：按短语、出处或评判筛选，即可只读这些段落。按钮下方的图例说明各种标记：虚线下划线为同词异写，黄色为异文，紫色为语序互换，蓝色与棕色下划线为仅见于 α、仅见于 β，⁁ 为仅见于另一证据文本的文字的位置。',
+    },
+    findings: {
+      title: '发现',
+      body: '在段落层面解读当前显示的匹配：重叠或相邻的匹配合并为平行段落，上方的统计卡片和四个列表对其加以描述。这里的一切都根据通过视图上方筛选（相似度、短语或出处、评判）的匹配计算，因此筛选也会改变这些发现；列表旁的一行说明计算所依据的匹配数。',
+      items: [
+        { label: '统计卡片', text: '“平行段落”：段落数及合并入其中的匹配数。“顺序保持”：平行文本中（按其在 α 中的长度计）位于两证据文本中顺序一致的最长段落链上的比例，并给出所有段落起点的肯德尔 τ（1：顺序完全一致；0：无关；−1：完全相反）。“错位段落”：不在该链上的段落。“α 独有”和“β 独有”：各证据文本中不属于任何匹配的部分所占比例。“最长平行段落”：其长度（词数）及在 α 中的出处。', colorClass: 'blue' },
+        { label: '出处索引', text: '按一个证据文本中的出处排列每处段落——“按 α（α → β）”或“按 β（β → α）”——并给出另一证据文本中的对应出处和最高相似度。出处用证据文本自身的编号（节 1:3、段 § 5、行）表示；证据文本没有换行时用词序号。跨越数节的段落在每一节下都列出。“复制表格”可粘贴到 Word 或电子表格中；“↓ CSV”保存索引。', colorClass: 'green' },
+        { label: '错位', text: '不在保持顺序的最长链上的段落，按长度由长到短排列。“漂移”表示段落移动的距离占全文的比例——“在 β 中提前”或“在 β 中推后”。某一证据文本重复的内容也会出现在这里。', colorClass: 'amber' },
+        { label: '独有内容与反复套语', text: '“独有内容”列出各证据文本中不属于任何匹配的最长片段（三个词以上）：增文、脱文，或出自其他来源的内容。“反复套语”列出至少在一个证据文本中匹配两次以上的短语——套语、叠句、惯用语——并给出其在 α 和 β 中的出现次数。', colorClass: 'gray' },
+      ],
+      tip: '点击索引中的出处，或错位、反复套语中的一行，即可在所有视图（阅读器、匹配库、图表）中选中该匹配。“匹配表与导出 →”打开全部匹配的表格。',
+    },
+    matchTable: {
+      title: '匹配表',
+      body: '当前显示的每个匹配各占一行，顺序与匹配库相同：“#”是匹配在该顺序中的序号，顺序由视图上方筛选框旁的排序菜单决定。各列依次为相似度、在 α 和 β 中的位置、长度和两段文字。表格遵循筛选；由于只绘制可见的行，即使有数万行也运行流畅。',
+      items: [
+        { label: '排序', text: '点击列标题即按该列排序，再次点击则顺序反转；▲ 或 ▼ 标出所排序的列。相似度和长度从大到小开始；文字按字母顺序排列，不区分大小写和重音。对表格排序不会改变匹配库的顺序。', colorClass: 'green' },
+        { label: '选择', text: '点击一行，即在所有视图（阅读器、匹配库、图表）中选中该匹配，选中的行显示为红色。在表格中（用 Tab 键进入）按 ↓ 和 ↑ 可选择下一行和上一行；在其他地方选中的匹配会滚动到可见位置。您所作的评判显示在序号之前。', colorClass: 'blue' },
+        { label: '位置与长度', text: '“α 位置”和“β 位置”与卡片一样引用每个匹配：证据文本有节、段、行编号时用编号，否则用从 1 起算的词序号（提示框中总会给出词序号）。“长度”为 α 的词数。使用 SIA 时，相似度的提示框给出 E 值和以比特计的得分。', colorClass: 'gray' },
+        { label: '导出', text: '“CSV · 匹配”、“Excel”和“TEI XML”立即保存通过当前筛选的匹配；“导出 …”打开所有格式（报告、数据、校勘本、图表，以及汇总一切的数据包），快捷键 E 亦然。', colorClass: 'amber' },
+      ],
+      tip: '要快速找到某一出处，可在视图上方的筛选框中输入出处（如 1:3、β 3:16）：表格中便只留下该处的匹配。',
+    },
+  },
+  ko: {
+    synopsis: {
+      title: '대조표와 교감 주석',
+      body: '표시 중인 일치에 포함된 모든 병행 구절을 단어 단위로 비교합니다. 단어는 대조와 같은 기준으로 비교되어 대소문자, 악센트, 위줄은 단어의 차이로 보지 않지만, 그런 차이는 표기 차이로 표시됩니다. "대조표"는 각 병행 구절의 α와 β 문구를 좌우로 나란히 놓고(좁은 화면에서는 위아래) 모든 차이를 표시합니다. "교감 주석"은 같은 차이를 교정본처럼 α를 저본으로 하는 소극적 교감 주석으로 보여 줍니다. β가 다른 곳에만 항목이 있으며 α의 단어 번호로 위치를 나타냅니다.',
+      items: [
+        { label: '구절 읽는 법', text: '각 구절의 머리에는 번호(§, α 순서로 셈), α와 β에서의 위치(증거 텍스트에 절·단락·행 번호가 있으면 그 번호, 없으면 단어 번호), 단어의 일치율, 두 문구가 공유하는 정보량(비트, 드문 단어일수록 무겁게 셈), SIA에서는 E값이 표시됩니다. "정형구?"는 공유하는 단어가 적고 대부분 흔한 단어인 구절에 붙으며, 직접적 의존이 아니라 흔한 정형구일 가능성을 나타냅니다. 표시된 단어에 포인터를 올리면 그 차이의 종류가 나타납니다. "리더에서 보기 →"는 그 구절을 대조 텍스트 리더에 표시하고, "✦ AI 주해"는 AI 제공자에게 번역과 각 이독에 대한 평가를 요청합니다(키를 설정한 경우에만).', colorClass: 'blue' },
+        { label: '차이의 종류', text: '"대체"는 β가 다른 단어를 읽는 경우로, 철자(음운적: 모음 교체, 이오타시즘, 기식음, 겹자음 등을 제외하면 같음), 어형(같은 단어의 다른 형태), 어휘(다른 단어)로 나뉩니다. "어순 도치"는 같은 단어가 다른 순서로 놓인 경우, "β 결락 (om.)"과 "β 추가 (add.)"는 β에 없는 α의 단어와 α에 없는 β의 단어, "표기 차이"는 같은 단어의 다른 철자입니다. 목록 위의 칩은 종류별 항목 수를 보여 주며 클릭하면 표시하거나 숨깁니다. "대조표"에서는 "완전 일치"로 차이가 없는 구절도 표시할 수 있습니다. 결락이나 추가가 기계적 원인, 곧 비슷한 어미·어두로 인한 건너뛰기(homoeot., homoeoarct.)나 반복어의 누락·중복(haplogr., dittogr.)으로 설명될 수 있으면 표시하지만, 가능성일 뿐 단정은 아닙니다.', colorClass: 'amber' },
+        { label: '정렬 순서', text: '"α 순서"는 구절을 α에 나오는 순서로 나열합니다(§ 번호는 항상 이 순서를 따릅니다). "유의성순"은 공유 단어의 정보량이 큰 구절부터, "규모순"은 긴 구절부터(유사도로 가중하여) 나열합니다.', colorClass: 'green' },
+        { label: '복사와 다운로드', text: '"교감 주석 복사"와 ".txt 다운로드"는 교감 주석을 일반 텍스트로 내보냅니다. 첫머리에 증거 텍스트의 이름과 ICoMa의 버전을 적고, 켜 둔 종류의 차이만 담습니다. 모든 구절의 비교가 끝나면 사용할 수 있습니다(긴 비교는 화면에 보이는 구절부터 백그라운드에서 진행됩니다). "내보내기"(키 E)로 만드는 보고서에도 대조표와 교감 주석이 들어 있습니다.', colorClass: 'gray' },
+      ],
+      tip: '대조표는 보기 위쪽의 필터를 따릅니다. 구·위치·판정으로 거르면 해당 구절만 읽을 수 있습니다. 버튼 아래의 범례가 표시의 뜻을 알려 줍니다: 점선 밑줄은 같은 단어·다른 철자, 노란색은 이독, 보라색은 어순 도치, 파란색과 갈색 밑줄은 α에만·β에만, ⁁는 다른 증거 텍스트에만 있는 말의 자리입니다.',
+    },
+    findings: {
+      title: '발견 사항',
+      body: '표시 중인 일치를 구절 단위로 읽어 낸 것입니다. 겹치거나 이웃한 일치를 병행 구절로 묶고, 위의 타일과 네 가지 목록으로 보여 줍니다. 여기의 모든 값은 보기 위쪽의 필터(유사도, 구나 위치, 판정)를 통과한 일치로 계산되므로, 필터를 바꾸면 발견 사항도 바뀝니다. 목록 옆의 줄에 몇 개의 일치로 계산했는지 나옵니다.',
+      items: [
+        { label: '타일', text: '"병행 구절"은 그 수와 묶인 일치의 수입니다. "순서 보존"은 병행 텍스트 가운데(α에서의 길이로 셈) 두 증거 텍스트에서 같은 순서로 놓인 가장 긴 구절 사슬에 속하는 비율이며, 모든 구절의 시작 위치에 대한 켄달의 τ를 함께 보여 줍니다(1: 전체가 같은 순서, 0: 무관, −1: 역순). "전치된 구절"은 그 사슬에서 벗어난 구절, "α에만"과 "β에만"은 각 증거 텍스트에서 어떤 일치에도 속하지 않는 부분의 비율, "가장 긴 병행 구절"은 그 길이(단어 수)와 α에서의 위치입니다.', colorClass: 'blue' },
+        { label: '구절 색인', text: '모든 구절을 한쪽 증거 텍스트에서의 위치 순서로—"α 순(α → β)" 또는 "β 순(β → α)"—다른 쪽의 대응 위치와 최고 유사도와 함께 보여 줍니다. 위치는 증거 텍스트 자체의 번호(절 1:3, 단락 § 5, 행)로, 줄바꿈이 없는 증거 텍스트는 단어 번호로 나타냅니다. 여러 절에 걸친 구절은 각 절 아래에 실립니다. "표 복사"로 Word나 스프레드시트에 붙여 넣을 수 있고, "↓ CSV"로 색인을 저장합니다.', colorClass: 'green' },
+        { label: '전치', text: '순서를 보존하는 가장 긴 사슬에서 벗어난 구절을 긴 것부터 보여 줍니다. "이동"은 구절이 옮겨 간 거리를 전체 텍스트에 대한 비율로 나타내며 "β에서 앞으로" 또는 "β에서 뒤로"로 표시합니다. 한쪽 증거 텍스트가 반복하는 부분도 여기에 나타납니다.', colorClass: 'amber' },
+        { label: '고유 부분과 반복 정형구', text: '"고유 부분"은 각 증거 텍스트에서 어떤 일치에도 속하지 않는 가장 긴 부분(3단어 이상)으로, 추가·결락 또는 다른 출전에서 온 부분입니다. "반복 정형구"는 적어도 한쪽 증거 텍스트에서 두 번 이상 일치한 구(정형구, 후렴, 관용 표현)를 α와 β에서의 출현 횟수와 함께 보여 줍니다.', colorClass: 'gray' },
+      ],
+      tip: '색인의 위치나 전치·반복 정형구의 행을 클릭하면 그 일치가 모든 보기(리더, 갤러리, 그림)에서 선택됩니다. "일치 표와 내보내기 →"로 모든 일치의 표를 엽니다.',
+    },
+    matchTable: {
+      title: '일치 표',
+      body: '표시 중인 모든 일치를 한 줄씩, 갤러리와 같은 순서로 보여 줍니다. "#"은 그 순서에서의 번호이며, 순서는 보기 위쪽 필터 옆의 정렬 메뉴로 정합니다. 각 열은 유사도, α와 β에서의 위치, 길이, 두 문구입니다. 표는 필터를 따르며, 보이는 줄만 그리므로 수만 줄이어도 가볍게 움직입니다.',
+      items: [
+        { label: '정렬', text: '열 제목을 클릭하면 그 열로 정렬하고, 다시 클릭하면 순서가 뒤집힙니다. ▲ 또는 ▼가 정렬한 열을 나타냅니다. 유사도와 길이는 큰 것부터 시작하고, 문구는 대소문자와 악센트를 구별하지 않고 문자 순으로 정렬됩니다. 표를 정렬해도 갤러리의 순서는 바뀌지 않습니다.', colorClass: 'green' },
+        { label: '선택', text: '줄을 클릭하면 그 일치가 모든 보기(리더, 갤러리, 그림)에서 선택되고, 선택한 줄은 빨갛게 표시됩니다. 표 안에서(Tab으로 이동) ↓와 ↑를 누르면 다음 줄과 이전 줄을 선택합니다. 다른 곳에서 선택한 일치는 표 안에서 보이는 위치로 스크롤됩니다. 내린 판정은 번호 앞에 표시됩니다.', colorClass: 'blue' },
+        { label: '위치와 길이', text: '"α 위치"와 "β 위치"는 카드와 같이, 증거 텍스트에 절·단락·행 번호가 있으면 그 번호로, 없으면 1부터 센 단어 번호로 나타냅니다(단어 번호는 툴팁에 항상 나옵니다). "길이"는 α의 단어 수입니다. SIA에서는 유사도의 툴팁에 E값과 비트 단위 점수가 나옵니다.', colorClass: 'gray' },
+        { label: '내보내기', text: '"CSV · 일치", "Excel", "TEI XML"은 현재 필터를 통과한 일치를 바로 저장합니다. "내보내기 …"는 모든 형식(보고서, 데이터, 교정본, 그림, 모든 것을 하나로 묶은 패키지)을 엽니다. 키 E도 같습니다.', colorClass: 'amber' },
+      ],
+      tip: '특정 위치를 빨리 찾으려면 보기 위쪽의 필터에 위치(1:3, β 3:16 등)를 입력하세요. 표에는 그 위치의 일치만 남습니다.',
+    },
+  },
+  de: {
+    synopsis: {
+      title: 'Synopse und kritischer Apparat',
+      body: 'Jede Parallelpassage unter den gezeigten Treffern, Wort für Wort verglichen. Die Wörter werden verglichen, wie die Kollation sie verglichen hat: Groß- und Kleinschreibung, Akzente und Supralinearstriche machen zwei Wörter nicht verschieden, werden aber als orthographische Varianten angezeigt. „Synopse“ stellt den Wortlaut jeder Passage in α und in β nebeneinander (auf schmalen Bildschirmen untereinander) und markiert jeden Unterschied; „Apparat“ gibt dieselben Unterschiede als negativen Apparat mit α als Basistext, wie in einer Edition: ein Eintrag nur, wo β abweicht, bezogen auf die Wortnummern von α.',
+      items: [
+        { label: 'Eine Passage lesen', text: 'Über jeder Passage stehen ihre Nummer (§, in der Folge von α gezählt), ihre Stellen in α und β (Vers, Abschnitt oder Zeile, wo der Textzeuge sie hat, sonst Wortnummern), die Übereinstimmung ihrer Wörter, die Information, die beide Wortlaute teilen, in Bit (seltene Wörter wiegen mehr als häufige) und bei SIA ihr E-Wert. „formelhaft?“ kennzeichnet eine Passage aus wenigen und häufigen gemeinsamen Wörtern, die eher eine geläufige Formel als ein Zeichen von Abhängigkeit sein kann. Zeigen Sie auf ein markiertes Wort, um die Art seines Unterschieds zu sehen. „Im Leser zeigen →“ bringt die Passage in den parallelen Textleser; „✦ KI-Kommentar“ bittet Ihren KI-Anbieter um Übersetzungen und eine Beurteilung jeder Variante (nur mit Schlüssel).', colorClass: 'blue' },
+        { label: 'Arten von Unterschieden', text: '„Ersetzungen“: β liest ein anderes Wort — Schreibung (lautlich: gleich, sobald Vokalwechsel, Itazismus, Aspiraten oder Doppelkonsonanten beiseitegelassen sind), Wortform (eine andere Form desselben Wortes) oder lexikalisch (ein anderes Wort). „Umstellungen“: dieselben Wörter in anderer Folge. „om. in β“ und „add. in β“: Wörter von α, die β fehlen, und Wörter von β, die α fehlen. „Orthographisch“: dasselbe Wort anders geschrieben. Die Chips über der Liste zählen die Einträge jeder Art und blenden sie aus oder ein; in der Synopse zeigt „Identisch“ die Passagen ohne jeden Unterschied. Eine Auslassung oder Hinzufügung, die eine mechanische Ursache erklären würde — ein Augensprung zwischen ähnlichen Endungen oder Anfängen (homoeot., homoeoarct.), ein wiederholtes Wort einmal oder doppelt geschrieben (haplogr., dittogr.) —, wird als Möglichkeit markiert, nicht als Beweis.', colorClass: 'amber' },
+        { label: 'Reihenfolge', text: '„α-Folge“ ordnet die Passagen, wie sie in α stehen (die §-Nummern folgen immer dieser Ordnung); „Signifikanz“ stellt die Passagen voran, deren gemeinsame Wörter die meiste Information tragen; „Umfang“ stellt die längsten Passagen voran, gewichtet nach ihrer Ähnlichkeit.', colorClass: 'green' },
+        { label: 'Kopieren und herunterladen', text: '„Apparat kopieren“ und „.txt herunterladen“ geben den Apparat als reinen Text aus, mit den Namen der Textzeugen und der Version von ICoMa am Kopf und mit den eingeschalteten Arten von Unterschieden. Sie stehen bereit, sobald jede Passage verglichen ist: Lange Vergleiche laufen im Hintergrund, die sichtbaren Passagen zuerst. Auch die Berichte (Export, Taste E) enthalten Synopse und Apparat.', colorClass: 'gray' },
+      ],
+      tip: 'Die Synopse folgt dem Filter über den Ansichten: Filtern Sie nach einer Wendung, einer Stelle oder einem Urteil, um nur diese Passagen zu lesen. Die Legende unter den Schaltflächen erklärt die Zeichen: gepunktet unterstrichen, gleiches Wort, andere Schreibung; gelb, Variante; violett, Umstellung; blau und braun unterstrichen, nur in α oder nur in β; ⁁, Stelle von Text, der nur im anderen Zeugen steht.',
+    },
+    findings: {
+      title: 'Befunde',
+      body: 'Eine Auswertung der gezeigten Treffer auf der Ebene der Passagen: Überlappende und benachbarte Treffer werden zu Parallelpassagen zusammengefasst, die die Kacheln und die vier Listen beschreiben. Alles hier wird aus den Treffern berechnet, die den Filter über den Ansichten passieren (Ähnlichkeit, Wendung oder Stelle, Urteil); ein Filter ändert also auch die Befunde. Die Zeile neben den Listen sagt, aus wie vielen Treffern.',
+      items: [
+        { label: 'Die Kacheln', text: '„Parallelpassagen“ und wie viele Treffer darin zusammengefasst sind. „Reihenfolge erhalten“: der Anteil des parallelen Textes (nach seiner Länge in α), der auf der längsten Kette von Passagen liegt, die in beiden Textzeugen in derselben Folge stehen, dazu Kendalls τ über die Anfänge aller Passagen (1: durchweg dieselbe Folge; 0: kein Zusammenhang; −1: umgekehrt). „Umgestellte Passagen“: die Passagen außerhalb dieser Kette. „Nur in α“ und „Nur in β“: der Anteil jedes Textzeugen, den kein Treffer berührt. „Längste Parallele“: ihre Länge in Wörtern und ihre Stelle in α.', colorClass: 'blue' },
+        { label: 'Stellenregister', text: 'Jede Passage nach ihrer Stelle in einem Textzeugen — „Nach α → β“ oder „Nach β → α“ — mit den entsprechenden Stellen im anderen und der höchsten Ähnlichkeit. Die Stellen werden nach den eigenen Angaben des Textzeugen zitiert (ein Vers 1:3, ein Abschnitt § 5, eine Zeile), nach Wortnummern, wo er keine Zeilenumbrüche hat; eine Passage, die über mehrere Verse läuft, steht unter jedem. „Tabelle kopieren“ fügt sich in Word oder eine Tabellenkalkulation ein; „↓ CSV“ speichert das Register.', colorClass: 'green' },
+        { label: 'Umstellungen', text: 'Die Passagen außerhalb der längsten ordnungserhaltenden Kette, die längsten zuerst. „Drift“ gibt an, wie weit eine Passage gewandert ist, als Anteil des Textes — „früher in β“ oder „später in β“. Was ein Textzeuge wiederholt, erscheint ebenfalls hier.', colorClass: 'amber' },
+        { label: 'Sondergut und Formeln', text: '„Sondergut“ nennt die längsten Abschnitte jedes Textzeugen, die kein Treffer berührt (drei Wörter oder mehr): Zusätze, Auslassungen oder Material aus einer anderen Quelle. „Wiederkehrende Formeln“ nennt Wendungen, die in mindestens einem Textzeugen mehr als einmal getroffen wurden — Formeln, Refrains, stehende Ausdrücke —, mit der Zahl ihrer Vorkommen in α und in β.', colorClass: 'gray' },
+      ],
+      tip: 'Eine Stelle im Register oder eine Zeile der Umstellungen oder der Formeln wählt ihren Treffer in jeder Ansicht (Leser, Galerie, Abbildungen). „Treffertabelle & Export →“ öffnet die Tabelle aller Treffer.',
+    },
+    matchTable: {
+      title: 'Treffertabelle',
+      body: 'Jeder gezeigte Treffer in einer Zeile, in der Ordnung der Galerie: # ist die Stelle eines Treffers in dieser Ordnung, die das Sortiermenü neben dem Filter über den Ansichten festlegt. Die Spalten geben die Ähnlichkeit, die Stellen in α und β, die Länge und beide Wortlaute. Die Tabelle folgt dem Filter und bleibt auch bei Zehntausenden von Zeilen flüssig, da nur die sichtbaren Zeilen gezeichnet werden.',
+      items: [
+        { label: 'Sortieren', text: 'Ein Klick auf eine Spaltenüberschrift sortiert nach ihr, ein weiterer kehrt die Folge um; ▲ oder ▼ kennzeichnet die Spalte. Ähnlichkeit und Länge beginnen mit dem größten Wert; die Wortlaute werden alphabetisch sortiert, ohne Rücksicht auf Groß- und Kleinschreibung und Akzente. Das Sortieren der Tabelle ändert die Ordnung der Galerie nicht.', colorClass: 'green' },
+        { label: 'Auswählen', text: 'Ein Klick auf eine Zeile wählt ihren Treffer in jeder Ansicht (Leser, Galerie, Abbildungen); die gewählte Zeile ist rot. In der Tabelle (mit Tab erreichbar) wählen ↓ und ↑ die nächste und die vorige Zeile, und ein anderswo gewählter Treffer wird in den sichtbaren Bereich gerollt. Ein vergebenes Urteil steht vor der Nummer.', colorClass: 'blue' },
+        { label: 'Stellen und Länge', text: '„α Pos.“ und „β Pos.“ zitieren jeden Treffer wie die Karten — Vers, Abschnitt oder Zeile, wo der Textzeuge sie hat, sonst die von 1 an gezählten Wortnummern, die der Tooltip in jedem Fall nennt. „Länge“ ist die Länge in Wörtern von α. Bei SIA nennt der Tooltip der Ähnlichkeit den E-Wert und die Punktzahl in Bit.', colorClass: 'gray' },
+        { label: 'Export', text: '„CSV · Treffer“, „Excel“ und „TEI XML“ speichern sofort die Treffer, die den aktuellen Filter passieren; „Export …“ öffnet alle Formate (Berichte, Daten, Edition, Abbildungen, alles in einem Paket), wie die Taste E.', colorClass: 'amber' },
+      ],
+      tip: 'Um eine Stelle schnell zu finden, geben Sie sie in den Filter über den Ansichten ein (1:3, β 3:16): Die Tabelle enthält dann nur ihre Treffer.',
+    },
+  },
+  la: {
+    synopsis: {
+      title: 'Synopsis et apparatus criticus',
+      body: 'Omnes loci paralleli inter concordantias ostensas verbum pro verbo comparantur, eodem modo quo collatio verba comparavit: litterae maiores et minores, accentus, lineolae superpositae verba diversa non faciunt, sed tales differentiae ut varietates orthographicae ostenduntur. « Synopsis » verba uniuscuiusque loci in α et in β iuxta ponit (in angusta fenestra alterum super alterum) et omnem differentiam notat; « Apparatus » easdem differentias ut apparatum negativum praebet, α textu fundamenti, ut in editione: lemma ibi tantum ubi β discrepat, numeris verborum α designatum.',
+      items: [
+        { label: 'Locum legere', text: 'Super quemque locum stant numerus eius (§, ordine α numeratus), loca in α et in β (versus, sectio vel linea, ubi testis eas habet, aliter numeri verborum), consensus verborum, informatio quam utraque verba communicant, in bits (verba rara plus valent quam frequentia), et, cum SIA, valor E. « formula? » locum notat paucorum et frequentium verborum communium, qui formula usitata potius quam signum dependentiae esse potest. Verbum notatum indica, ut genus differentiae eius videas. « In lectore monstra → » locum in lectorem textuum parallelorum fert; « ✦ Commentarius AI » a provisore AI tuo translationes et iudicium de qualibet varia lectione petit (clave tantum posita).', colorClass: 'blue' },
+        { label: 'Genera differentiarum', text: '« Substitutiones »: β aliud verbum legit — scriptura (phonetica: eadem, si permutatio vocalium, iotacismus, aspiratae vel litterae geminatae seponuntur), forma verbi (alia forma eiusdem verbi) vel lexicalis (aliud verbum). « Transpositiones »: eadem verba alio ordine. « om. β » et « add. β »: verba α quae β desunt, verba β quae α desunt. « Orthographica »: idem verbum aliter scriptum. Tesserae super indicem numerum lemmatum cuiusque generis praebent eaque celant vel ostendunt; in synopsi « Congruentes » locos sine ulla differentia ostendit. Omissio vel additio quam causa mechanica explicet — saltus oculi inter similes exitus vel initia (homoeot., homoeoarct.), verbum iteratum semel vel bis scriptum (haplogr., dittogr.) — ut possibilis notatur, non ut certa.', colorClass: 'amber' },
+        { label: 'Ordo', text: '« ordine α » locos ponit ut in α stant (numeri § semper hunc ordinem sequuntur); « Pondus » eos praeponit quorum verba communia plurimum informationis ferunt; « amplitudine » longissimos praeponit, similitudine ponderatos.', colorClass: 'green' },
+        { label: 'Exscribere et depromere', text: '« Apparatum exscribe » et « .txt depromere » apparatum ut textum simplicem praebent, nominibus testium et versione ICoMa in capite, cum generibus differentiarum quae ostenduntur. Praesto sunt postquam omnes loci comparati sunt: comparationes longae in occulto fiunt, loci in fenestra conspicui primi. Relationes quoque (Exporta, clavis E) synopsin et apparatum continent.', colorClass: 'gray' },
+      ],
+      tip: 'Synopsis filtrum supra conspectus positum sequitur: per locutionem, locum vel iudicium filtra, ut eos tantum locos legas. « Signa » sub globulis notas explicant: linea punctata subducta, idem verbum, alia scriptura; flavum, varia lectio; violaceum, transpositio; linea caerulea vel fusca subducta, solum in α vel solum in β; ⁁, locus textus qui solum in altero teste est.',
+    },
+    findings: {
+      title: 'Inventa',
+      body: 'Concordantiae ostensae ad locorum rationem redactae: concordantiae quae se tegunt vel contiguae in locos parallelos coniunguntur, quos tesserae et quattuor indices describunt. Omnia hic ex concordantiis computantur quae filtrum supra conspectus positum transeunt (similitudo, locutio vel locus, iudicium), ut filtrum inventa quoque mutet; versus iuxta indices dicit ex quot concordantiis.',
+      items: [
+        { label: 'Tesserae', text: '« Loci paralleli », et quot concordantiae in eos coniunctae sint. « Ordo servatus »: pars textus paralleli (longitudine in α mensa) quae in longissima catena locorum iacet qui in utroque teste eodem ordine stant, cum τ Kendalli super initia omnium locorum (1: idem ordo ubique; 0: nulla ratio; −1: ordo inversus). « Loci transpositi »: qui extra hanc catenam iacent. « Solum in α » et « Solum in β »: pars cuiusque testis quam nulla concordantia tangit. « Locus parallelus longissimus »: longitudo eius in verbis et locus in α.', colorClass: 'blue' },
+        { label: 'Index locorum', text: 'Omnis locus secundum locum suum in uno teste — « Secundum α → β » vel « Secundum β → α » — cum locis respondentibus in altero et similitudine maxima. Loca notis ipsius testis citantur (versus 1:3, sectio § 5, linea), numeris verborum ubi testis lineas non dividit; locus per plures versus pertinens sub quoque ponitur. « Tabulam exscribe » in Word vel tabulam computatoriam inseritur; « ↓ CSV » indicem servat.', colorClass: 'green' },
+        { label: 'Transpositiones', text: 'Loci extra longissimam catenam ordinem servantem, longissimi primi. « migratio » dicit quantum locus motus sit, ut pars textus — « prius in β » vel « posterius in β ». Quae testis alteruter iterat hic quoque apparent.', colorClass: 'amber' },
+        { label: 'Propria et formulae', text: '« Propria » longissima spatia cuiusque testis enumerant quae nulla concordantia tangit (tria verba vel plura): additiones, omissiones, vel materiam ex alio fonte. « Formulae iteratae » locutiones enumerant saepius quam semel in uno saltem teste congruentes — formulas, versus intercalares, dictiones sollemnes — cum numero occurrentiarum in α et in β.', colorClass: 'gray' },
+      ],
+      tip: 'Locus in indice, vel versus transpositionum aut formularum, concordantiam suam in omni conspectu eligit (lector, peristasium, figurae). « Tabula concordantiarum et exportatio → » tabulam omnium concordantiarum aperit.',
+    },
+    matchTable: {
+      title: 'Tabula concordantiarum',
+      body: 'Omnis concordantia ostensa suo versu, ordine peristasii: # locus concordantiae in hoc ordine est, quem index ordinandi iuxta filtrum supra conspectus positum statuit. Columnae similitudinem, loca in α et in β, longitudinem et utraque verba praebent. Tabula filtrum sequitur et etiam decem milibus versuum celeris manet, quia versus tantum conspicui pinguntur.',
+      items: [
+        { label: 'Ordinare', text: 'Titulum columnae preme ut secundum eam ordines, iterum ut ordinem invertas; ▲ vel ▼ columnam notat. Similitudo et longitudo a maximo incipiunt; verba ordine alphabetico ponuntur, litteris maioribus minoribusque et accentibus neglectis. Tabula ordinata ordinem peristasii non mutat.', colorClass: 'green' },
+        { label: 'Eligere', text: 'Versum preme ut concordantiam eius in omni conspectu eligas (lector, peristasium, figurae); versus electus ruber est. In tabula (clave Tab adita) ↓ et ↑ versum sequentem et priorem eligunt, et concordantia alibi electa in conspectum volvitur. Iudicium quod dedisti ante numerum stat.', colorClass: 'blue' },
+        { label: 'Loca et longitudo', text: '« α locus » et « β locus » quamque concordantiam ut chartulae citant — versum, sectionem vel lineam, ubi testis eas habet, aliter numeros verborum ab 1 numeratos, quos titulus fluitans semper praebet. « Long. » longitudo in verbis α est. Cum SIA titulus fluitans similitudinis valorem E et punctorum summam in bits praebet.', colorClass: 'gray' },
+        { label: 'Exportatio', text: '« CSV · concordantiae », « Excel » et « TEI XML » concordantias quae filtrum praesens transeunt statim servant; « Exporta … » omnes formas aperit (relationes, data, editionem, figuras, omnia in uno fasciculo), ut clavis E.', colorClass: 'amber' },
+      ],
+      tip: 'Ut locum cito invenias, eum in filtrum supra conspectus positum scribe (1:3, β 3:16): tabula tum eius tantum concordantias continet.',
+    },
+  },
+  it: {
+    synopsis: {
+      title: 'Sinossi e apparato critico',
+      body: 'Ogni passo parallelo tra le corrispondenze mostrate, confrontato parola per parola. Le parole sono confrontate come le ha confrontate la collazione: maiuscole e minuscole, accenti e lineette soprascritte non rendono diverse due parole, ma queste differenze sono mostrate come varianti ortografiche. «Sinossi» affianca il testo di ogni passo in α e in β (uno sopra l’altro su uno schermo stretto) e ne segna ogni differenza; «Apparato» dà le stesse differenze come apparato negativo con α come testo base, come in un’edizione: una voce solo dove β diverge, riferita ai numeri delle parole di α.',
+      items: [
+        { label: 'Leggere un passo', text: 'In testa a ogni passo stanno il suo numero (§, contato nell’ordine di α), i suoi luoghi in α e in β (versetto, sezione o riga dove il testimone li ha, altrimenti i numeri delle parole), l’accordo delle sue parole, l’informazione che i due testi condividono in bit (le parole rare pesano più di quelle comuni) e, con SIA, il suo valore E. «formulare?» segnala un passo di poche parole comuni e frequenti, che può essere una formula corrente piuttosto che un segno di dipendenza. Punta una parola segnata per vedere il tipo della sua differenza. «Mostra nel lettore →» porta il passo nel lettore di testi paralleli; «✦ Commento IA» chiede al tuo fornitore di IA traduzioni e una valutazione di ogni variante (solo con una chiave).', colorClass: 'blue' },
+        { label: 'Tipi di differenza', text: '«Sostituzioni»: β legge un’altra parola — grafia (fonetica: la stessa, messi da parte scambi vocalici, iotacismo, aspirate o consonanti doppie), forma della parola (un’altra forma della stessa parola) o lessicale (un’altra parola). «Trasposizioni»: le stesse parole in altro ordine. «om. in β» e «add. in β»: parole di α che mancano in β, parole di β che mancano in α. «Ortografiche»: la stessa parola scritta diversamente. I pulsanti sopra l’elenco contano le voci di ciascun tipo e le nascondono o mostrano; nella sinossi «Identici» mostra i passi senza alcuna differenza. Un’omissione o un’aggiunta che una causa meccanica spiegherebbe — un salto da simile a simile tra finali o iniziali (homoeot., homoeoarct.), una parola ripetuta scritta una o due volte (haplogr., dittogr.) — è segnata come possibilità, non come prova.', colorClass: 'amber' },
+        { label: 'Ordine', text: '«ordine di α» dispone i passi come stanno in α (i numeri § seguono sempre quest’ordine); «Rilevanza» mette prima i passi le cui parole comuni portano più informazione; «estensione» mette prima i passi più lunghi, pesati per la somiglianza.', colorClass: 'green' },
+        { label: 'Copiare e scaricare', text: '«Copia apparato» e «Scarica .txt» danno l’apparato come testo semplice, con i nomi dei testimoni e la versione di ICoMa in testa, limitato ai tipi di differenza attivi. Si possono usare quando ogni passo è stato confrontato: i confronti lunghi procedono in background, prima i passi visibili. Anche i rapporti («Esporta», tasto E) contengono la sinossi e l’apparato.', colorClass: 'gray' },
+      ],
+      tip: 'La sinossi segue il filtro sopra le viste: filtra per locuzione, luogo o giudizio per leggere solo quei passi. La legenda sotto i pulsanti spiega i segni: sottolineatura punteggiata, stessa parola, grafia diversa; giallo, variante; viola, trasposizione; sottolineatura blu e marrone, solo in α o solo in β; ⁁, posizione di testo presente solo nell’altro testimone.',
+    },
+    findings: {
+      title: 'Risultati',
+      body: 'Una lettura delle corrispondenze mostrate al livello dei passi: le corrispondenze sovrapposte e vicine sono riunite in passi paralleli, che i riquadri e i quattro elenchi descrivono. Tutto qui è calcolato dalle corrispondenze che passano il filtro sopra le viste (somiglianza, locuzione o luogo, giudizio), sicché un filtro cambia anche i risultati; la riga accanto agli elenchi dice da quante corrispondenze.',
+      items: [
+        { label: 'I riquadri', text: '«Passi paralleli», e quante corrispondenze vi sono state riunite. «Ordine conservato»: la quota del testo parallelo (per la sua lunghezza in α) che si trova sulla catena più lunga di passi disposti nello stesso ordine in entrambi i testimoni, con il τ di Kendall sugli inizi di tutti i passi (1: lo stesso ordine dappertutto; 0: nessuna relazione; −1: ordine inverso). «Passi trasposti»: quelli fuori da quella catena. «Solo in α» e «Solo in β»: la quota di ciascun testimone che nessuna corrispondenza tocca. «Parallelo più lungo»: la sua lunghezza in parole e il suo luogo in α.', colorClass: 'blue' },
+        { label: 'Indice dei passi', text: 'Ogni passo secondo il suo luogo in un testimone — «Per α → β» o «Per β → α» — con i luoghi corrispondenti nell’altro e la somiglianza massima. I luoghi sono citati con i riferimenti del testimone stesso (un versetto 1:3, una sezione § 5, una riga), con i numeri delle parole dove il testimone non va a capo; un passo che attraversa più versetti è registrato sotto ciascuno. «Copia tabella» si incolla in Word o in un foglio di calcolo; «↓ CSV» salva l’indice.', colorClass: 'green' },
+        { label: 'Trasposizioni', text: 'I passi fuori dalla catena più lunga che conserva l’ordine, i più lunghi prima. Lo «spostamento» dice quanto un passo si è mosso, come quota del testo — «prima in β» o «dopo in β». Anche il materiale che un testimone ripete compare qui.', colorClass: 'amber' },
+        { label: 'Materiale proprio e formule', text: '«Materiale proprio» elenca i tratti più lunghi di ciascun testimone che nessuna corrispondenza tocca (tre parole o più): aggiunte, omissioni o materiale da un’altra fonte. «Formule ricorrenti» elenca le locuzioni corrisposte più di una volta in almeno un testimone — formule, ritornelli, espressioni fisse — con il numero delle occorrenze in α e in β.', colorClass: 'gray' },
+      ],
+      tip: 'Un luogo dell’indice, o una riga delle trasposizioni o delle formule, seleziona la sua corrispondenza in ogni vista (lettore, galleria, figure). «Tabella ed esportazione →» apre la tabella di tutte le corrispondenze.',
+    },
+    matchTable: {
+      title: 'Tabella delle corrispondenze',
+      body: 'Ogni corrispondenza mostrata su una riga, nell’ordine della galleria: # è il posto di una corrispondenza in quell’ordine, stabilito dal menu di ordinamento accanto al filtro sopra le viste. Le colonne danno la somiglianza, i luoghi in α e in β, la lunghezza ed entrambi i testi. La tabella segue il filtro e resta fluida anche con decine di migliaia di righe, perché solo le righe visibili vengono disegnate.',
+      items: [
+        { label: 'Ordinare', text: 'Un clic sull’intestazione di una colonna ordina secondo quella colonna, un altro inverte l’ordine; ▲ o ▼ segnala la colonna. Somiglianza e lunghezza cominciano dal valore più alto; i testi sono ordinati alfabeticamente, senza badare a maiuscole e accenti. Ordinare la tabella non cambia l’ordine della galleria.', colorClass: 'green' },
+        { label: 'Selezionare', text: 'Un clic su una riga seleziona la sua corrispondenza in ogni vista (lettore, galleria, figure); la riga selezionata è rossa. Nella tabella (raggiunta con Tab) ↓ e ↑ selezionano la riga successiva e la precedente, e una corrispondenza selezionata altrove viene portata in vista. Un giudizio che hai dato sta prima del numero.', colorClass: 'blue' },
+        { label: 'Luoghi e lunghezza', text: '«Pos. α» e «Pos. β» citano ogni corrispondenza come le schede — versetto, sezione o riga dove il testimone li ha, altrimenti i numeri delle parole contati da 1, che il suggerimento dà in ogni caso. «Lung.» è la lunghezza in parole di α. Con SIA il suggerimento della somiglianza dà il valore E e il punteggio in bit.', colorClass: 'gray' },
+        { label: 'Esportazione', text: '«CSV · corrispondenze», «Excel» e «TEI XML» salvano subito le corrispondenze che passano il filtro attuale; «Esporta …» apre tutti i formati (rapporti, dati, edizione, figure, tutto in un pacchetto), come il tasto E.', colorClass: 'amber' },
+      ],
+      tip: 'Per trovare in fretta un luogo, scrivilo nel filtro sopra le viste (1:3, β 3:16): la tabella conterrà allora solo le sue corrispondenze.',
+    },
+  },
+};
+
 const mergedTopics: Partial<Record<Language, Record<string, HelpTopic>>> = {};
 
 /** A topic missing in one language falls back to English, so that every "?" opens its help
  *  (before 3.13.4 the heatmap's three topics were missing in Italian and their "?" did nothing). */
 export function getHelpContent(lang: Language): Record<string, HelpTopic> {
-  return (mergedTopics[lang] ??= { ...helpTopicData.en, ...guideTopics.en, ...aiTopics.en, ...helpTopicData[lang], ...guideTopics[lang], ...aiTopics[lang] });
+  return (mergedTopics[lang] ??= { ...helpTopicData.en, ...guideTopics.en, ...aiTopics.en, ...panelTopics.en, ...helpTopicData[lang], ...guideTopics[lang], ...aiTopics[lang], ...panelTopics[lang] });
 }

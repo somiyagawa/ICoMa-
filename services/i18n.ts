@@ -354,7 +354,7 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // フッター
     'Advanced Digital Humanities Collation Tool': '高度なデジタルヒューマニティーズ照合ツール',
-    'Changelog': '変更ログ',
+    'Changelog': '更新履歴',
 
     // プライバシーノート
     'Privacy Note: API keys are stored only in browser memory (never persisted) and sent only to the respective API provider.':
@@ -769,7 +769,7 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // 바닥글
     'Advanced Digital Humanities Collation Tool': '고급 디지털 인문학 대조 도구',
-    'Changelog': '변경 기록',
+    'Changelog': '변경 내역',
 
     // 개인정보 보호 주의
     'Privacy Note: API keys are stored only in browser memory (never persisted) and sent only to the respective API provider.':
@@ -1184,7 +1184,7 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // Subscriptio
     'Advanced Digital Humanities Collation Tool': 'Instrumentum Collationis Studiorum Digitarium Humanitatis Praeclarum',
-    'Changelog': 'Catalogus Mutationum',
+    'Changelog': 'Commentarium Mutationum',
 
     // Monitio Secretarii
     'Privacy Note: API keys are stored only in browser memory (never persisted) and sent only to the respective API provider.':

@@ -5,6 +5,11 @@ Working list for the daily improvement runs. Each run takes one or two items, ve
 records what it did at the bottom. Items are ordered by expected benefit to a philologist at
 work, not by ease.
 
+**The in-app changelog** (the author's answer of 2026-12-25): the newest version is written in the seven languages in
+`services/changelogLatest.ts`; when the version is raised, move that entry's English items into the list of earlier
+versions in `App.tsx` (the children of `ChangelogDialog`) and write the new entry there. The type check fails until
+the entry's `version` equals `ICOMA_VERSION`.
+
 ## Open
 
 ### Reading and finding
@@ -14,11 +19,10 @@ work, not by ease.
   a 100,000-word witness does not wait. (Exact form and one witness only: 3.13.5; normalised as
   collated, which without profiles is also the middle way: 3.13.6.) Still open: the options in the
   link to a comparison.
-- **Help and tour**: the reader (find, concordance, verse numbers) has a help topic since 3.13.3.
-  Still to do: `SynopsisPanel`, `FindingsPanel` and `MatchTable` take a `help` prop that `App.tsx`
-  never fills — topics for the synopsis and apparatus (the key), the Findings (tiles: order
-  preserved and Kendall τ, unique material; the four views) and the match table; the link to a
-  comparison; one step of the tour after the first collation.
+- **Help and tour**: the reader has a help topic since 3.13.3, the synopsis, the Findings and the match table
+  since 3.14.6. Still to do: the circos diagram has no “?”; the link to a comparison; one step of the tour after
+  the first collation. The topic *Match gallery* still says the gallery is “sorted by similarity” and names a
+  “Parallel Viewer” (it follows the sort menu; the reader): rewrite it with the other help written before SIA.
 - **Right-to-left**: the reader runs right to left since 3.10.0; check the match cards, the
   diff view, the synopsis and the printed reports with Hebrew, Arabic and Syriac witnesses
   (base direction of each quotation, alignment of the columns).
@@ -143,8 +147,9 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   every figure whose elements carry a match).
 - Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
   view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
-- The in-app changelog is in English only; at least its headings and the newest entry should
-  follow the interface language.
+- **Match table on phones** (seen in 3.14.6): at 390 px the virtualised grid shows only #, the similarity and α's
+  place; the other four columns are cut off inside the panel (the page does not scroll sideways). Cards, as for the
+  Findings' lists (3.11.1), or a grid that scrolls sideways within the panel.
 - Run the overflow scan (every view × seven languages × five sizes) as an `e2e/` test instead of
   a scratch script.
 
@@ -192,6 +197,10 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.6 (2026-12-27): help on the synopsis and critical apparatus, the Findings and the match table (three topics in
+  seven languages quoting the interface's labels); the changelog's newest entry in the interface language (the author's
+  answer of 2026-12-25; earlier entries English, `lang="en"`), its title and close button named alike; the sort menu
+  says α and β (`e2e/ui_r31_panel_help_changelog.py`, 36 checks).
 - 3.14.5 (2026-12-25): the cluster view from the keyboard (one tab stop, arrow keys to the nearest wording in their
   direction, Home, Enter/Space select, Esc clears; ring, label and tooltip of the wording reached; nodes named for screen
   readers; help in seven languages); the changelog an accessible dialog (role, name, Esc, focus in and back, named close

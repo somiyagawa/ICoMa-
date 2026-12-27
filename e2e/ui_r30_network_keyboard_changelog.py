@@ -15,6 +15,7 @@ Tab kept inside, a named close button, a click outside, the page's keys inert. S
 languages; axe-core at 1440 px and 390 px; no horizontal scrolling on the phone."""
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -368,7 +369,9 @@ def main():
                   close: c && c.getAttribute('aria-label'), newest: d.querySelector('h3') && d.querySelector('h3').textContent}; }""")
         check('changelog_dialog_semantics', d['role'] == 'dialog' and d['modal'] == 'true' and d['title'] == 'Changelog' and d['focusIn'], d)
         check('changelog_close_named', d['close'] == 'Close the changelog', d)
-        check('changelog_newest_first', (d['newest'] or '').startswith('v3.14.5'), d['newest'])
+        # the newest entry is the current version (read from reportModel.ts; it was fixed at 3.14.5 until 3.14.6)
+        cur = re.search(r"ICOMA_VERSION = '([^']+)'", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'services', 'export', 'reportModel.ts'), encoding='utf-8').read()).group(1)
+        check('changelog_newest_first', (d['newest'] or '').startswith(f'v{cur} '), d['newest'])
         pg.screenshot(path=f'{OUT}/changelog_dialog_1440.png')
         inside = []
         for _ in range(4):
