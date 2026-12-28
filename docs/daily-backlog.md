@@ -145,11 +145,12 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - Tooltips of the figures that are not drawn per match (density landscape, dispersion strips at many matches,
   histogram bars) give no places; where a tooltip names one match, cite it as the cards do (3.14.4 did so for
   every figure whose elements carry a match).
-- Other lists with fixed columns on phones: check the match table (a virtualised grid), the unique-material
-  view and the History panel with the r15 scan (`e2e/ui_r15_findings_phone.py`, `INSIDE`).
-- **Match table on phones** (seen in 3.14.6): at 390 px the virtualised grid shows only #, the similarity and α's
-  place; the other four columns are cut off inside the panel (the page does not scroll sideways). Cards, as for the
-  Findings' lists (3.11.1), or a grid that scrolls sideways within the panel.
+- Other lists with fixed columns on phones: check the unique-material view and the History panel with the r15 scan
+  (`e2e/ui_r15_findings_phone.py`, `INSIDE`). (The match table is cards on phones since 3.14.7.)
+- **Match cards (3.14.7)**: on phones the floating “≡” and “↑” cover the bottom left of the card list (the α place
+  of the last card in view) until the page is scrolled on; the order chosen with *Sort by* is not remembered between
+  collations (nor is the table's); the cards' order and the gallery's sort menu (which sets #) are two settings, which
+  the help explains but the screen does not.
 - Run the overflow scan (every view × seven languages × five sizes) as an `e2e/` test instead of
   a scratch script.
 
@@ -197,6 +198,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.7 (2026-12-28): the author's answer of 2026-12-27 — the match table is a list of cards below 640 px (the
+  verdict and #, Sim., E under SIA, Len., α pos., β pos., both wordings; *Sort by* with the table's seven orders and a
+  button that reverses them; fifty at a time; tap and ↓ / ↑ select, one tab stop); wide screens keep the table; the
+  help item *On a phone* in seven languages (`e2e/ui_r32_match_cards_phone.py`, 25 checks). The Monday round (input
+  and loading) gave way to the answer.
 - 3.14.6 (2026-12-27): help on the synopsis and critical apparatus, the Findings and the match table (three topics in
   seven languages quoting the interface's labels); the changelog's newest entry in the interface language (the author's
   answer of 2026-12-25; earlier entries English, `lang="en"`), its title and close button named alike; the sort menu

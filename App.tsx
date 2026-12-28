@@ -3143,6 +3143,14 @@ const App: React.FC = () => {
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.6 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Help on the synopsis, the Findings and the match table</strong>: a “?” beside the titles of Synopsis &amp; Critical Apparatus, Findings and Match Table &amp; Export opens a topic in your language: what each panel shows, how its figures are computed (agreement, bits, the kinds of difference and their possible mechanical causes; order preserved and Kendall’s τ, drift, unique material; the columns of the table), and how to sort, select, copy and export. These panels had no help until now.</li>
+                  <li><strong>This changelog speaks your language</strong>: the newest version is described in the interface language (decided by the author on 2026-12-25); earlier versions remain in English. In Japanese, Korean and Latin the changelog now has the same name in its title and on its close button.</li>
+                  <li>The sort menu of the gallery names the witnesses α and β (“order in α”), as everywhere else; it still said A and B.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.5 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>The cluster view (network graph) can be used from the keyboard</strong>: Tab enters the graph — at the wording last visited, else at the α wording of the selected match, else at the strongest — and the next Tab goes on to the next control, so the graph is a single stop however many nodes it has. The arrow keys move to the nearest wording in that direction (the view follows when it leaves the frame), Home to the strongest; Enter or Space selects its strongest match in every view, as a click does, and Esc clears the selection. While a wording has the focus, the arrow keys move in the graph instead of stepping through the matches. The wording reached is ringed in blue, named with its neighbours and described in a tooltip.</li>

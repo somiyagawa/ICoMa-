@@ -28,6 +28,19 @@ AXE = axe_source()
 ERRS = []
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERSION = re.search(r"ICOMA_VERSION = '([^']+)'", open(os.path.join(HERE, '..', 'services', 'export', 'reportModel.ts'), encoding='utf-8').read()).group(1)
+# the newest entry (services/changelogLatest.ts): its first lead and its number of items in each language, so that the
+# test follows each new version; the version before it from CHANGELOG.md
+_CL = open(os.path.join(HERE, '..', 'services', 'changelogLatest.ts'), encoding='utf-8').read().split('items: {', 1)[1]
+
+
+def _latest(lang):
+    block = re.search(r"\n    %s: \[(.*?)\n    \]," % lang, _CL, re.S).group(1)
+    return re.findall(r"lead: '((?:[^'\\]|\\.)*)'", block)[0], len(re.findall(r"\btext: '", block))
+
+
+LATEST = {lg: _latest(lg) for lg in ('en', 'ja', 'zh', 'ko', 'de', 'la', 'it')}
+_VERSIONS = re.findall(r'^## \[([\d.]+)\]', open(os.path.join(HERE, '..', 'CHANGELOG.md'), encoding='utf-8').read(), re.M)
+PREV = _VERSIONS[1] if _VERSIONS and _VERSIONS[0] == VERSION else None
 
 ALPHA = "\n".join([
     "1:1 In principio erat verbum et verbum erat apud deum et deus erat verbum",
@@ -245,8 +258,8 @@ def main():
                   earlierLang: earlier && earlier.getAttribute('lang'), earlierFirst: earlier && earlier.querySelector('h3').textContent.trim(),
                   title: document.getElementById(d.getAttribute('aria-labelledby')).textContent.trim()}; }""")
         check('changelog_latest_is_current_version', c['first'] == f'v{VERSION} Enterprise (December 2026)', c['first'])
-        check('changelog_latest_english', c['items'] == 3 and 'Help on the synopsis, the Findings and the match table' in c['latest'] and not c['note'] and c['earlierLang'] is None, c)
-        check('changelog_earlier_follow', (c['earlierFirst'] or '').startswith('v3.14.5'), c['earlierFirst'])
+        check('changelog_latest_english', c['items'] == LATEST['en'][1] and LATEST['en'][0] in c['latest'] and not c['note'] and c['earlierLang'] is None, c)
+        check('changelog_earlier_follow', PREV is not None and (c['earlierFirst'] or '').startswith(f'v{PREV} '), {'earlier': c['earlierFirst'], 'prev': PREV})
         pg.keyboard.press('Escape')
         ctx.close()
 
@@ -289,7 +302,7 @@ def main():
                       note: note && note.textContent.trim(), earlierLang: earlier.getAttribute('lang'),
                       title: document.getElementById(d.getAttribute('aria-labelledby')).textContent.trim(),
                       close: d.querySelector('[data-testid=changelog-close]').getAttribute('aria-label'), footer: document.querySelector('[data-testid=changelog-open]').textContent.trim()}; }""")
-            res['changelog'] = (c['first'] == f"v{VERSION} Enterprise ({exp['date']})" and exp['latest'] in c['latest'] and c['items'] == 3
+            res['changelog'] = (c['first'] == f"v{VERSION} Enterprise ({exp['date']})" and LATEST[lang][0] in c['latest'] and c['items'] == LATEST[lang][1]
                                 and c['note'] == exp['note'] and c['earlierLang'] == (None if lang == 'en' else 'en')
                                 and c['title'] == exp['title'] and c['close'] == exp['close'] and exp['title'] in c['footer'])
             if not res['changelog']:
@@ -316,7 +329,7 @@ def main():
             toast.first.click()
             pg.wait_for_selector('[data-testid=changelog-dialog]')
             t = pg.locator('[data-testid=changelog-latest]').inner_text()
-            check('update_notice_opens_latest_in_language', 'シノプシス・所見・マッチ表のヘルプ' in t and f'v{VERSION}' in t, t[:200])
+            check('update_notice_opens_latest_in_language', LATEST['ja'][0] in t and f'v{VERSION}' in t, t[:200])
         ctx.close()
 
         # ---- E. the phone ------------------------------------------------------------------------------
