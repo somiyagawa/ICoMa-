@@ -5,7 +5,7 @@ import { tokenize } from './services/collationEngine';
 import { Language, LANGUAGES, t } from './services/i18n';
 import Heatmap from './components/Heatmap';
 import NetworkGraph from './components/NetworkGraph';
-import ParallelViewer from './components/ParallelViewer';
+import ParallelViewer, { type ReaderGoto } from './components/ParallelViewer';
 import DispersionPlot from './components/DispersionPlot';
 import AlignmentFlow from './components/AlignmentFlow';
 import SimilarityHistogram from './components/SimilarityHistogram';
@@ -46,12 +46,12 @@ import SiaSummary from './components/SiaSummary';
 import TaskPresets, { PRESETS, activePreset, type PresetId } from './components/TaskPresets';
 import ExamplesMenu from './components/ExamplesMenu';
 import { LONG_EXAMPLES, fetchLongExample, isLongExampleId, longExampleMeta, sizeKey, type LongExample } from './services/longExamples';
-import CommandPalette, { type Command } from './components/CommandPalette';
+import CommandPalette, { type Command, type DynamicCommands } from './components/CommandPalette';
 import DisplayMenu, { UI_SCALES } from './components/DisplayMenu';
 import { LangContext, LANG_KEY, initialLanguage, useLang, useTx } from './services/uiLang';
 import { setChartLang } from './components/chartTheme';
 import { buildRefIndex, labelTokenMask } from './services/refs';
-import { buildMatchFilter, looksLikePlace } from './services/matchFilter';
+import { buildMatchFilter, looksLikePlace, type MatchFilter } from './services/matchFilter';
 import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
 import { WorkspaceProvider, type Workspace } from './services/workspace';
 import { ownName, witnessName } from './services/witnessName';
@@ -781,6 +781,23 @@ const App: React.FC = () => {
       el.select();
     }, 80);
   }, []);
+
+  /** The place the reader was last asked to go to (the command palette's “Go to …”): the first token range of the
+   *  place in each witness that has it; `n` changes on every request, so going to the same place again scrolls again. */
+  const [readerGoto, setReaderGoto] = useState<ReaderGoto | null>(null);
+  const goToPlace = useCallback((f: MatchFilter) => {
+    const first = (side: 'A' | 'B') => f.places.find(p => p.side === side)?.ranges[0] ?? null;
+    const tab = activeTabRef.current;
+    if (tab !== 'overview' && tab !== 'reader') setActiveWorkspaceTab('reader');
+    const a = first('A');
+    const b = first('B');
+    // a place asked of both witnesses (no siglum) that one of them lacks: the reader says so
+    const both = !/^[αβ](?:\s|\d)/.test(f.query);
+    const missing = both && !a ? 'α' : both && !b ? 'β' : null;
+    setReaderGoto(g => ({ a, b, missing, label: f.places.map(x => `${x.side === 'A' ? 'α' : 'β'} ${x.label}`).join(' · '), n: (g?.n ?? 0) + 1 }));
+    requestAnimationFrame(() => requestAnimationFrame(() => readerRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+  }, []);
+  const clearReaderGoto = useCallback(() => setReaderGoto(null), []);
 
   const inspectMatch = useCallback((m: Match) => {
     setSelectedMatch(m);
@@ -1847,6 +1864,40 @@ const App: React.FC = () => {
     return list;
   })();
 
+  /** A place typed in the command palette (1:6, β 3:16, l. 12, β 31): go to it in the reader, or show the matches
+   *  there. Read as the filter of the matches reads places, so the two agree on what a place covers. */
+  const placeCommands = useCallback(
+    (raw: string): DynamicCommands | null => {
+      if (!result) return null;
+      const q = raw.trim().replace(/^(?:go\s*to|goto|→)\s*/i, '');
+      if (!looksLikePlace(q)) return null;
+      const f = buildMatchFilter(q, refA, refB, result.tokensA.length, result.tokensB.length);
+      if (!f) return null;
+      if (!f.places.length) return { commands: [], note: tx(lang, 'cmd.place.none', { q: f.query }) };
+      const where = f.places.map(x => `${x.side === 'A' ? 'α' : 'β'} ${x.label}`).join(' · ');
+      const n = result.matches.reduce((k, m) => k + (f.test(m) ? 1 : 0), 0);
+      const group = tx(lang, 'cmd.g.place');
+      return {
+        commands: [
+          { id: 'place-goto', group, label: tx(lang, 'cmd.place.goto', { q: f.query }), detail: where, run: () => goToPlace(f) },
+          {
+            id: 'place-filter',
+            group,
+            label: tx(lang, 'cmd.place.filter', { q: f.query }),
+            detail: n === 1 ? tx(lang, 'cmd.place.count1') : tx(lang, 'cmd.place.count', { n: fmtInt(lang, n) }),
+            run: () => {
+              setMatchSearch(f.query);
+              scrollToToolbar(true);
+              filterInputRef.current?.focus({ preventScroll: true });
+            },
+          },
+        ],
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [result, refA, refB, lang, scrollToToolbar]
+  );
+
   const FONT_FAMILIES = [
     { value: 'serif', label: 'Serif (Default)' },
     { value: 'sans-serif', label: 'Sans-Serif' },
@@ -1890,7 +1941,7 @@ const App: React.FC = () => {
       {showOnboarding && !apiSetup && (
         <OnboardingGuide lang={lang} onDismiss={() => setShowOnboarding(false)} />
       )}
-      {showPalette && <CommandPalette lang={lang} commands={commands} onClose={() => setShowPalette(false)} />}
+      {showPalette && <CommandPalette lang={lang} commands={commands} onClose={() => setShowPalette(false)} dynamic={result ? placeCommands : undefined} />}
       <ToastStack toasts={toasts} dismiss={dismissToast} />
       <div className="sr-only" aria-live="polite" data-testid="result-live">
         {result && !isProcessing ? tx(lang, 'ui.resultLive', { n: result.matches.length }) : ''}
@@ -2849,19 +2900,22 @@ const App: React.FC = () => {
                     fontSize={fontSize}
                     onInspectMatch={m => setDetailModalMatch(m)}
                     help={<HelpButton topic="reader" onClick={setActiveHelpModal} />}
+                    goTo={readerGoto}
+                    onGoToDone={clearReaderGoto}
                   />
                 </div>
 
                 {/* Right Column: Full-height Breathable Match Gallery */}
                 <div ref={matchGalleryContainerRef} className={`xl:col-span-5 bg-white border border-gray-200 rounded-md shadow-sm flex flex-col overflow-hidden h-[64vh] min-h-[360px] xl:h-full`} style={galleryFullscreen ? { background: '#f8f7f4' } : undefined}>
                   <div className="bg-academic-paper px-4 py-2.5 border-b border-gray-200 shrink-0">
-                    <div className="flex justify-between items-center">
-                      <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center ${galleryFullscreen ? 'text-base' : 'text-[0.75rem]'}`}>
+                    {/* the controls wrap onto a line of their own where the title leaves no room (German at 390 px) */}
+                    <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1.5" data-testid="gallery-header">
+                      <span className={`font-bold uppercase text-academic-blue tracking-widest flex items-center min-w-0 ${galleryFullscreen ? 'text-base' : 'text-[0.75rem]'}`}>
                         {t(lang, 'Match Gallery')}
                         <span className="ml-2 font-mono text-[0.71875rem] text-gray-500 font-normal">({sortedMatches.length})</span>
                         <HelpButton topic="matchGallery" onClick={setActiveHelpModal} />
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 ml-auto">
                         <ZoomControls zoom={galleryZoom} onZoomChange={setGalleryZoom} />
                         <div className="w-px h-3 bg-gray-200"></div>
                         <FullscreenButton containerRef={matchGalleryContainerRef} />
@@ -3142,6 +3196,13 @@ const App: React.FC = () => {
               </div>
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.7 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The match table on phones</strong>: below 640 px each match is a card that gives what the seven columns of the table give — the verdict and #, the similarity (with the E-value under SIA), the length, the places in α and β, and both wordings — so nothing is cut off at the right any more (on a 390 px phone only #, the similarity and the place in α could be read). Sort by above the cards chooses the order and the button beside it reverses it; fifty cards are shown at a time. A tap selects the match in every view; ↓ and ↑ go from card to card. Wide screens keep the table (decided by the author on 2026-12-27).</li>
+                  <li>The help on the match table explains the cards in the seven languages.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.6 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

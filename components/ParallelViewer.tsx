@@ -22,7 +22,26 @@ interface ParallelViewerProps {
   onInspectMatch?: (match: Match) => void;
   /** The "?" that opens the reader's help topic, shown after the title. */
   help?: React.ReactNode;
+  /** A place to bring into view (the command palette's “Go to …”); handled once, then `onGoToDone`. */
+  goTo?: ReaderGoto | null;
+  onGoToDone?: () => void;
 }
+
+/** A place the reader is asked to go to: the first token range [from, to) of the place in each witness
+ *  (null where the witness lacks it), the place as cited, and a number that changes with every request. */
+export interface ReaderGoto {
+  a: [number, number] | null;
+  b: [number, number] | null;
+  /** The witness that lacks a place asked of both (null: none, or the place was asked of one witness). */
+  missing: 'α' | 'β' | null;
+  label: string;
+  n: number;
+}
+
+/** At most this many words of a place are marked (a whole chapter would otherwise light up a screen). */
+const GOTO_MARK_MAX = 600;
+/** How long the words of the place stay marked. */
+const GOTO_MARK_MS = 3000;
 
 // ─── Scale-safe rendering helpers ──────────────────────────────────────────
 // Text is rendered in blocks of CHUNK tokens. A block mounts its words only when it
@@ -152,6 +171,8 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
   fontSize = 15,
   onInspectMatch,
   help,
+  goTo,
+  onGoToDone,
 }) => {
   const L = useTx();
   const ws = useRefs();
@@ -225,6 +246,109 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMatch]);
+
+  // Go to a place (the command palette): each column to the start of the place in its witness, near the top,
+  // its words marked for a moment; a column whose witness lacks the place stays where it is
+  const gotoMarked = useRef<HTMLElement[]>([]);
+  const gotoTimer = useRef<number | undefined>(undefined);
+  const gotoSettle = useRef(0);
+  const [gotoLive, setGotoLive] = useState('');
+  const clearGotoMarks = () => {
+    window.clearTimeout(gotoTimer.current);
+    for (const el of gotoMarked.current) el.classList.remove('pv-goto');
+    gotoMarked.current = [];
+  };
+  useEffect(
+    () => () => {
+      clearGotoMarks();
+      cancelAnimationFrame(gotoSettle.current);
+    },
+    []
+  );
+  useEffect(() => {
+    if (!goTo) return;
+    const want = ([['A', goTo.a, containerARef], ['B', goTo.b, containerBRef]] as const).filter(x => x[1]);
+    for (const [side, r] of want) {
+      // the blocks of the place and one on either side, drawn before measuring, so that their real heights are known
+      const last = Math.floor(((side === 'A' ? tokensA : tokensB).length - 1) / CHUNK);
+      const from = Math.max(0, Math.floor(r![0] / CHUNK) - 1);
+      const to = Math.min(last, Math.floor((Math.min(r![1], r![0] + GOTO_MARK_MAX) - 1) / CHUNK) + 1);
+      mountBlocks(side, Array.from({ length: to - from + 1 }, (_, k) => from + k));
+    }
+    clearGotoMarks();
+    // a screen reader hears where the reader went (and which witness lacks the place)
+    const said = L('pv.goto.live', { p: goTo.label });
+    setGotoLive(goTo.missing ? `${said}${/[。！？]$/.test(said) ? '' : ' '}${L('pv.goto.missing', { s: goTo.missing })}` : said);
+    cancelAnimationFrame(gotoSettle.current);
+    let tries = 0;
+    let id = requestAnimationFrame(function step() {
+      const pending = want.filter(([, r, ref]) => !ref.current?.querySelector(`[data-token-index="${r![0]}"]`));
+      if (pending.length && tries++ < 12) {
+        id = requestAnimationFrame(step);
+        return;
+      }
+      // where a column must stand for the place to open near its top (a little below, so that the line is seen whole)
+      const wanted = (root: HTMLElement, el: HTMLElement) =>
+        Math.max(0, Math.min(root.scrollHeight - root.clientHeight, root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top - Math.min(48, root.clientHeight * 0.15)));
+      const far: [HTMLElement, HTMLElement][] = [];
+      for (const [, r, ref] of want) {
+        const root = ref.current;
+        const first = root?.querySelector<HTMLElement>(`[data-token-index="${r![0]}"]`);
+        if (!root || !first) continue;
+        const label = first.previousElementSibling?.classList.contains('pv-ref') ? (first.previousElementSibling as HTMLElement) : null;
+        const top = wanted(root, label ?? first);
+        // a long way is jumped, not scrolled: scrolling smoothly past the blocks between would draw each of them,
+        // and the heights they take on would move the place away from where the scroll was aimed
+        const isFar = Math.abs(top - root.scrollTop) > root.clientHeight * 1.5;
+        root.scrollTo({ top, behavior: isFar ? 'auto' : 'smooth' });
+        if (isFar) far.push([root, label ?? first]);
+        if (label) {
+          label.classList.add('pv-goto');
+          gotoMarked.current.push(label);
+        }
+        for (let t = r![0]; t < Math.min(r![1], r![0] + GOTO_MARK_MAX); t++) {
+          const el = root.querySelector<HTMLElement>(`[data-token-index="${t}"]`);
+          if (!el) continue;
+          el.classList.add('pv-goto');
+          gotoMarked.current.push(el);
+        }
+      }
+      gotoTimer.current = window.setTimeout(clearGotoMarks, GOTO_MARK_MS);
+      // after a jump the blocks around the place are drawn and take their real heights: keep the place where it was
+      // aimed until the column is still (a few frames)
+      // (half a second at least, two at most), unless the reader scrolls first
+      if (far.length) {
+        const t0 = performance.now();
+        let calm = 0;
+        let stop = false;
+        const halt = () => (stop = true);
+        const input = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+        for (const [root] of far) for (const ev of input) root.addEventListener(ev, halt, { passive: true });
+        const done = () => {
+          for (const [root] of far) for (const ev of input) root.removeEventListener(ev, halt);
+        };
+        gotoSettle.current = requestAnimationFrame(function settle() {
+          if (stop) return done();
+          let moved = false;
+          for (const [root, el] of far) {
+            if (!el.isConnected) continue;
+            const top = wanted(root, el);
+            if (Math.abs(top - root.scrollTop) > 2) {
+              root.scrollTop = top;
+              moved = true;
+            }
+          }
+          calm = moved ? 0 : calm + 1;
+          const t = performance.now() - t0;
+          if ((calm < 12 || t < 500) && t < 2000) gotoSettle.current = requestAnimationFrame(settle);
+          else done();
+        });
+      }
+      onGoToDone?.();
+    });
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo?.n]);
 
   // Proportional synchronized scrolling between Source and Target
   const handlePaneScroll = (source: Side) => {
@@ -390,6 +514,9 @@ const ParallelViewer: React.FC<ParallelViewerProps> = ({
       </div>
 
       <FindStatus find={find} listOpen={findListOpen} setListOpen={setFindListOpen} nameA={witnessAlphaName} nameB={witnessBetaName} />
+      <div className="sr-only" aria-live="polite" data-testid="reader-goto-live">
+        {gotoLive}
+      </div>
       {findListOpen && find.hits && find.hits.total > 0 && (
         <ConcordanceList
           find={find}

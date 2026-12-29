@@ -10,8 +10,17 @@ export interface Command {
   keys?: string;
   /** Extra words that should find the command. */
   hint?: string;
+  /** What the command will do, shown on the right in small type (“α 1:6 · β 1:6”). */
+  detail?: string;
   run: () => void;
   disabled?: boolean;
+}
+
+/** Commands made from what is typed (“Go to 1:6” when a place is typed), shown before the others,
+ *  and a note when what is typed reads as a place that neither witness has. */
+export interface DynamicCommands {
+  commands: Command[];
+  note?: string;
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -41,22 +50,30 @@ function score(query: string, text: string): number {
  * Every action in one searchable list (⌘K / Ctrl+K, or ?): run, examples, presets,
  * views, exports, history, language … with their keyboard shortcuts.
  */
-const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: () => void }> = ({ lang, commands, onClose }) => {
+const CommandPalette: React.FC<{
+  lang: Language;
+  commands: Command[];
+  onClose: () => void;
+  /** Commands for what is typed (a place: go to it in the reader, filter the matches by it); only with a result. */
+  dynamic?: (query: string) => DynamicCommands | null;
+}> = ({ lang, commands, onClose, dynamic }) => {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => input.current?.focus(), []);
 
+  const extra = useMemo(() => (dynamic && q.trim() ? dynamic(q) : null), [q, dynamic]);
   const shown = useMemo(() => {
     const avail = commands.filter(c => !c.disabled);
     if (!q.trim()) return avail;
-    return avail
+    const found = avail
       .map(c => ({ c, s: Math.max(score(q, c.label), score(q, `${c.group} ${c.label} ${c.hint ?? ''}`) - 50) }))
       .filter(x => x.s >= 0)
       .sort((a, b) => b.s - a.s)
       .map(x => x.c);
-  }, [q, commands]);
+    return extra ? [...extra.commands.filter(c => !c.disabled), ...found] : found;
+  }, [q, commands, extra]);
 
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
@@ -103,15 +120,19 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
                 onClose();
               }
             }}
-            placeholder={tx(lang, 'cmd.placeholder')}
+            placeholder={tx(lang, dynamic ? 'cmd.placeholderPlace' : 'cmd.placeholder')}
             className="flex-1 py-3 text-sm outline-none bg-transparent"
             data-testid="command-input"
             aria-controls="command-list"
+            aria-describedby={extra?.note ? 'command-note' : undefined}
           />
           <kbd className="text-[0.6875rem] font-mono text-gray-500 border border-gray-200 rounded px-1">Esc</kbd>
         </div>
+        <div id="command-note" role="status" className={extra?.note ? 'px-3 py-1.5 border-b border-gray-100 text-xs text-slate-700 bg-amber-50' : 'sr-only'} data-testid="command-note">
+          {extra?.note ?? ''}
+        </div>
         <div ref={list} id="command-list" role="listbox" aria-label={tx(lang, 'cmd.title')} className="max-h-[52vh] overflow-auto py-1">
-          {shown.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-500">{tx(lang, 'cmd.none')}</div>}
+          {shown.length === 0 && !extra?.note && <div className="px-4 py-6 text-center text-xs text-gray-500">{tx(lang, 'cmd.none')}</div>}
           {shown.map((c, i) => {
             const head = !q.trim() && c.group !== lastGroup ? c.group : null;
             lastGroup = c.group;
@@ -132,6 +153,11 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
                     {q.trim() && <span className={`text-[0.71875rem] mr-1.5 ${i === sel ? 'text-white/70' : 'text-gray-500'}`}>{c.group} ›</span>}
                     {c.label}
                   </span>
+                  {c.detail && (
+                    <span className={`shrink-0 max-w-[45%] truncate text-[0.71875rem] font-mono tabular-nums ${i === sel ? 'text-white/90' : 'text-slate-600'}`} data-testid="command-detail">
+                      {c.detail}
+                    </span>
+                  )}
                   {c.keys && <kbd className={`shrink-0 text-[0.71875rem] font-mono rounded px-1.5 border ${i === sel ? 'border-white/40 text-white/90' : 'border-gray-200 text-gray-500'}`}>{c.keys}</kbd>}
                 </button>
               </React.Fragment>
@@ -142,6 +168,7 @@ const CommandPalette: React.FC<{ lang: Language; commands: Command[]; onClose: (
           <span>↑↓ {tx(lang, 'cmd.move')}</span>
           <span>↵ {tx(lang, 'cmd.run')}</span>
           <span>⌘K / Ctrl+K · ? {tx(lang, 'cmd.open')}</span>
+          {dynamic && <span data-testid="command-place-hint">1:3 · β 3:16 {tx(lang, 'cmd.placeHint')}</span>}
         </div>
       </div>
     </div>

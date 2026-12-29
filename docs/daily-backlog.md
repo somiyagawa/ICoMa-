@@ -13,8 +13,15 @@ the entry's `version` equals `ICOMA_VERSION`.
 ## Open
 
 ### Reading and finding
-- **Jump to a reference** from the command palette ("Go to 1:6"), and a small table of contents
-  of the labels of each witness beside the reader. (The search box already goes to a label.)
+- **Places in the reader** (going to a place from the palette: 3.14.8): a small table of contents of the labels of
+  each witness beside the reader. The reader's own search box still goes to verse labels only (not to lines, word
+  numbers or one witness by siglum) and leaves the place as a query: read places there as the palette does.
+- **Long jumps elsewhere**: 3.14.8 found that a smooth scroll over a long way in the reader draws every block passed
+  and the place drifts from where it was aimed (Mark 16:8 ended above the column); going to a place now jumps and
+  settles. Selecting a match far away (gallery, table, figures) and the search's Enter still scroll smoothly: check
+  them on the complete Gospels and use the same jump-and-settle if they drift.
+- **Command palette for screen readers**: the input controls a listbox but does not name the highlighted option
+  (`aria-activedescendant`, `role="combobox"`), so ↑ ↓ are silent; the group headings are not grouped (`role="group"`).
 - **Search**: prepare the folded word forms of long texts in idle time, so the first query on
   a 100,000-word witness does not wait. (Exact form and one witness only: 3.13.5; normalised as
   collated, which without profiles is also the middle way: 3.13.6.) Still open: the options in the
@@ -27,12 +34,9 @@ the entry's `version` equals `ICOMA_VERSION`.
   diff view, the synopsis and the printed reports with Hebrew, Arabic and Syriac witnesses
   (base direction of each quotation, alignment of the columns).
 
-- **Filter of the matches** (3.14.2): a place typed in the filter could also take the reader there (scroll α and β
-  to it), and the command palette could offer "Filter by 1:3" when what is typed reads as a place; the filter is not
-  kept in the link to a comparison. A place without a siglum is looked for in both witnesses: kept so (the author's
-  answer of 2026-12-22).
-- **Gallery header on phones**: in German at 390 px the header of the match gallery cuts “VOLLBILD” off at the right
-  (title, count, help, zoom and full screen on one line); let it wrap.
+- **Filter of the matches** (3.14.2): the filter is not kept in the link to a comparison. (The palette goes to a
+  place or filters by it since 3.14.8.) A place without a siglum is looked for in both witnesses: kept so (the
+  author's answer of 2026-12-22).
 - **Concordance of β without lines** cites β's occurrences by word number (“#7”): write “β 7” or the
   word number with its context, consistent with the cards (3.13.5).
 - **Concordance CSV**: record the query's options (exact form or normalised as collated with its
@@ -198,6 +202,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.8 (2026-12-29): going to a place from the command palette (1:3, a chapter, α 1:3 / β 3:16, l. 12, β 31):
+  “Go to … in the reader” (each column to the place, its words marked for three seconds, a long way jumped and settled)
+  and “Show only the matches at …”, with where it goes and how many matches on the right; the gallery's header wraps
+  on phones (German “Vollbild” was cut off); the palette's file commands with α and β in seven languages; the help on
+  the reader (`e2e/ui_r33_goto_place.py`, 55 checks).
 - 3.14.7 (2026-12-28): the author's answer of 2026-12-27 — the match table is a list of cards below 640 px (the
   verdict and #, Sim., E under SIA, Len., α pos., β pos., both wordings; *Sort by* with the table's seven orders and a
   button that reverses them; fifty at a time; tap and ↓ / ↑ select, one tab stop); wide screens keep the table; the
