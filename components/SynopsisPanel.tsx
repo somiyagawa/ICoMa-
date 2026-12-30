@@ -14,10 +14,13 @@ import {
   apparatusHeader,
   apparatusText,
   countKinds,
+  entryCiter,
   entryRef,
   entryVisible,
+  superscript,
   zeroCounts,
   type AppEntry,
+  type EntryPlace,
   type AppKind,
   type KindCounts,
   type SubType,
@@ -214,8 +217,10 @@ const TYPE_BADGE: Record<string, string> = {
   lexical: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
-function EntryView({ e, lang }: { e: AppEntry; lang: Language }) {
-  const lemma = <span className="text-slate-800">{e.lemma}</span>;
+/** One entry; `occ` (from `entryCiter`) raises the number of the lemma's occurrence in its place (et²). */
+function EntryView({ e, lang, occ = 0 }: { e: AppEntry; lang: Language; occ?: number }) {
+  const lemmaText = e.lemma + (occ ? superscript(occ) : '');
+  const lemma = <span className="text-slate-800">{lemmaText}</span>;
   const bracket = (
     <>
       {' '}
@@ -263,7 +268,7 @@ function EntryView({ e, lang }: { e: AppEntry; lang: Language }) {
     case 'omission':
       return (
         <>
-          <span className="text-[#2563eb]">{e.lemma}</span>
+          <span className="text-[#2563eb]">{lemmaText}</span>
           {bracket}
           <Abbr>om.</Abbr> <Siglum s="β" />
           {cause}
@@ -455,8 +460,10 @@ const SynopsisCard = memo(function SynopsisCard(props: CardProps) {
 });
 
 /** One passage of the apparatus (entries of the active kinds). */
-const ApparatusSection = memo(function ApparatusSection(props: CardProps & { active: ReadonlySet<Filter>; types: ReadonlySet<string> }) {
-  const { p, c, n, selected, open, fontSize, lang, onLocate, onExpand, active, types, aiOpen, onToggleAI } = props;
+const ApparatusSection = memo(function ApparatusSection(
+  props: CardProps & { active: ReadonlySet<Filter>; types: ReadonlySet<string>; cite: (e: AppEntry) => EntryPlace }
+) {
+  const { p, c, n, selected, open, fontSize, lang, onLocate, onExpand, active, types, aiOpen, onToggleAI, cite } = props;
   const entries = c ? c.entries.filter(e => entryVisible(e, active, types)) : [];
   const list = open ? entries : entries.slice(0, ENTRY_CAP);
   return (
@@ -464,14 +471,25 @@ const ApparatusSection = memo(function ApparatusSection(props: CardProps & { act
       <PassageHeader p={p} c={c} n={n} lang={lang} onLocate={onLocate} aiOpen={aiOpen} onToggleAI={onToggleAI} />
       {c ? (
         <ol className="px-3 py-1.5 space-y-0.5 font-coptic text-slate-700" style={{ fontSize: Math.max(12, fontSize - 1) }}>
-          {list.map((e, k) => (
-            <li key={k} className="grid grid-cols-[4.5rem_1fr] gap-2 items-baseline" data-kind={e.kind}>
-              <span className="font-sans text-[0.75rem] tabular-nums text-slate-500 text-right">{entryRef(e)}</span>
-              <span className="min-w-0 break-words" dir="auto" style={{ unicodeBidi: 'plaintext' }}>
-                <EntryView e={e} lang={lang} />
-              </span>
-            </li>
-          ))}
+          {list.map((e, k) => {
+            // cited by α's place (verse, section, line) where α has references, else by its word numbers,
+            // which the tooltip gives in any case
+            const place = cite(e);
+            return (
+              <li key={k} className="grid grid-cols-[4.5rem_1fr] gap-2 items-baseline" data-kind={e.kind}>
+                <span
+                  className="font-sans text-[0.75rem] tabular-nums text-slate-500 text-right [overflow-wrap:anywhere]"
+                  title={`α ${entryRef(e)}`}
+                  data-testid="app-ref"
+                >
+                  {place.ref}
+                </span>
+                <span className="min-w-0 break-words" dir="auto" style={{ unicodeBidi: 'plaintext' }} data-testid="app-entry">
+                  <EntryView e={e} lang={lang} occ={place.occ} />
+                </span>
+              </li>
+            );
+          })}
           {list.length < entries.length && (
             <li>
               <button onClick={() => onExpand(p.id)} className="ml-[5rem] text-[0.75rem] font-sans font-semibold text-slate-500 hover:text-academic-blue">
@@ -498,6 +516,9 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
     const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
     const [copied, setCopied] = useState(false);
     const priority = useRef<number[]>([]);
+    // the apparatus cites α's places (verse, section, line) where α has references, else word numbers
+    const { refA, refB } = useRefs();
+    const cite = useMemo(() => entryCiter(tokensA, refA), [tokensA, refA]);
     const expand = useCallback((id: number) => setExpanded(prev => new Set(prev).add(id)), []);
     const [aiOpen, setAiOpen] = useState<Set<number>>(() => new Set());
     const toggleAI = useCallback(
@@ -591,7 +612,10 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
         diffs,
         kinds,
         types,
-        header: apparatusHeader(k => rt(lang, k), witnessAlphaName, witnessBetaName, `ICoMa ${ICOMA_VERSION} · ${new Date().toLocaleDateString('sv-SE')}`),
+        tokensA,
+        refA,
+        refB,
+        header: apparatusHeader(k => rt(lang, k), witnessAlphaName, witnessBetaName, `ICoMa ${ICOMA_VERSION} · ${new Date().toLocaleDateString('sv-SE')}`, !!refA),
       });
     };
     const copy = async () => {
@@ -729,8 +753,8 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
               </span>
             </div>
           ) : (
-            <p className="text-[0.75rem] leading-snug text-slate-500">
-              {rt(lang, 'app.key')} {rt(lang, 'app.numbers')}
+            <p className="text-[0.75rem] leading-snug text-slate-500" data-testid="app-key">
+              {rt(lang, 'app.key')} {rt(lang, refA ? 'app.places' : 'app.numbers')}
             </p>
           )}
 
@@ -781,6 +805,7 @@ const SynopsisPanel = forwardRef<HTMLDivElement, Props>(
                   onSetupAI={setupAI}
                   witnessAlphaName={witnessAlphaName}
                   witnessBetaName={witnessBetaName}
+                  cite={cite}
                 />
               ))}
             </div>

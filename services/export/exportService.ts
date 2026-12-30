@@ -108,11 +108,11 @@ function packageReadme(m: ReportModel, files: string[]): string {
     'data/collation.xlsx': 'Excel workbook: summary, matches, passages, index locorum (by α and by β), variants, transpositions, unique material, formulae',
     'data/matches.csv': 'every match (UTF-8 with BOM; 1-based token positions)',
     'data/passages.csv': 'parallel passages with agreement, order and drift',
-    'data/variants.csv': 'variant list: every reading that differs inside a passage',
+    'data/variants.csv': 'variant list: every reading that differs inside a passage, by token numbers and, where a witness has references, by its verse, section or line (alpha_ref, beta_ref)',
     'data/word-alignment.csv': 'word alignment (SIA): every step of every match — the word of α, the word of β, and whether they are the same, similar, different, alone, or divided differently',
     'data/index-locorum.csv': 'index locorum: the passages by their place in α (line or label), with the corresponding places in β',
     'data/index-locorum-by-beta.csv': 'the same index arranged by the places in β',
-    'data/apparatus.txt': 'negative critical apparatus (base text α) as plain text, keyed to α word numbers',
+    'data/apparatus.txt': 'negative critical apparatus (base text α) as plain text, keyed to α’s references (verse, section or line; a raised numeral marks a word repeated in its place) or, where α has no line breaks, to α word numbers',
     'data/result.json': 'complete machine-readable result',
     'tei/collation.tei.xml': 'TEI P5: both witnesses (<w xml:id>), critical apparatus (parallel segmentation) and stand-off alignment links',
     'figures/': 'all figures as SVG and PNG',
@@ -294,7 +294,10 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
           apparatusText({
             passages: m.insights.passages,
             diffs,
-            header: apparatusHeader(k => m.t(k), m.witnessA, m.witnessB, `ICoMa ${m.version} · ${m.dateText}`),
+            tokensA: m.result.tokensA,
+            refA: m.refA,
+            refB: m.refB,
+            header: apparatusHeader(k => m.t(k), m.witnessA, m.witnessB, `ICoMa ${m.version} · ${m.dateText}`, !!m.refA),
           })
         )
       );

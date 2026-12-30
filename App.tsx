@@ -3197,6 +3197,13 @@ const App: React.FC = () => {
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.8 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Go to a place</strong>: type a place in the command palette (? or ⌘K / Ctrl+K) as the cards cite it — 1:3, a chapter, α 1:3 or β 3:16 for one witness, l. 12, or β 31 for the words of a witness without lines. “Go to … in the reader” brings each column to the start of the place and marks its words for a moment, opening the reader from any view; “Show only the matches at …” puts it in the filter. Each says on the right where it will go or how many matches stand there; a place that neither witness has is said at once.</li>
+                  <li>On phones the header of the match gallery wraps, so that its button Full is no longer cut off (German at 390 px); the palette loads a file “as Witness α / β” in every language (it said A and B, and in four languages English).</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.7 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>The match table on phones</strong>: below 640 px each match is a card that gives what the seven columns of the table give — the verdict and #, the similarity (with the E-value under SIA), the length, the places in α and β, and both wordings — so nothing is cut off at the right any more (on a 390 px phone only #, the similarity and the place in α could be read). Sort by above the cards chooses the order and the button beside it reverses it; fifty cards are shown at a time. A tap selects the match in every view; ↓ and ↑ go from card to card. Wide screens keep the table (decided by the author on 2026-12-27).</li>

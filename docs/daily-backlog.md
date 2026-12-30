@@ -51,9 +51,11 @@ the entry's `version` equals `ICOMA_VERSION`.
   of the lines in between as well.
 - **Index locorum by plain lines**: witnesses without labels keep one entry per passage. Offer
   "line by line" as an option of the index (useful for verse, one line per verse).
-- **The apparatus by references**: the negative apparatus (reports' synopsis key, `apparatus.ts`, TEI) still numbers
-  α's words ("Numbers are α word positions"); where α has verse labels, give the verse and the word within it
-  (1:3.4 or "1:3 erat]").
+- **The apparatus, after 3.14.9** (entries by α's place, `et²` for a lemma repeated in its place): the copied text
+  repeats the verse before every entry; offer the layout of a printed edition as an option (the verse once, entries
+  separated by “|”, passages by “‖”). β's place of each reading is only in `variants.csv`; give it in the tooltip of
+  the reading. The AI's evidence and the passage commentary still cite α word numbers (“α words 121–134”, its prompt):
+  pass the places, so that the model's answer can cite verses.
 - **TEI**: write the label system into `<refsDecl>`; read `<milestone n>`, `<lb n>` and
   `<l n>` back in as labels when a TEI file is imported.
 
@@ -202,6 +204,12 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.9 (2026-12-30): the critical apparatus cites α's places — each entry under α's verse, section or line (1:3,
+  l. 12; a span for a lemma that runs on) with a raised numeral for a lemma repeated in its place (verbum²), passages
+  headed by their places, word numbers in the tooltip and kept where α has no line breaks; on screen, in the copied and
+  downloaded text and in the package; `variants.csv` and the Excel sheet *Variants* with `alpha_ref` / `beta_ref`, the
+  JSON's passages with `refs`; key, subtitle and help in seven languages (`e2e/ui_r34_apparatus_places.py`, 60 checks;
+  unit 160).
 - 3.14.8 (2026-12-29): going to a place from the command palette (1:3, a chapter, α 1:3 / β 3:16, l. 12, β 31):
   “Go to … in the reader” (each column to the place, its words marked for three seconds, a long way jumped and settled)
   and “Show only the matches at …”, with where it goes and how many matches on the right; the gallery's header wraps

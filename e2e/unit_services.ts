@@ -15,7 +15,9 @@ import { collatedForms, findOccurrences, isRtl, kwic, parseQuery } from '../serv
 import type { NormalizeOptions } from '../services/normalize';
 import { ownName, shownLabel, witnessName } from '../services/witnessName';
 import { clipWitness } from '../components/chartTheme';
-import { buildPassages } from '../services/insights';
+import { buildPassages, type Passage } from '../services/insights';
+import { apparatusText, entryCiter, formatEntry, passageHeading, superscript, type AppEntry } from '../services/export/apparatus';
+import { diffTokenRanges, type DiffUnit } from '../services/export/textDiff';
 import { buildIndexLocorum, citeSites, citeSpan, indexRows, indexTSV, parallelsText } from '../services/locorum';
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
 import { buildMatchFilter, looksLikePlace } from '../services/matchFilter';
@@ -679,6 +681,68 @@ const pseudo = (seed: number) => {
   // a Greek word that begins with α or β is a word, not a siglum
   eq('filter-greek-not-siglum', buildMatchFilter('αρχη', rA, rL, 9, 9)!.places.length + (buildMatchFilter('αρχη', rA, rL, 9, 9)!.words === 'αρχη' ? 0 : 1), 0);
   eq('looks-like-place', ['1:3', '3', '1:3–5', 'l. 12', 'β 31', 'Ps 26.4', '§ 5', 'verbum', 'αρχη', 'in principio'].map(looksLikePlace), [true, true, true, true, true, true, true, false, false, false]);
+}
+
+// ── the apparatus cited by α's places, with the occurrence of a repeated lemma raised (3.14.9) ──
+{
+  const textA =
+    '1:1 In principio erat verbum et verbum erat apud deum et deus erat verbum\n1:2 hoc erat in principio apud deum\n1:3 Et omnia per ipsum facta sunt et sine ipso factum est nihil';
+  const tokA = dropLabelTokens(textA.normalize('NFC'), tokenize(textA)).tokens;
+  const refA = buildRefIndex(textA, tokA)!;
+  const e = (kind: AppEntry['kind'], pos: number, len: number, lemma: string, reading = '', anchor?: 'post' | 'ante'): AppEntry => ({ kind, pos, len, lemma, reading, anchor });
+  const cite = entryCiter(tokA, refA);
+  const entries = [
+    e('variant', 5, 1, 'verbum', 'sermo'), // the second verbum of 1:1
+    e('omission', 9, 2, 'et deus'), // once in 1:1
+    e('variant', 14, 1, 'erat', 'est'), // erat once in 1:2 (three times in 1:1)
+    e('addition', 12, 1, 'verbum', 'dei', 'post'), // the third verbum of 1:1
+    e('omission', 12, 2, 'verbum hoc'), // runs on into 1:2: no occurrence
+    e('variant', 25, 1, 'et', 'ac'), // 1:3 “Et … et”: case does not make another word
+    e('variant', 3, 1, 'verbum', 'sermo'), // the first
+  ];
+  eq('app-cite-places', entries.map(x => cite(x)), [
+    { ref: '1:1', occ: 2 },
+    { ref: '1:1', occ: 0 },
+    { ref: '1:2', occ: 0 },
+    { ref: '1:1', occ: 3 },
+    { ref: '1:1–2', occ: 0 },
+    { ref: '1:3', occ: 2 },
+    { ref: '1:1', occ: 1 },
+  ]);
+  eq('app-format-places', entries.slice(0, 4).map(x => formatEntry(x, 'β', cite(x))), [
+    '1:1 verbum² ] sermo β',
+    '1:1 et deus ] om. β',
+    '1:2 erat ] est β',
+    '1:1 post verbum³ add. dei β',
+  ]);
+  // without references: word numbers, as before (and formatEntry without a place, for the AI's evidence)
+  const byNumber = entryCiter(tokA, null);
+  eq('app-format-numbers', [formatEntry(entries[0], 'β', byNumber(entries[0])), formatEntry(entries[1]), formatEntry(entries[3], 'β', byNumber(entries[3]))], [
+    '6 verbum ] sermo β',
+    '10–11 et deus ] om. β',
+    '13 post verbum add. dei β',
+  ]);
+  // a witness cited by lines
+  const textL = 'In principio erat verbum et verbum\nerat apud deum';
+  const tokL = tokenize(textL);
+  const citeL = entryCiter(tokL, buildRefIndex(textL, tokL));
+  eq('app-cite-lines', [citeL(e('variant', 5, 1, 'verbum', 'sermo')), citeL(e('variant', 6, 1, 'erat', 'est'))], [{ ref: 'l. 1', occ: 2 }, { ref: 'l. 2', occ: 0 }]);
+  eq('app-superscript', [superscript(1), superscript(2), superscript(12), superscript(30)], ['¹', '²', '¹²', '³⁰']);
+  // the plain text: passages headed by their places, entries by α's place
+  const textB = 'In principio erat sermo et sermo erat apud deum et deus erat verbum\nhoc erat in principio apud deum';
+  const tokB = tokenize(textB);
+  const refB = buildRefIndex(textB, tokB);
+  const p = { id: 0, sStart: 0, sEnd: 19, tStart: 0, tEnd: tokB.length } as unknown as Passage;
+  eq('app-heading', [passageHeading(1, p, refA, refB), passageHeading(2, p, refA, null), passageHeading(3, p)], [
+    '§1  α 1:1–2 | β ll. 1–2',
+    `§2  α 1:1–2 | β 1–${tokB.length}`,
+    `§3  α 1–19 | β 1–${tokB.length}`,
+  ]);
+  const diffs = new Map<number, DiffUnit[]>([[0, diffTokenRanges(tokA, 0, 19, tokB, 0, tokB.length)]]);
+  const byPlace = apparatusText({ passages: [p], diffs, header: ['H'], tokensA: tokA, refA, refB }).split('\n');
+  const byWord = apparatusText({ passages: [p], diffs, header: ['H'] }).split('\n');
+  eq('app-text-places', [byPlace.includes('§1  α 1:1–2 | β ll. 1–2'), byPlace.includes('  1:1 verbum¹ ] sermo β'), byPlace.includes('  1:1 verbum² ] sermo β')], [true, true, true]);
+  eq('app-text-numbers', [byWord.includes(`§1  α 1–19 | β 1–${tokB.length}`), byWord.includes('  4 verbum ] sermo β'), byWord.includes('  6 verbum ] sermo β')], [true, true, true]);
 }
 
 // ── why a collation failed: what the reader is told to do (3.13.2) ──

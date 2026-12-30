@@ -9,9 +9,9 @@ import { agreement, joinWords } from './textDiff';
 import { aiCategory, tokenText, type ReportModel } from './reportModel';
 import { matchPath, type StepKind } from '../alignPath';
 import { buildXlsx, type SheetSpec } from './xlsx';
-import { matchRefs } from '../refs';
+import { matchRefs, type RefIndex } from '../refs';
 import { matchKey } from '../review';
-import { buildIndexLocorum, indexRows, passageRefs, type IndexSide } from '../locorum';
+import { buildIndexLocorum, citeSpan, indexRows, passageRefs, type IndexSide } from '../locorum';
 
 const csvCell = (v: string | number | boolean) => {
   const s = String(v);
@@ -177,9 +177,14 @@ export function indexCSV(model: ReportModel, by: IndexSide = 'alpha'): string {
   return toCSV([`${k}_reference`, `${o}_parallels`, 'max_similarity', `${k}_text`], indexRows(indexEntries(model, by)));
 }
 
-/** Every reading that differs inside a passage — a variant list. */
+/** Every reading that differs inside a passage — a variant list. Each reading is placed by token
+ *  numbers (counted from 1; ‸ before the token where the other witness's words would stand) and,
+ *  where a witness has references, by its verse, section or line (a reading that one witness lacks
+ *  takes the place of the word before the gap, or of the first word at a passage's start). */
 export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) {
-  const rows: { passage: number; kind: string; variantType: string; cause: string; alpha: string; beta: string; alphaPos: string; betaPos: string }[] = [];
+  const rows: { passage: number; kind: string; variantType: string; cause: string; alpha: string; beta: string; alphaPos: string; betaPos: string; alphaRef: string; betaRef: string }[] = [];
+  const where = (ref: RefIndex | null | undefined, at: number, len: number, first: number) =>
+    !ref ? '' : len ? ref.span(at, len) : ref.of(at > first ? at - 1 : at);
   for (const p of model.insights.passages) {
     const units = diffs.get(p.id);
     if (!units) continue;
@@ -196,6 +201,8 @@ export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) 
           beta: joinWords(u.beta),
           alphaPos: u.alpha.length ? `${ai + 1}${u.alpha.length > 1 ? '–' + (ai + u.alpha.length) : ''}` : `‸${ai + 1}`,
           betaPos: u.beta.length ? `${bi + 1}${u.beta.length > 1 ? '–' + (bi + u.beta.length) : ''}` : `‸${bi + 1}`,
+          alphaRef: where(model.refA, ai, u.alpha.length, p.sStart),
+          betaRef: where(model.refB, bi, u.beta.length, p.tStart),
         });
       }
       ai += u.alpha.length;
@@ -206,9 +213,11 @@ export function variantRows(model: ReportModel, diffs: Map<number, DiffUnit[]>) 
 }
 
 export function variantsCSV(model: ReportModel, diffs: Map<number, DiffUnit[]>): string {
+  // the references come last, as in the other files, so that the earlier columns keep their places
+  const refs = !!(model.refA || model.refB);
   return toCSV(
-    ['passage', 'type', 'variant_type', 'possible_cause', 'alpha_position', 'alpha_reading', 'beta_position', 'beta_reading'],
-    variantRows(model, diffs).map(r => [r.passage, r.kind, r.variantType, r.cause, r.alphaPos, r.alpha, r.betaPos, r.beta])
+    ['passage', 'type', 'variant_type', 'possible_cause', 'alpha_position', 'alpha_reading', 'beta_position', 'beta_reading', ...(refs ? ['alpha_ref', 'beta_ref'] : [])],
+    variantRows(model, diffs).map(r => [r.passage, r.kind, r.variantType, r.cause, r.alphaPos, r.alpha, r.betaPos, r.beta, ...(refs ? [r.alphaRef, r.betaRef] : [])])
   );
 }
 
@@ -375,6 +384,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       { header: `α · ${model.witnessA}`, width: 40 },
       { header: t('lbl.betaPos'), width: 12 },
       { header: `β · ${model.witnessB}`, width: 40 },
+      ...(x.refs ? [{ header: 'α ref.', width: 12 }, { header: 'β ref.', width: 12 }] : []),
     ],
     rows: vr.map(r => [
       r.passage,
@@ -385,6 +395,7 @@ export function buildWorkbook(model: ReportModel, diffs: Map<number, DiffUnit[]>
       r.alpha,
       r.betaPos,
       r.beta,
+      ...(x.refs ? [r.alphaRef, r.betaRef] : []),
     ]),
   });
 
@@ -512,6 +523,7 @@ export function buildJSON(model: ReportModel, diffs: Map<number, DiffUnit[]>): s
         inCommonOrder: !displaced.has(p.id),
         drift: displaced.has(p.id) ? Number(displaced.get(p.id)!.toFixed(4)) : null,
         ...(p.evalue !== undefined ? { eValue: p.evalue, scoreBits: p.score } : {}),
+        ...(x.refs ? { refs: { alpha: model.refA ? citeSpan(model.refA, p.sStart, p.sEnd) : null, beta: model.refB ? citeSpan(model.refB, p.tStart, p.tEnd) : null } } : {}),
         alignment: u?.map(x => ({
           type: x.kind === 'same' && x.orthographic ? 'orthographic' : x.transposed ? 'transposition' : x.kind,
           ...(x.kind === 'variant' && x.type ? { variantType: x.type } : {}),
