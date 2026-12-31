@@ -3197,6 +3197,13 @@ const App: React.FC = () => {
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
               <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.9 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The apparatus cites α’s places</strong>: in the Apparatus view of the synopsis, and in the apparatus copied, downloaded or packaged, each entry stands under α’s verse, section or line (1:3, l. 12) instead of its word number, and a lemma that occurs more than once in that place carries the number of its occurrence raised, as in an edition (verbum², the second verbum of the verse). Each passage is headed by its places. Pointing at a place shows the word number; a witness α without line breaks keeps the word numbers.</li>
+                  <li>The variant list (CSV and the Excel sheet Variants) gives each reading’s verse, section or line in α and in β (alpha_ref, beta_ref, after the earlier columns), and the passages of the JSON file their references.</li>
+                </ul>
+              </div>
+              <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.8 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>Go to a place</strong>: type a place in the command palette (? or ⌘K / Ctrl+K) as the cards cite it — 1:3, a chapter, α 1:3 or β 3:16 for one witness, l. 12, or β 31 for the words of a witness without lines. “Go to … in the reader” brings each column to the start of the place and marks its words for a moment, opening the reader from any view; “Show only the matches at …” puts it in the filter. Each says on the right where it will go or how many matches stand there; a place that neither witness has is said at once.</li>

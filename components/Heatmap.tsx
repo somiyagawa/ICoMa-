@@ -10,8 +10,10 @@ import {
   SELECTION,
   WITNESS,
   addSwatchLabel,
+  TYPE,
   clipWitness,
   drawSimilarityLegend,
+  estTextW,
   isSameMatch,
   similarityColor,
   styleAxis,
@@ -20,6 +22,8 @@ import {
 import { ChartControlsRow, ChipToggle } from './VizUI';
 import { useLang, useTx } from '../services/uiLang';
 import { getHelpContent } from '../services/helpContent';
+import { useRefs } from '../services/workspace';
+import { placeScale, placeTicks, widestPlace, type PlaceLevel } from '../services/placeTicks';
 
 interface HeatmapProps {
   matches: Match[];
@@ -75,6 +79,7 @@ const Heatmap: React.FC<HeatmapProps> = ({
   witnessBetaName = 'Target Text',
 }) => {
   const L = useTx();
+  const { refA, refB } = useRefs();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [showDiagonal, setShowDiagonal] = useState(true);
@@ -104,9 +109,36 @@ const Heatmap: React.FC<HeatmapProps> = ({
     // fire: drop the tooltip here or it stays pinned on screen.
     setTooltip(null);
 
-    const margin = { top: 30, right: 30, bottom: 58, left: 46 };
-    const width = Math.max(120, widthPx - margin.left - margin.right);
+    // The axes are marked by each witness's places (chapters, then verses or sections when zoomed
+    // in; lines) where it has them, else by word positions (3.14.10). The room left of the plot is
+    // that of the widest mark β's axis can write, then β's name beside it, reading downwards: until
+    // 3.14.9 the name stood 34 px out and ran over marks such as “10,000”.
+    const scaleA = placeScale(refA, sourceLength);
+    const scaleB = placeScale(refB, targetLength);
+    const tickW = (s: string) => estTextW(s, TYPE.tick);
+    const yTickW = Math.min(72, scaleB ? widestPlace(scaleB, tickW) : tickW(d3.format(',')(targetLength)));
+    const yTitleX = -(4 + 3 + yTickW + 6 + 6);
+    const left = Math.max(30, Math.ceil(-yTitleX + 9));
+    const width = Math.max(120, widthPx - left - 30);
+
+    // Axis titles: the witness's name and what its marks count (chapters, places, lines, or word
+    // positions), followed as the zoom changes the level. β's reads downwards, as β runs. Each name is
+    // clipped so that the name and the longest suffix its axis can take stay clear of the similarity
+    // key (α, under the plot) and of the plot's height (β); where α's name would have to shrink below
+    // its first word or so to share the line with the key (a phone: they ran together), the key takes
+    // a line of its own below it.
+    const unitOf = (level: PlaceLevel | null) =>
+      `${level === 'chapter' ? L('viz.axis.chapters') : level === 'label' ? L('viz.axis.places') : level === 'line' ? L('viz.axis.lines') : L('viz.tokenPos').replace(/\s*→\s*$/, '')} →`;
+    const levelsOf = (sc: typeof scaleA): (PlaceLevel | null)[] => (!sc ? [null] : sc.kind === 'line' ? ['line'] : sc.chapters ? ['chapter', 'label'] : ['label']);
+    const titleW = (t: string) => estTextW(t, 10 * 1.12);
+    const suffixW = (sc: typeof scaleA) => Math.max(...levelsOf(sc).map(l => titleW(`  ${unitOf(l)}`)));
+    const legendW = estTextW(L('viz.similarity'), TYPE.annotation) + 8 + 84;
+    const besideKey = width + 30 - 4 - legendW - 12 - 13 - suffixW(scaleA);
+    const keyBelow = besideKey < Math.min(titleW(witnessAlphaName), 110);
+    const margin = { top: 30, right: 30, bottom: keyBelow ? 76 : 58, left };
     const height = Math.max(160, CHART_HEIGHT - margin.top - margin.bottom);
+    const roomA = Math.max(40, keyBelow ? width + margin.right - 4 - 13 - suffixW(scaleA) : besideKey);
+    const roomB = Math.max(40, height - 6 - 13 - suffixW(scaleB));
 
     const svg = styleSvgRoot(d3.select(containerRef.current).append('svg'))
       .attr('width', width + margin.left + margin.right)
@@ -218,8 +250,8 @@ const Heatmap: React.FC<HeatmapProps> = ({
 
     const gridG = rootG.append('g').attr('clip-path', `url(#${clipId})`).style('pointer-events', 'none');
     const plotG = rootG.append('g').attr('clip-path', `url(#${clipId})`);
-    const xAxisG = rootG.append('g').attr('transform', `translate(0,${height})`);
-    const yAxisG = rootG.append('g');
+    const xAxisG = rootG.append('g').attr('transform', `translate(0,${height})`).attr('data-testid', 'heatmap-axis-alpha');
+    const yAxisG = rootG.append('g').attr('data-testid', 'heatmap-axis-beta');
 
     const crosshairG = rootG.append('g').attr('clip-path', `url(#${clipId})`).style('pointer-events', 'none').style('display', 'none');
     const crossV = crosshairG.append('line').attr('y1', 0).attr('y2', height).attr('stroke', INK.muted).attr('stroke-width', 1).attr('opacity', 0.6);
@@ -236,16 +268,41 @@ const Heatmap: React.FC<HeatmapProps> = ({
     // Ascending similarity, so strong matches paint on top
     const orderedMatches = [...matches].sort((a, b) => a.similarity - b.similarity);
 
+    const titleA = addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipWitness(witnessAlphaName, roomA, 10 * 1.12), { suffix: unitOf(null), size: 10 }).attr('data-testid', 'heatmap-title-alpha');
+    const titleB = addSwatchLabel(rootG.append('g').attr('transform', `translate(${yTitleX}, 0) rotate(90)`), 0, 0, WITNESS.beta, clipWitness(witnessBetaName, roomB, 10 * 1.12), {
+      suffix: unitOf(null),
+      size: 10,
+    }).attr('data-testid', 'heatmap-title-beta');
+    const setTitle = (t: ReturnType<typeof addSwatchLabel>, name: string, level: PlaceLevel | null) => {
+      const unit = unitOf(level);
+      t.select('text tspan:nth-of-type(2)').text(`  ${unit}`);
+      t.select('text title').text(`${name} — ${unit}`);
+    };
+
     const draw = (zx: d3.ScaleLinear<number, number>, zy: d3.ScaleLinear<number, number>, k: number) => {
-      xAxisG.call(d3.axisBottom(zx).ticks(Math.min(8, Math.floor(width / 60))).tickSize(4).tickSizeOuter(0));
-      yAxisG.call(d3.axisLeft(zy).ticks(Math.min(7, Math.floor(height / 40))).tickSize(4).tickSizeOuter(0));
+      const [xa, xb] = zx.domain();
+      const [ya, yb] = zy.domain();
+      const tx = scaleA ? placeTicks(scaleA, xa, xb, width, (a, b) => (tickW(a) + tickW(b)) / 2 + 12) : null;
+      const ty = scaleB ? placeTicks(scaleB, ya, yb, height, () => 17) : null;
+      const xAxis = d3.axisBottom(zx).tickSize(4).tickSizeOuter(0);
+      const yAxis = d3.axisLeft(zy).tickSize(4).tickSizeOuter(0);
+      if (tx) xAxis.tickValues(tx.ticks.map(t => t.pos)).tickFormat((_, i) => tx.ticks[i]?.text ?? '');
+      else xAxis.ticks(Math.min(8, Math.floor(width / 60)));
+      if (ty) yAxis.tickValues(ty.ticks.map(t => t.pos)).tickFormat((_, i) => ty.ticks[i]?.text ?? '');
+      else yAxis.ticks(Math.min(7, Math.floor(height / 40)));
+      xAxisG.call(xAxis).attr('data-level', tx?.level ?? 'tokens');
+      yAxisG.call(yAxis).attr('data-level', ty?.level ?? 'tokens');
       styleAxis(xAxisG, { hideDomain: true });
       styleAxis(yAxisG, { hideDomain: true });
+      setTitle(titleA, witnessAlphaName, tx?.level ?? null);
+      setTitle(titleB, witnessBetaName, ty?.level ?? null);
 
       gridG.selectAll('*').remove();
-      gridG.selectAll('line.gx').data(zx.ticks(Math.min(8, Math.floor(width / 60)))).enter().append('line')
+      const gx = tx ? tx.ticks.map(t => t.pos) : zx.ticks(Math.min(8, Math.floor(width / 60)));
+      const gy = ty ? ty.ticks.map(t => t.pos) : zy.ticks(Math.min(7, Math.floor(height / 40)));
+      gridG.selectAll('line.gx').data(gx).enter().append('line')
         .attr('x1', d => zx(d)).attr('x2', d => zx(d)).attr('y1', 0).attr('y2', height).attr('stroke', CHROME.grid);
-      gridG.selectAll('line.gy').data(zy.ticks(Math.min(7, Math.floor(height / 40)))).enter().append('line')
+      gridG.selectAll('line.gy').data(gy).enter().append('line')
         .attr('x1', 0).attr('x2', width).attr('y1', d => zy(d)).attr('y2', d => zy(d)).attr('stroke', CHROME.grid);
 
       diagLine.attr('x1', zx(0)).attr('y1', zy(0)).attr('x2', zx(sourceLength)).attr('y2', zy(targetLength));
@@ -358,12 +415,9 @@ const Heatmap: React.FC<HeatmapProps> = ({
       rootG.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
     };
 
-    // ---- Axis titles + legend (inside the SVG so exports keep them) ---------------
-    addSwatchLabel(rootG, 0, height + 34, WITNESS.alpha, clipWitness(witnessAlphaName, width - 200), { suffix: L('viz.tokenPos'), size: 10 });
-    const yTitle = rootG.append('g').attr('transform', `translate(${-34}, ${height}) rotate(-90)`);
-    addSwatchLabel(yTitle, 0, 0, WITNESS.beta, clipWitness(witnessBetaName, height - 110), { suffix: L('viz.tokenPos'), size: 10 });
-    drawSimilarityLegend(rootG, width + margin.right - 4, height + 30, { anchor: 'end', width: 84 });
-  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName, L]);
+    // ---- Legend (inside the SVG so exports keep it; the axis titles are drawn above) ----
+    drawSimilarityLegend(rootG, width + margin.right - 4, height + (keyBelow ? 52 : 30), { anchor: 'end', width: 84 });
+  }, [matches, sourceLength, targetLength, selectedMatch, showDiagonal, widthPx, CHART_HEIGHT, witnessAlphaName, witnessBetaName, L, refA, refB]);
 
   return (
     <div className="w-full flex flex-col min-w-0">

@@ -13,6 +13,7 @@ import {
   clipWitness,
   drawSimilarityLegend,
   drawTranspositionLegend,
+  estTextW,
   isSameMatch,
   positionalShift,
   similarityColor,
@@ -21,6 +22,8 @@ import {
 } from './chartTheme';
 import { ChartControlsRow, SegmentedControl } from './VizUI';
 import { useTx } from '../services/uiLang';
+import { useRefs } from '../services/workspace';
+import { placeScale, placeTicks, type PlaceLevel, type PlaceTickSet } from '../services/placeTicks';
 
 interface AlignmentFlowProps {
   matches: Match[];
@@ -47,6 +50,7 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
   witnessBetaName = 'Target Text',
 }) => {
   const L = useTx();
+  const { refA, refB } = useRefs();
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>('similarity');
@@ -79,30 +83,64 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
     const xA = d3.scaleLinear().domain([0, sourceLength]).range([0, width]);
     const xB = d3.scaleLinear().domain([0, targetLength]).range([0, width]);
 
+    // ---- Each track marked by its witness's places (3.14.10) ------------------
+    // Chapters (1, 2 … 16), else its verses or sections, else its lines; shares (0 %, 25 % …)
+    // only for a witness without line breaks, as until 3.14.9 for every witness.
+    const tickSize = 10.5;
+    const need = (a: string, b: string) => (estTextW(a, tickSize) + estTextW(b, tickSize)) / 2 + 12;
+    const scaleA = placeScale(refA, sourceLength);
+    const scaleB = placeScale(refB, targetLength);
+    const ticksA = scaleA ? placeTicks(scaleA, 0, sourceLength, width, need) : null;
+    const ticksB = scaleB ? placeTicks(scaleB, 0, targetLength, width, need) : null;
+    const unitOf = (level: PlaceLevel) => L(level === 'chapter' ? 'viz.axis.chapters' : level === 'label' ? 'viz.axis.places' : 'viz.axis.lines');
+
     // ---- Witness keys (ink text + identity swatch) and legend ----------------
+    // The key names what the marks count where it fits beside the legend (the tooltip always does).
     const legendW = colorMode === 'similarity' ? 170 : 250;
     const labelRoom = Math.max(120, width - legendW - 24);
-    addSwatchLabel(g, 0, 10, WITNESS.alpha, clipWitness(witnessAlphaName, labelRoom - 80), { suffix: L('viz.nTokens', { n: sourceLength }) });
-    addSwatchLabel(g, 0, H - 9, WITNESS.beta, clipWitness(witnessBetaName, width - 100), { suffix: L('viz.nTokens', { n: targetLength }) });
+    const keySuffix = (n: number, t: PlaceTickSet | null, room: number, name: string) => {
+      const plain = L('viz.nTokens', { n });
+      if (!t) return plain;
+      const full = `${plain} · ${L('viz.ticksBy', { u: unitOf(t.level) })}`;
+      return estTextW(`${name}  ${full}`, 11.5) + 20 <= room ? full : plain;
+    };
+    const nameA = clipWitness(witnessAlphaName, labelRoom - 80);
+    const nameB = clipWitness(witnessBetaName, width - 100);
+    addSwatchLabel(g, 0, 10, WITNESS.alpha, nameA, { suffix: keySuffix(sourceLength, ticksA, labelRoom, nameA) }).attr('data-testid', 'flow-key-alpha');
+    addSwatchLabel(g, 0, H - 9, WITNESS.beta, nameB, { suffix: keySuffix(targetLength, ticksB, width, nameB) }).attr('data-testid', 'flow-key-beta');
 
     if (colorMode === 'similarity') drawSimilarityLegend(g, width, 4, { anchor: 'end' });
     else drawTranspositionLegend(g, width, 10, { anchor: 'end' });
 
-    // ---- Tracks + percentage ticks ------------------------------------------
-    const ticks = [0, 0.25, 0.5, 0.75, 1];
-    const drawTrack = (y: number, labelY: number) => {
+    // ---- Tracks + ticks ------------------------------------------------------
+    const percent = [0, 0.25, 0.5, 0.75, 1];
+    const drawTrack = (y: number, labelY: number, side: 'alpha' | 'beta', ticks: PlaceTickSet | null, x: d3.ScaleLinear<number, number>) => {
       g.append('rect').attr('x', 0).attr('y', y).attr('width', width).attr('height', barH).attr('rx', barH / 2).attr('fill', CHROME.track);
-      ticks.forEach(p =>
-        addText(g, p * width, labelY, `${Math.round(p * 100)}%`, {
-          anchor: p === 0 ? 'start' : p === 1 ? 'end' : 'middle',
-          size: 10.5,
-          weight: 500,
-          color: INK.muted,
-        })
-      );
+      const tg = g.append('g').attr('data-testid', `flow-ticks-${side}`).attr('data-level', ticks?.level ?? 'percent').style('pointer-events', 'none');
+      if (!ticks) {
+        percent.forEach(p =>
+          addText(tg, p * width, labelY, `${Math.round(p * 100)}%`, {
+            anchor: p === 0 ? 'start' : p === 1 ? 'end' : 'middle',
+            size: tickSize,
+            weight: 500,
+            color: INK.muted,
+          })
+        );
+        return;
+      }
+      const markY0 = side === 'alpha' ? y - 4 : y + barH;
+      ticks.ticks.forEach(t => {
+        const px = x(t.pos);
+        const half = estTextW(t.text, tickSize) / 2;
+        const anchor = px - half < 0 ? 'start' : px + half > width ? 'end' : 'middle';
+        tg.append('line').attr('x1', px).attr('x2', px).attr('y1', markY0).attr('y2', markY0 + 4).attr('stroke', CHROME.axis).attr('stroke-width', 1);
+        addText(tg, anchor === 'start' ? Math.max(0, px) : anchor === 'end' ? Math.min(width, px) : px, labelY, t.text, { anchor, size: tickSize, weight: 500, color: INK.muted })
+          .attr('data-pos', t.pos)
+          .attr('class', 'flow-tick');
+      });
     };
-    drawTrack(yTopBar, yTopBar - 7);
-    drawTrack(yBotBar, yBotBar + barH + 14);
+    drawTrack(yTopBar, yTopBar - 7, 'alpha', ticksA, xA);
+    drawTrack(yBotBar, yBotBar + barH + 14, 'beta', ticksB, xB);
 
     // ---- Matches (cap for very large results, never dropping the selection) ---
     const displayMatches =
@@ -197,7 +235,7 @@ const AlignmentFlow: React.FC<AlignmentFlowProps> = ({
     }
 
     ribbons.filter(d => isSameMatch(selectedMatch, d)).raise();
-  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, dims, L]);
+  }, [matches, sourceLength, targetLength, selectedMatch, witnessAlphaName, witnessBetaName, colorMode, dims, L, refA, refB]);
 
   return (
     <div className="w-full flex flex-col">

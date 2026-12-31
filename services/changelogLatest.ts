@@ -30,7 +30,7 @@ export interface LatestChanges {
 export const LEAD_SEPARATOR: Record<Language, string> = { en: ': ', ja: '：', zh: '：', ko: ': ', de: ': ', la: ': ', it: ': ' };
 
 export const LATEST_CHANGES: LatestChanges = {
-  version: '3.14.9',
+  version: '3.14.10',
   date: {
     en: 'December 2026',
     ja: '2026年12月',
@@ -43,52 +43,52 @@ export const LATEST_CHANGES: LatestChanges = {
   items: {
     en: [
       {
-        lead: 'The apparatus cites α’s places',
-        text: 'in the Apparatus view of the synopsis, and in the apparatus copied, downloaded or packaged, each entry stands under α’s verse, section or line (1:3, l. 12) instead of its word number, and a lemma that occurs more than once in that place carries the number of its occurrence raised, as in an edition (verbum², the second verbum of the verse). Each passage is headed by its places. Pointing at a place shows the word number; a witness α without line breaks keeps the word numbers.',
+        lead: 'The figures’ axes cite the witnesses’ places',
+        text: 'the two axes of the heatmap and the tracks of the alignment flow are marked by each witness’s chapters (Mark 1–16 across, Matthew 1–28 down) instead of word numbers and percentages; zoomed into the heatmap, by its verses or sections (3:16). A witness cited by lines is marked by its line numbers; only a witness without line breaks keeps word positions or shares. The axis titles and the flow’s keys say what the marks count.',
       },
-      { text: 'The variant list (CSV and the Excel sheet Variants) gives each reading’s verse, section or line in α and in β (alpha_ref, beta_ref, after the earlier columns), and the passages of the JSON file their references.' },
+      { text: 'β’s name beside the heatmap now reads downwards, as β runs, and no longer runs over the marks (“10,000”); on phones the similarity key takes a line of its own below α’s name. The help on both axes and on the alignment flow is rewritten in the seven languages.' },
     ],
     ja: [
       {
-        lead: '校勘注を α の箇所で示す',
-        text: 'シノプシスの「校勘注」表示と、コピー・ダウンロード・研究パッケージの校勘注で、各項目を α の語番号ではなく章節・段落・行（1:3、l. 12）で示すようにしました。同じ箇所に同じ語が繰り返し現れるときは、校訂本と同じく何番目のものかを上付き数字で添えます（verbum² は、その節の 2 番目の verbum）。各並行箇所の見出しもその箇所で示します。箇所にポインタを合わせると語番号が表示され、改行のない α では従来どおり語番号で示します。',
+        lead: '図の軸を証拠文本の箇所で示す',
+        text: 'ヒートマップの両軸とアラインメントフローのトラックに、語番号や割合の代わりに各証拠文本の章を目盛りとして示します（横にマルコ 1〜16 章、縦にマタイ 1〜28 章）。ヒートマップを拡大すると節や段落（3:16）に変わります。行で引用する証拠文本は行番号で、改行のない証拠文本だけが従来どおり語の位置や割合で示されます。軸の題とフローの凡例に、目盛りが何を数えているかを示します。',
       },
-      { text: '異読一覧（CSV と Excel の Variants シート）に、各読みの α と β の章節・段落・行を加えました（alpha_ref、beta_ref。従来の列の後ろ）。JSON の並行箇所にも典拠を記録します。' },
+      { text: 'ヒートマップの β の名前を β の進む向きに合わせて上から下へ書き、目盛り（「10,000」など）に重ならないようにしました。スマートフォンでは類似度の凡例を α の名前の下の行に置きます。両軸とアラインメントフローのヘルプを 7 言語で書き直しました。' },
     ],
     zh: [
       {
-        lead: '校勘记以 α 的出处标注',
-        text: '在对照的“校勘记”视图中，以及复制、下载或打包的校勘记中，每一条都改以 α 的节、段或行（1:3、l. 12）标注，而不再用词序号；同一出处中出现不止一次的词条，按校勘本的做法加上标数字标明是第几次出现（verbum² 即该节的第二个 verbum）。每处平行段落的标题也用其出处。指针停在出处上可见词序号；没有换行的 α 仍用词序号。',
+        lead: '图的坐标轴以证据文本的出处标注',
+        text: '热力图的两条轴和对齐流的轨道，改以各证据文本的章为刻度（横轴为马可福音 1–16 章，纵轴为马太福音 1–28 章），不再用词序号和百分比；放大热力图时改为节或段（3:16）。按行引用的证据文本以行号标注；只有没有换行的证据文本仍按词的位置或比例标注。轴标题和对齐流的图注说明刻度所计的单位。',
       },
-      { text: '异文表（CSV 及 Excel 的 Variants 工作表）给出每个读法在 α 和 β 中的节、段或行（alpha_ref、beta_ref，位于原有各列之后）；JSON 文件中的平行段落也记录其出处。' },
+      { text: '热力图中 β 的名称顺着 β 的走向自上而下书写，不再压在刻度（如“10,000”）上；在手机上，相似度图例另起一行，置于 α 的名称下方。两条轴及对齐流的帮助以七种语言重写。' },
     ],
     ko: [
       {
-        lead: '교감 주석을 α의 위치로 표시',
-        text: '대조표의 "교감 주석" 보기와 복사·다운로드·연구 패키지의 교감 주석에서, 각 항목을 α의 단어 번호 대신 장절·단락·행(1:3, l. 12)으로 나타냅니다. 같은 위치에 같은 표제어가 두 번 이상 나오면 교정본처럼 몇 번째인지를 위첨자 숫자로 덧붙입니다(verbum²는 그 절의 두 번째 verbum). 각 병행 구절의 머리글도 그 위치로 나타냅니다. 위치에 포인터를 올리면 단어 번호가 표시되며, 줄바꿈이 없는 α는 전처럼 단어 번호로 나타냅니다.',
+        lead: '그림의 축을 증거 텍스트의 위치로 표시',
+        text: '히트맵의 두 축과 정렬 흐름의 트랙에 단어 번호와 백분율 대신 각 증거 텍스트의 장을 눈금으로 표시합니다(가로는 마가복음 1–16장, 세로는 마태복음 1–28장). 히트맵을 확대하면 절이나 단락(3:16)으로 바뀝니다. 행으로 인용하는 증거 텍스트는 행 번호로, 줄바꿈이 없는 증거 텍스트만 전처럼 단어의 자리나 비율로 표시합니다. 축 제목과 흐름의 범례에 눈금이 무엇을 세는지 표시합니다.',
       },
-      { text: '이독 목록(CSV와 Excel의 Variants 시트)에 각 읽기의 α와 β 장절·단락·행을 더했습니다(alpha_ref, beta_ref, 기존 열 뒤). JSON 파일의 병행 구절에도 전거를 기록합니다.' },
+      { text: '히트맵의 β 이름을 β가 나아가는 방향대로 위에서 아래로 쓰고, 눈금(“10,000” 등)과 겹치지 않게 했습니다. 휴대전화에서는 유사도 범례를 α 이름 아래 줄에 둡니다. 두 축과 정렬 흐름의 도움말을 7개 언어로 다시 썼습니다.' },
     ],
     de: [
       {
-        lead: 'Der Apparat zitiert die Stellen von α',
-        text: 'in der Ansicht „Apparat“ der Synopse und im kopierten, heruntergeladenen oder im Paket enthaltenen Apparat steht jeder Eintrag unter Vers, Abschnitt oder Zeile von α (1:3, l. 12) statt unter seiner Wortnummer, und ein Lemma, das an dieser Stelle mehr als einmal vorkommt, trägt wie in einer Edition die Nummer seines Vorkommens hochgestellt (verbum², das zweite verbum des Verses). Jede Passage ist mit ihren Stellen überschrieben. Zeigt man auf eine Stelle, erscheint die Wortnummer; ein Textzeuge α ohne Zeilenumbrüche behält die Wortnummern.',
+        lead: 'Die Achsen der Abbildungen zitieren die Stellen der Zeugen',
+        text: 'die beiden Achsen der Wärmekarte und die Spuren des Ausrichtungsflusses sind nach den Kapiteln jedes Zeugen geteilt (waagrecht Markus 1–16, senkrecht Matthäus 1–28) statt nach Wortnummern und Prozenten; in der vergrößerten Wärmekarte nach Versen oder Abschnitten (3:16). Ein Zeuge, der nach Zeilen zitiert wird, ist nach seinen Zeilennummern geteilt; nur ein Zeuge ohne Zeilenumbrüche behält Wortpositionen oder Anteile. Achsentitel und Legenden des Flusses sagen, was die Teilung zählt.',
       },
-      { text: 'Die Variantenliste (CSV und das Excel-Blatt Variants) nennt für jede Lesart Vers, Abschnitt oder Zeile in α und in β (alpha_ref, beta_ref, nach den bisherigen Spalten), die Passagen der JSON-Datei ihre Stellenangaben.' },
+      { text: 'Der Name von β neben der Wärmekarte liest sich nun von oben nach unten, wie β läuft, und liegt nicht mehr über den Teilstrichen („10,000“); auf Telefonen steht die Ähnlichkeitslegende in einer eigenen Zeile unter dem Namen von α. Die Hilfe zu beiden Achsen und zum Ausrichtungsfluss ist in den sieben Sprachen neu geschrieben.' },
     ],
     la: [
       {
-        lead: 'Apparatus locos α citat',
-        text: 'in conspectu « Apparatus » synopsis et in apparatu exscripto, deprompto vel in fasciculo posito unumquodque lemma sub versu, sectione vel linea α (1:3, l. 12) stat, non sub numero verbi; lemma quod eodem loco saepius occurrit, ut in editione, numerum superscriptum habet (verbum², alterum verbum versus). Unusquisque locus parallelus locis suis inscribitur. Si ad locum indicas, numerus verbi apparet; testis α sine lineis numeros verborum servat.',
+        lead: 'Axes figurarum locos testium citant',
+        text: 'ambo axes picturae caloris et orbitae fluxus capitibus cuiusque testis notantur (transverse Marcus 1–16, recte Matthaeus 1–28), non numeris verborum et partibus centesimis; in pictura caloris amplificata versibus vel sectionibus (3:16). Testis per lineas citatus numeris linearum notatur; solus testis sine lineis loca verborum vel partes servat. Tituli axium et claves fluxus dicunt quid notae numerent.',
       },
-      { text: 'Index variarum lectionum (CSV et folium Excel Variants) cuiusque lectionis versum, sectionem vel lineam in α et in β praebet (alpha_ref, beta_ref, post columnas priores), et loci paralleli fasciculi JSON notas suas.' },
+      { text: 'Nomen β iuxta picturam caloris nunc desuper deorsum legitur, ut β currit, neque iam notas («10,000») obtegit; in telephonis clavis similitudinis sub nomine α lineam suam habet. Auxilium de ambobus axibus et de fluxu septem linguis rescriptum est.' },
     ],
     it: [
       {
-        lead: 'L’apparato cita i luoghi di α',
-        text: 'nella vista «Apparato» della sinossi e nell’apparato copiato, scaricato o incluso nel pacchetto, ogni voce sta sotto il versetto, la sezione o la riga di α (1:3, l. 12) invece che sotto il numero della parola, e un lemma che ricorre più volte in quel luogo porta in apice il numero della sua occorrenza, come in un’edizione (verbum², il secondo verbum del versetto). Ogni passo è intitolato con i suoi luoghi. Puntando su un luogo si vede il numero della parola; un testimone α senza a capo conserva i numeri di parola.',
+        lead: 'Gli assi delle figure citano i luoghi dei testimoni',
+        text: 'i due assi della mappa di calore e le tracce del flusso di allineamento sono segnati dai capitoli di ciascun testimone (in orizzontale Marco 1–16, in verticale Matteo 1–28) invece che da numeri di parola e percentuali; ingrandendo la mappa di calore, dai versetti o dalle sezioni (3:16). Un testimone citato per righe è segnato dai numeri delle righe; solo un testimone senza a capo conserva le posizioni delle parole o le quote. I titoli degli assi e le legende del flusso dicono che cosa contano le tacche.',
       },
-      { text: 'L’elenco delle varianti (CSV e il foglio Excel Variants) dà per ogni lezione il versetto, la sezione o la riga in α e in β (alpha_ref, beta_ref, dopo le colonne precedenti), e i passi del file JSON i loro riferimenti.' },
+      { text: 'Il nome di β accanto alla mappa di calore ora si legge dall’alto in basso, come corre β, e non copre più le tacche («10,000»); sui telefoni la legenda della somiglianza ha una riga sua sotto il nome di α. L’aiuto sui due assi e sul flusso di allineamento è riscritto nelle sette lingue.' },
     ],
   },
 };

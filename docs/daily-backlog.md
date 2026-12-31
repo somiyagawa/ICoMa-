@@ -110,7 +110,7 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 ### Help texts written before SIA
 - Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
   only, so less urgent), *Mean similarity*, *Reuse coverage* (say that it is computed over both witnesses),
-  *Macro-level alignment flow*, *Match gallery*, *Similarity distribution*. (*Cluster view*: 3.14.4.)
+  *Match gallery*, *Similarity distribution*. (*Cluster view*: 3.14.4; *Macro-level alignment flow*: 3.14.10.)
 - Dialogs opened from the keyboard (help, changelog) draw the blue focus outline round the whole panel, since the
   panel itself takes the focus; consider moving the focus to the title or the close button instead (the outline is a
   correct indicator, only heavy).
@@ -146,6 +146,12 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   match whose two wordings both have a stronger match elsewhere can be selected only by a pointer (or from the gallery).
   Enter on a wording reached from a neighbour could select the match between the two; or `[` / `]` could cycle a
   wording's matches. The other figures (heatmap, dispersion strips, circos, alignment flow) are still pointer-only.
+- **Axes in places, after 3.14.10** (the heatmap and the alignment flow): the witness dispersion still marks one
+  shared axis in shares (0 % … 100 %), and the circos diagram and the density landscape likewise; give the dispersion
+  a row of chapter marks per track (above α, below β) with `placeTicks`, and the circos ring its chapters. The heatmap
+  thins chapters by a round step, so a short chapter 1 can be left out (“2, 4, 6 …” on a phone); a mark could be
+  added at the start of the axis in a lighter weight. The flow is not zoomable: at 390 px Matthew is marked every
+  fifth chapter, which is enough for orientation, but a strip of the flow cannot be enlarged.
 - On phones the floating “≡” and “↑” buttons cover the similarity legend at the bottom left of the cluster view
   (and of other figures); give the figures' legends a margin there or move the buttons while a figure is in view.
 - Tooltips of the figures that are not drawn per match (density landscape, dispersion strips at many matches,
@@ -204,6 +210,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.10 (2026-12-31): the figures' position axes in the witnesses' places — the heatmap's axes and the alignment flow's
+  tracks marked by chapters (Mark 1–16, Matthew 1–28), by verses or sections when zoomed in, by lines, and by word
+  positions or shares only without line breaks (`services/placeTicks.ts`); β's title reads downwards clear of the
+  marks, the key on its own line on phones; the help on both axes and the flow rewritten in seven languages
+  (`e2e/ui_r35_axes_places.py`, 27 checks; unit 170).
 - 3.14.9 (2026-12-30): the critical apparatus cites α's places — each entry under α's verse, section or line (1:3,
   l. 12; a span for a lemma that runs on) with a raised numeral for a lemma repeated in its place (verbum²), passages
   headed by their places, word numbers in the tooltip and kept where α has no line breaks; on screen, in the copied and

@@ -639,12 +639,14 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     macroAlignment: {
       title: "Macro-Level Alignment Flow",
-      body: "A high-level visual representation of how the two texts align with each other from beginning to end.",
+      body: "Two tracks, α above and β below, each from its beginning (left) to its end (right). Every parallel is a ribbon from its place in α to its place in β, as wide as it runs in each witness. Above 350 parallels, the 350 strongest are drawn (and the selected one); the count above the figure says how many.",
       items: [
-        { label: "Straight parallel lines", text: "Indicate that the texts follow the same narrative order (e.g., a direct copy or translation).", colorClass: "green" },
-        { label: "Criss-crossing lines", text: "Indicate structural rearrangement, where sections of text have been moved around.", colorClass: "amber" },
-        { label: "Color intensity", text: "Darker or more vibrant lines indicate higher similarity scores for that specific match.", colorClass: "blue" }
-      ]
+        { label: "Marks on the tracks", text: "Each track is marked by its witness’s places: by its chapters (1, 2, 3 …) where its references have chapters (1:1, 1:2 … 2:1), else by its verses or sections, else by the numbers of its lines; a witness without line breaks keeps shares of its length (0 %, 25 % … 100 %). Where there is room, the key names what the marks count (“ticks: chapters”).", colorClass: "blue" },
+        { label: "Reading the ribbons", text: "Ribbons that run side by side keep the order of α in β (a text followed from beginning to end); ribbons that cross mark passages placed elsewhere in β. A stretch of a track without ribbons has no parallel in the other witness.", colorClass: "green" },
+        { label: "Similarity / Transposition", text: "Similarity colours a ribbon by the similarity of its parallel (the darker the teal, the closer). Transposition colours it by how far its place in β departs from its place in α, both measured as shares of each witness: Parallel (under 12 %), Shifted (12–30 %), Transposed (over 30 %).", colorClass: "amber" },
+        { label: "Selecting", text: "Point at a ribbon to bring it forward; its tooltip gives both wordings and their places and says how much earlier or later it stands in β. A click selects the parallel in every view; the selected one is red on both tracks.", colorClass: "gray" },
+      ],
+      tip: "The flow shows order and rearrangement at a glance; the heatmap places each parallel exactly, and Findings → Transpositions lists the passages that moved.",
     },
     matchGallery: {
       title: "Match Gallery",
@@ -686,12 +688,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "Horizontal axis: position in α",
-      body: "The words of witness α, counted as in Total Token Count, from 0 at its beginning (left) to its last word (right); the axis bears α’s name under the plot. A cell begins where its parallel begins in α.",
+      body: "Witness α from its beginning (left) to its end (right); the axis bears α’s name under the plot, followed by what its marks count. Where α’s references have chapters (1:1, 1:2 … 2:1), the marks are its chapters (1, 2, 3 …; every second, fifth or tenth when they are many); zoomed in until fewer than three chapters are in view, its verses or sections (3:16). A witness cited by lines is marked by the numbers of its lines, and a witness without line breaks by its words, counted as in Total Token Count, from 0 at its beginning. A mark stands at the first word of its place, and a cell begins where its parallel begins in α.",
       tip: "Both axes are stretched to the plot whatever the lengths of the witnesses: the diagonal always runs from corner to corner, and the same number of words need not take the same room on both axes.",
     },
     heatmapAxisBeta: {
       title: "Vertical axis: position in β",
-      body: "The words of witness β, from 0 at its beginning (top) to its last word (bottom); the axis bears β’s name beside the plot. A cell begins where its parallel begins in β.",
+      body: "Witness β from its beginning (top) to its end (bottom), marked as the horizontal axis is: by its chapters, by its verses or sections when zoomed in, by its lines, or by its words from 0 when it has no line breaks. β’s name and what the marks count stand to the left of the plot, reading downwards as β runs. A cell begins where its parallel begins in β.",
       tip: "A cell below the diagonal stands later in β than its place in α would lead one to expect; a cell above it, earlier.",
     },
   },
@@ -774,13 +776,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "正規化（大文字・小文字、補助記号、綴りの異同）は、どの語を同じとみなすかを決めるもので、語の数は変えません。",
     },
     macroAlignment: {
-      title: "マクロレベルアライメントフロー",
-      body: "2つのテキストが始まりから終わりまでどのように互いに整列するかの高レベルの視覚的表現。",
+      title: "マクロレベルのアラインメントフロー",
+      body: "上に α、下に β のトラックを、それぞれ冒頭（左）から末尾（右）まで並べた図です。並行箇所はそれぞれ、α での位置から β での位置へ渡るリボン（帯）で、各証拠文本で続く長さだけの幅をもちます。並行箇所が 350 件を超えるときは類似度の高い 350 件（と選択中のもの）を描き、図の上に何件を描いたかを示します。",
       items: [
-        { label: "直線の平行線", text: "テキストが同じ物語順序に従うことを示します（例：直接的なコピーまたは翻訳）。", colorClass: "green" },
-        { label: "交差する線", text: "構造的再配列を示します。テキストのセクションが周囲に移動されています。", colorClass: "amber" },
-        { label: "色の強度", text: "より暗いまたはより鮮やかい線は、その特定のマッチに対してより高い類似度スコアを示します。", colorClass: "blue" }
-      ]
+        { label: "トラックの目盛り", text: "各トラックには、その証拠文本の箇所が目盛りとして付きます。参照番号に章がある場合（1:1、1:2 … 2:1）は章（1、2、3 …）、章がなければ節や段落の番号、行で引用する証拠文本では行番号です。改行のない証拠文本は、長さに対する割合（0 %、25 % … 100 %）のままです。余地があれば、凡例に目盛りが何を数えているか（「目盛り：章」）を示します。", colorClass: "blue" },
+        { label: "リボンの読み方", text: "並んで走るリボンは、α の順序が β でも保たれていること（冒頭から末尾まで追われるテクスト）を示し、交差するリボンは β の別の場所に置かれた箇所を示します。リボンのないトラックの区間には、もう一方の証拠文本に並行箇所がありません。", colorClass: "green" },
+        { label: "類似度／転置", text: "「類似度」はリボンを並行箇所の類似度で塗り分けます（濃い青緑ほど近い）。「転置」は、β での位置が α での位置からどれだけ離れているか（それぞれの証拠文本の長さに対する割合で測る）で塗り分けます：平行（12 % 未満）、ずれ（12〜30 %）、転置（30 % 超）。", colorClass: "amber" },
+        { label: "選択", text: "リボンにポインタを合わせると前面に出て、ツールチップに両方の文言と箇所、β でどれだけ前方または後方にあるかが示されます。クリックすると、その並行箇所がすべての表示で選択され、両方のトラックで赤く示されます。", colorClass: "gray" },
+      ],
+      tip: "フローは順序と並べ替えを一目で示します。各並行箇所の正確な位置はヒートマップで、移動した箇所の一覧は「所見」の「転置」で確かめられます。",
     },
     matchGallery: {
       title: "マッチギャラリー",
@@ -822,12 +826,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "横軸：α での位置",
-      body: "証拠文本 α の語を「トークン総数」と同じ数え方で並べたもので、冒頭の 0（左）から最後の語（右）までです。図の下に、軸の名前として α の名前が示されます。セルは、その並行箇所が α で始まる位置から始まります。",
+      body: "証拠文本 α を冒頭（左）から末尾（右）まで並べた軸です。図の下に、軸の名前として α の名前と、目盛りが何を数えているかが示されます。α の参照番号に章がある場合（1:1、1:2 … 2:1）は章（1、2、3 …。多いときは 2 章・5 章・10 章ごと）が目盛りで、拡大して見えている章が三つ未満になると節や段落（3:16）に変わります。行で引用する証拠文本は行番号で、改行のない証拠文本は「トークン総数」と同じ数え方の語の位置（冒頭が 0）で目盛ります。目盛りはその箇所の最初の語の位置にあり、セルはその並行箇所が α で始まる位置から始まります。",
       tip: "両軸は、証拠文本の長さにかかわらず図の大きさに合わせて引き伸ばされます。対角線は常に隅から隅へ引かれ、同じ語数でも両軸で同じ長さになるとは限りません。",
     },
     heatmapAxisBeta: {
       title: "縦軸：β での位置",
-      body: "証拠文本 β の語を、冒頭の 0（上）から最後の語（下）まで並べたものです。図の横に、軸の名前として β の名前が示されます。セルは、その並行箇所が β で始まる位置から始まります。",
+      body: "証拠文本 β を冒頭（上）から末尾（下）まで並べた軸で、横軸と同じく章、拡大したときは節や段落、行番号、改行がなければ語の位置（冒頭が 0）で目盛ります。図の左に、β の名前と目盛りが何を数えているかが、β の進む向きに合わせて上から下へ示されます。セルは、その並行箇所が β で始まる位置から始まります。",
       tip: "対角線より下のセルは、α での位置から予想されるより β で後ろにあり、上のセルは前にあります。",
     },
   },
@@ -910,13 +914,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "规范化（大小写、附加符号、拼写异体）决定哪些词算作相同，并不改变词的数量。",
     },
     macroAlignment: {
-      title: "宏观级对齐流",
-      body: "两个文本从开始到结束如何彼此对齐的高级视觉表示。",
+      title: "宏观层面的对齐流",
+      body: "上方为 α、下方为 β 的两条轨道，各自从开头（左）到结尾（右）。每个平行段落是一条从其在 α 中的位置通往其在 β 中的位置的条带，宽度等于它在各证据文本中延续的长度。平行段落超过 350 个时，只画出相似度最高的 350 个（以及选中的那个），图上方注明画出了多少。",
       items: [
-        { label: "直线平行线", text: "表示文本遵循相同的叙事顺序（例如直接复制或翻译）。", colorClass: "green" },
-        { label: "交叉线", text: "表示结构重排，其中文本部分已四处移动。", colorClass: "amber" },
-        { label: "色彩强度", text: "较暗或更鲜艳的线表示该特定匹配的相似度分数较高。", colorClass: "blue" }
-      ]
+        { label: "轨道的刻度", text: "每条轨道按其证据文本的位置标出刻度：参照编号带章时（1:1、1:2 … 2:1）标章（1、2、3 …），无章时标节或段的编号，按行引用的证据文本标行号；没有换行的证据文本仍按其长度的比例标注（0 %、25 % … 100 %）。有空间时，图注会说明刻度所计的单位（“刻度：章”）。", colorClass: "blue" },
+        { label: "解读条带", text: "并排延伸的条带表示 β 保持了 α 的顺序（从头到尾依循的文本）；交叉的条带表示被放到 β 中别处的段落。轨道上没有条带的区间，在另一证据文本中没有平行段落。", colorClass: "green" },
+        { label: "相似度／换位", text: "“相似度”按平行段落的相似度为条带着色（青绿越深越接近）。“换位”按其在 β 中的位置偏离其在 α 中的位置的程度着色（均以各证据文本长度的比例计）：平行（小于 12 %）、偏移（12–30 %）、换位（大于 30 %）。", colorClass: "amber" },
+        { label: "选择", text: "指向一条条带即可将其置于前方；提示框给出两处文字及其位置，并说明它在 β 中靠前或靠后多少。单击即在所有视图中选中该平行段落，选中的段落在两条轨道上显示为红色。", colorClass: "gray" },
+      ],
+      tip: "对齐流可一眼看出顺序与重排；各平行段落的确切位置见热力图，移动过的段落见“发现”中的“错位”。",
     },
     matchGallery: {
       title: "匹配库",
@@ -958,12 +964,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "横轴：α 中的位置",
-      body: "证据文本 α 的词，按“令牌总数”的计法，从开头的 0（左）到最后一个词（右）；图下方以 α 的名称标注此轴。单元格从其平行段落在 α 中开始的位置开始。",
+      body: "证据文本 α 从开头（左）到结尾（右）；图下方以 α 的名称及刻度所计的单位标注此轴。α 的参照编号带章时（1:1、1:2 … 2:1），刻度为章（1、2、3 …；章多时每 2、5 或 10 章一个）；放大到可见的章少于三个时，改为节或段（3:16）。按行引用的证据文本以行号为刻度，没有换行的证据文本以词的位置为刻度（按“令牌总数”的计法，从开头的 0 起）。刻度位于该位置的第一个词处，单元格从其平行段落在 α 中开始的位置开始。",
       tip: "无论证据文本长短，两轴都拉伸到图的大小：对角线总是从一角通到对角，同样的词数在两轴上所占的长度未必相同。",
     },
     heatmapAxisBeta: {
       title: "纵轴：β 中的位置",
-      body: "证据文本 β 的词，从开头的 0（上）到最后一个词（下）；图旁以 β 的名称标注此轴。单元格从其平行段落在 β 中开始的位置开始。",
+      body: "证据文本 β 从开头（上）到结尾（下），与横轴一样以章、放大后以节或段、以行号，或在没有换行时以词的位置（从 0 起）为刻度。β 的名称及刻度所计的单位写在图的左侧，顺着 β 的走向自上而下。单元格从其平行段落在 β 中开始的位置开始。",
       tip: "对角线下方的单元格在 β 中的位置比按其在 α 中的位置所预期的靠后；上方的则靠前。",
     },
   },
@@ -1046,13 +1052,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "정규화(대소문자, 보조 기호, 철자 이형)는 어떤 단어를 같다고 볼지를 정할 뿐, 단어의 수는 바꾸지 않습니다.",
     },
     macroAlignment: {
-      title: "매크로 수준 정렬 흐름",
-      body: "두 텍스트가 처음부터 끝까지 서로 어떻게 정렬되는지의 높은 수준의 시각적 표현입니다.",
+      title: "거시적 수준의 정렬 흐름",
+      body: "위에 α, 아래에 β의 트랙을 두고 각각 처음(왼쪽)부터 끝(오른쪽)까지 늘어놓은 그림입니다. 평행 구절마다 α에서의 자리에서 β에서의 자리로 건너가는 리본이 하나씩 있으며, 그 폭은 각 증거 텍스트에서 이어지는 길이와 같습니다. 평행 구절이 350개를 넘으면 유사도가 가장 높은 350개(와 선택된 것)를 그리고, 그림 위에 몇 개를 그렸는지 표시합니다.",
       items: [
-        { label: "직선 평행선", text: "텍스트가 동일한 서사 순서를 따름을 나타냅니다(예: 직접 복사 또는 번역).", colorClass: "green" },
-        { label: "교차하는 선", text: "구조적 재배열을 나타내며, 텍스트 섹션이 이동되었습니다.", colorClass: "amber" },
-        { label: "색상 강도", text: "더 어둡거나 더 생생한 선은 해당 특정 일치에 대해 더 높은 유사도 점수를 나타냅니다.", colorClass: "blue" }
-      ]
+        { label: "트랙의 눈금", text: "각 트랙에는 그 증거 텍스트의 자리가 눈금으로 붙습니다. 참조 번호에 장이 있으면(1:1, 1:2 … 2:1) 장(1, 2, 3 …), 장이 없으면 절이나 단락의 번호, 행으로 인용하는 증거 텍스트는 행 번호입니다. 줄바꿈이 없는 증거 텍스트는 길이에 대한 비율(0 %, 25 % … 100 %)로 남습니다. 자리가 있으면 범례에 눈금이 무엇을 세는지(“눈금: 장”)를 표시합니다.", colorClass: "blue" },
+        { label: "리본 읽기", text: "나란히 달리는 리본은 β에서도 α의 순서가 지켜짐(처음부터 끝까지 따라가는 텍스트)을, 교차하는 리본은 β의 다른 자리에 놓인 구절을 나타냅니다. 리본이 없는 트랙 구간에는 다른 증거 텍스트에 평행 구절이 없습니다.", colorClass: "green" },
+        { label: "유사도 / 전치", text: "“유사도”는 리본을 평행 구절의 유사도로 칠합니다(청록이 짙을수록 가깝습니다). “전치”는 β에서의 자리가 α에서의 자리에서 얼마나 떨어져 있는지(각 증거 텍스트 길이에 대한 비율로 잼)로 칠합니다: 평행(12 % 미만), 이동(12–30 %), 전치(30 % 초과).", colorClass: "amber" },
+        { label: "선택", text: "리본을 가리키면 앞으로 나오고, 툴팁에 두 문구와 그 자리, β에서 얼마나 앞이나 뒤에 있는지가 나옵니다. 클릭하면 그 평행 구절이 모든 보기에서 선택되며, 선택된 것은 두 트랙에서 빨간색으로 표시됩니다.", colorClass: "gray" },
+      ],
+      tip: "흐름은 순서와 재배열을 한눈에 보여 줍니다. 각 평행 구절의 정확한 자리는 히트맵에서, 옮겨진 구절의 목록은 “발견 사항”의 “전치”에서 확인할 수 있습니다.",
     },
     matchGallery: {
       title: "일치 갤러리",
@@ -1094,12 +1102,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "가로축: α에서의 위치",
-      body: "증거 텍스트 α의 단어를 \"전체 토큰 수\"와 같은 방식으로 센 것으로, 처음의 0(왼쪽)부터 마지막 단어(오른쪽)까지입니다. 그림 아래에 α의 이름이 축 이름으로 붙습니다. 칸은 그 평행 구절이 α에서 시작하는 자리에서 시작합니다.",
+      body: "증거 텍스트 α를 처음(왼쪽)부터 끝(오른쪽)까지 늘어놓은 축입니다. 그림 아래에 α의 이름과 눈금이 무엇을 세는지가 축 이름으로 붙습니다. α의 참조 번호에 장이 있으면(1:1, 1:2 … 2:1) 장(1, 2, 3 …; 많을 때는 2장, 5장, 10장마다)이 눈금이며, 확대해서 보이는 장이 셋보다 적어지면 절이나 단락(3:16)으로 바뀝니다. 행으로 인용하는 증거 텍스트는 행 번호로, 줄바꿈이 없는 증거 텍스트는 \"전체 토큰 수\"와 같은 방식으로 센 단어의 자리(처음이 0)로 눈금을 매깁니다. 눈금은 그 자리의 첫 단어에 있고, 칸은 그 평행 구절이 α에서 시작하는 자리에서 시작합니다.",
       tip: "두 축은 증거 텍스트의 길이와 관계없이 그림 크기에 맞게 늘어납니다. 대각선은 언제나 모서리에서 모서리로 이어지며, 같은 단어 수라도 두 축에서 같은 길이를 차지하지 않을 수 있습니다.",
     },
     heatmapAxisBeta: {
       title: "세로축: β에서의 위치",
-      body: "증거 텍스트 β의 단어를 처음의 0(위)부터 마지막 단어(아래)까지 늘어놓은 것입니다. 그림 옆에 β의 이름이 축 이름으로 붙습니다. 칸은 그 평행 구절이 β에서 시작하는 자리에서 시작합니다.",
+      body: "증거 텍스트 β를 처음(위)부터 끝(아래)까지 늘어놓은 축으로, 가로축과 같이 장, 확대하면 절이나 단락, 행 번호, 줄바꿈이 없으면 단어의 자리(처음이 0)로 눈금을 매깁니다. 그림 왼쪽에 β의 이름과 눈금이 무엇을 세는지가 β가 나아가는 방향대로 위에서 아래로 적힙니다. 칸은 그 평행 구절이 β에서 시작하는 자리에서 시작합니다.",
       tip: "대각선 아래의 칸은 α에서의 자리로 보아 예상되는 것보다 β에서 뒤에 있고, 위의 칸은 앞에 있습니다.",
     },
   },
@@ -1182,13 +1190,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "Die Normalisierung (Groß- und Kleinschreibung, diakritische Zeichen, Schreibvarianten) entscheidet, welche Wörter als gleich gelten; an ihrer Zahl ändert sie nichts.",
     },
     macroAlignment: {
-      title: "Makro-Level-Ausrichtungsfluss",
-      body: "Eine hochrangige visuelle Darstellung, wie sich die beiden Texte vom Anfang bis zum Ende gegenseitig ausrichten.",
+      title: "Ausrichtungsfluss auf Makroebene",
+      body: "Zwei Spuren, α oben und β unten, jede von ihrem Anfang (links) bis zu ihrem Ende (rechts). Jede Parallele ist ein Band von ihrer Stelle in α zu ihrer Stelle in β, so breit, wie sie in jedem Zeugen läuft. Bei mehr als 350 Parallelen werden die 350 stärksten gezeichnet (und die ausgewählte); die Zahl über der Abbildung sagt, wie viele.",
       items: [
-        { label: "Gerade parallele Linien", text: "Deuten darauf hin, dass die Texte derselben narrativen Reihenfolge folgen (z.B. eine direkte Kopie oder Übersetzung).", colorClass: "green" },
-        { label: "Sich kreuzende Linien", text: "Deuten auf eine strukturelle Umordnung hin, bei der Textabschnitte verschoben wurden.", colorClass: "amber" },
-        { label: "Farbintensität", text: "Dunklere oder lebendigere Linien deuten auf höhere Ähnlichkeitswerte für diese spezifische Übereinstimmung hin.", colorClass: "blue" }
-      ]
+        { label: "Teilung der Spuren", text: "Jede Spur ist nach den Stellen ihres Zeugen geteilt: nach Kapiteln (1, 2, 3 …), wo seine Verweise Kapitel haben (1:1, 1:2 … 2:1), sonst nach Versen oder Abschnitten, sonst nach den Nummern seiner Zeilen; ein Zeuge ohne Zeilenumbrüche behält die Anteile seiner Länge (0 %, 25 % … 100 %). Wo Platz ist, nennt die Legende, was die Teilung zählt („Teilung: Kapitel“).", colorClass: "blue" },
+        { label: "Die Bänder lesen", text: "Bänder, die nebeneinander laufen, behalten in β die Reihenfolge von α (ein Text, der vom Anfang bis zum Ende verfolgt wird); Bänder, die sich kreuzen, kennzeichnen Stellen, die in β anderswo stehen. Ein Abschnitt einer Spur ohne Bänder hat im anderen Zeugen keine Parallele.", colorClass: "green" },
+        { label: "Ähnlichkeit / Umstellung", text: "„Ähnlichkeit“ färbt ein Band nach der Ähnlichkeit seiner Parallele (je dunkler das Blaugrün, desto näher). „Umstellung“ färbt es danach, wie weit seine Stelle in β von seiner Stelle in α abweicht, beide als Anteil der Länge des Zeugen gemessen: Parallel (unter 12 %), Verschoben (12–30 %), Umgestellt (über 30 %).", colorClass: "amber" },
+        { label: "Auswählen", text: "Ein Band unter dem Zeiger tritt hervor; sein Tooltip gibt beide Wortlaute und ihre Stellen und sagt, um wie viel früher oder später es in β steht. Ein Klick wählt die Parallele in allen Ansichten aus; die ausgewählte ist auf beiden Spuren rot.", colorClass: "gray" },
+      ],
+      tip: "Der Fluss zeigt Reihenfolge und Umstellung auf einen Blick; die Wärmekarte setzt jede Parallele genau, und Befunde → Umstellungen führt die Stellen auf, die gewandert sind.",
     },
     matchGallery: {
       title: "Match-Galerie",
@@ -1230,12 +1240,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "Waagrechte Achse: Stelle in α",
-      body: "Die Wörter des Zeugen α, gezählt wie in der Gesamtanzahl Tokens, von 0 an seinem Anfang (links) bis zu seinem letzten Wort (rechts); die Achse trägt unter der Abbildung den Namen von α. Eine Zelle beginnt dort, wo ihre Parallele in α beginnt.",
+      body: "Der Zeuge α von seinem Anfang (links) bis zu seinem Ende (rechts); unter der Abbildung trägt die Achse den Namen von α und sagt, was ihre Teilung zählt. Wo die Verweise von α Kapitel haben (1:1, 1:2 … 2:1), ist sie nach Kapiteln geteilt (1, 2, 3 …; bei vielen jedes zweite, fünfte oder zehnte); ist so weit vergrößert, dass weniger als drei Kapitel zu sehen sind, nach Versen oder Abschnitten (3:16). Ein Zeuge, der nach Zeilen zitiert wird, ist nach den Nummern seiner Zeilen geteilt, ein Zeuge ohne Zeilenumbrüche nach seinen Wörtern, gezählt wie in der Gesamtanzahl Tokens, von 0 an seinem Anfang. Ein Teilstrich steht am ersten Wort seiner Stelle, und eine Zelle beginnt dort, wo ihre Parallele in α beginnt.",
       tip: "Beide Achsen werden auf die Abbildung gestreckt, wie lang die Zeugen auch sind: Die Diagonale läuft stets von Ecke zu Ecke, und gleich viele Wörter nehmen auf beiden Achsen nicht unbedingt gleich viel Raum ein.",
     },
     heatmapAxisBeta: {
       title: "Senkrechte Achse: Stelle in β",
-      body: "Die Wörter des Zeugen β, von 0 an seinem Anfang (oben) bis zu seinem letzten Wort (unten); die Achse trägt neben der Abbildung den Namen von β. Eine Zelle beginnt dort, wo ihre Parallele in β beginnt.",
+      body: "Der Zeuge β von seinem Anfang (oben) bis zu seinem Ende (unten), geteilt wie die waagrechte Achse: nach Kapiteln, vergrößert nach Versen oder Abschnitten, nach Zeilen, oder ohne Zeilenumbrüche nach Wörtern von 0 an. Links neben der Abbildung stehen der Name von β und was die Teilung zählt, von oben nach unten zu lesen, wie β läuft. Eine Zelle beginnt dort, wo ihre Parallele in β beginnt.",
       tip: "Eine Zelle unterhalb der Diagonale steht in β später, als ihre Stelle in α erwarten ließe; eine Zelle oberhalb früher.",
     },
   },
@@ -1308,13 +1318,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: "Normalizatio (litterae maiusculae et minusculae, signa diacritica, scripturae variae) decernit quae verba eadem habeantur; numerum verborum non mutat.",
     },
     macroAlignment: {
-      title: "Fluxus Conformationis Macro-Ordinis",
-      body: "Repraesentatio visualis altioris ordinis quomodo duo texti inter se ab initio ad finem conformentur.",
+      title: "Fluxus Congruentiae Macro-Gradus",
+      body: "Duae orbitae, α supra et β infra, utraque ab initio suo (a sinistra) ad finem (a dextra). Quisque locus parallelus taenia est a loco suo in α ad locum suum in β, tam lata quam in utroque teste currit. Ubi plures quam 350 loci paralleli sunt, 350 fortissimi (et selectus) pinguntur; numerus supra figuram dicit quot.",
       items: [
-        { label: "Lineae directe parallelae", text: "Significat textos ordinem narrationis eandem sequi (eg. copiam directam aut translationem).", colorClass: "green" },
-        { label: "Lineae praetereuntes", text: "Significat ordinationem structuralem reformam, ubi sectiones textus circumlatum motae sunt.", colorClass: "amber" },
-        { label: "Intensio coloris", text: "Lineae obscuriores aut vibrantiores significant puncta similitudinis altiora pro illa particulari concordantia.", colorClass: "blue" }
-      ]
+        { label: "Notae orbitarum", text: "Quaeque orbita locis testis sui notatur: capitibus (1, 2, 3 …), ubi notae eius capita habent (1:1, 1:2 … 2:1), aliter versibus vel sectionibus, aliter numeris linearum; testis sine lineis partes longitudinis suae servat (0 %, 25 % … 100 %). Ubi spatium est, clavis dicit quid notae numerent («notae: capita»).", colorClass: "blue" },
+        { label: "Taeniae legendae", text: "Taeniae iuxta currentes ordinem α in β servant (textus ab initio ad finem secutus); taeniae se transeuntes locos notant in β alibi positos. Pars orbitae sine taeniis in altero teste locum parallelum non habet.", colorClass: "green" },
+        { label: "Similitudo / Transpositio", text: "«Similitudo» taeniam colorat secundum similitudinem loci paralleli (quo obscurior viridis-caeruleus, eo propior). «Transpositio» colorat secundum quantum locus eius in β a loco in α distet, utroque ut parte longitudinis testis mensurato: Parallela (infra 12 %), Mota (12–30 %), Transposita (supra 30 %).", colorClass: "amber" },
+        { label: "Seligere", text: "Taenia sub indice prodit; titulus eius utraque verba et locos dat et dicit quanto prius vel serius in β stet. Pressus locum parallelum in omnibus aspectibus seligit; selectus in utraque orbita ruber est.", colorClass: "gray" },
+      ],
+      tip: "Fluxus ordinem et transpositionem uno conspectu ostendit; pictura caloris quemque locum parallelum accurate ponit, et Inventa → Transpositiones locos motos enumerat.",
     },
     matchGallery: {
       title: "Galeria Concordantiarum",
@@ -1356,12 +1368,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "Axis transversus: locus in α",
-      body: "Verba testis α, ut in Numero Totali Symbolorum numerata, a 0 in initio (a sinistra) ad ultimum verbum (a dextra); axis sub figura nomen α fert. Cellula incipit ubi locus eius parallelus in α incipit.",
+      body: "Testis α ab initio (a sinistra) ad finem (a dextra); axis sub figura nomen α fert et quid notae eius numerent. Ubi notae α capita habent (1:1, 1:2 … 2:1), capitibus notatur (1, 2, 3 …; si multa sunt, secundo, quinto vel decimo quoque); amplificatus, donec pauciora quam tria capita videantur, versibus vel sectionibus (3:16). Testis per lineas citatus numeris linearum notatur, testis sine lineis verbis suis, ut in Numero Totali Symbolorum numeratis, a 0 in initio. Nota ad primum verbum loci sui stat, et cellula incipit ubi locus eius parallelus in α incipit.",
       tip: "Ambo axes ad figuram extenduntur, quantacumque sit testium longitudo: diagonalis semper ab angulo ad angulum currit, et totidem verba in utroque axe non necessario idem spatium occupant.",
     },
     heatmapAxisBeta: {
       title: "Axis rectus: locus in β",
-      body: "Verba testis β, a 0 in initio (supra) ad ultimum verbum (infra); axis iuxta figuram nomen β fert. Cellula incipit ubi locus eius parallelus in β incipit.",
+      body: "Testis β ab initio (supra) ad finem (infra), ut axis transversus notatus: capitibus, amplificatus versibus vel sectionibus, lineis, aut, si lineas non habet, verbis a 0. Nomen β et quid notae numerent a sinistra figurae stant, desuper deorsum legenda, ut β currit. Cellula incipit ubi locus eius parallelus in β incipit.",
       tip: "Cellula infra diagonalem in β serius stat quam locus eius in α exspectari sinit; cellula supra eam, prius.",
     },
   },
@@ -1390,9 +1402,15 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
       tip: 'Per la maggior parte dei testi, una N-dimensione di 3-5 offre un buon equilibrio. Per testi copti o testi con strutture morfologiche complesse, iniziare con 2-3.',
     },
     macroAlignment: {
-      title: 'Flusso di Allineamento Macro',
-      body: 'Questa visualizzazione mostra il flusso complessivo delle corrispondenze tra i due testi testimoni. Ogni banda connette le posizioni delle corrispondenze nel Testimone S (sinistra) alle posizioni nel Testimone T (destra).',
-      tip: 'Bande parallele suggeriscono struttura preservata; bande incrociate indicano riarrangiamento del testo.',
+      title: "Flusso di Allineamento Macro",
+      body: "Due tracce, α sopra e β sotto, ciascuna dal suo inizio (a sinistra) alla sua fine (a destra). Ogni parallelo è un nastro dal suo luogo in α al suo luogo in β, largo quanto si estende in ciascun testimone. Oltre 350 paralleli si disegnano i 350 più forti (e quello selezionato); il numero sopra la figura dice quanti.",
+      items: [
+        { label: "Tacche sulle tracce", text: "Ogni traccia è segnata dai luoghi del suo testimone: dai capitoli (1, 2, 3 …), dove i suoi riferimenti hanno capitoli (1:1, 1:2 … 2:1), altrimenti dai versetti o dalle sezioni, altrimenti dai numeri delle righe; un testimone senza a capo conserva le quote della sua lunghezza (0 %, 25 % … 100 %). Dove c’è spazio, la legenda dice che cosa contano le tacche («tacche: capitoli»).", colorClass: "blue" },
+        { label: "Leggere i nastri", text: "Nastri che corrono affiancati conservano in β l’ordine di α (un testo seguito dall’inizio alla fine); nastri che si incrociano segnano passi collocati altrove in β. Un tratto di traccia senza nastri non ha parallelo nell’altro testimone.", colorClass: "green" },
+        { label: "Somiglianza / Trasposizione", text: "«Somiglianza» colora un nastro secondo la somiglianza del suo parallelo (più scuro il verde acqua, più vicino). «Trasposizione» lo colora secondo quanto il suo luogo in β si discosta dal suo luogo in α, misurati entrambi come quota della lunghezza del testimone: Parallelo (sotto il 12 %), Spostato (12–30 %), Trasposto (oltre il 30 %).", colorClass: "amber" },
+        { label: "Selezionare", text: "Un nastro sotto il puntatore passa in primo piano; il suo tooltip dà le due formulazioni e i loro luoghi e dice di quanto sta prima o dopo in β. Un clic seleziona il parallelo in tutte le viste; quello selezionato è rosso su entrambe le tracce.", colorClass: "gray" },
+      ],
+      tip: "Il flusso mostra ordine e riordinamento a colpo d’occhio; la mappa di calore colloca esattamente ogni parallelo, e Risultati → Trasposizioni elenca i passi spostati.",
     },
     matchGallery: {
       title: 'Galleria delle Corrispondenze',
@@ -1440,12 +1458,12 @@ const helpTopicData: Record<Language, Record<string, HelpTopic>> = {
     },
     heatmapAxisAlpha: {
       title: "Asse orizzontale: posizione in α",
-      body: "Le parole del testimone α, contate come nel Conteggio Totale Token, da 0 al suo inizio (a sinistra) fino alla sua ultima parola (a destra); l’asse porta sotto la figura il nome di α. Una cella comincia dove il suo parallelo comincia in α.",
+      body: "Il testimone α dal suo inizio (a sinistra) alla sua fine (a destra); sotto la figura l’asse porta il nome di α e dice che cosa contano le sue tacche. Dove i riferimenti di α hanno capitoli (1:1, 1:2 … 2:1), le tacche sono i capitoli (1, 2, 3 …; se sono molti ogni secondo, quinto o decimo); ingrandendo finché sono visibili meno di tre capitoli, i versetti o le sezioni (3:16). Un testimone citato per righe è segnato dai numeri delle righe, un testimone senza a capo dalle sue parole, contate come nel Conteggio Totale Token, da 0 al suo inizio. Una tacca sta alla prima parola del suo luogo, e una cella comincia dove il suo parallelo comincia in α.",
       tip: "Entrambi gli assi sono stirati sulla figura, qualunque sia la lunghezza dei testimoni: la diagonale va sempre da angolo ad angolo, e lo stesso numero di parole non occupa necessariamente lo stesso spazio sui due assi.",
     },
     heatmapAxisBeta: {
       title: "Asse verticale: posizione in β",
-      body: "Le parole del testimone β, da 0 al suo inizio (in alto) fino alla sua ultima parola (in basso); l’asse porta accanto alla figura il nome di β. Una cella comincia dove il suo parallelo comincia in β.",
+      body: "Il testimone β dal suo inizio (in alto) alla sua fine (in basso), segnato come l’asse orizzontale: dai capitoli, ingrandendo dai versetti o dalle sezioni, dalle righe, o senza a capo dalle parole da 0. A sinistra della figura stanno il nome di β e che cosa contano le tacche, da leggere dall’alto in basso, come corre β. Una cella comincia dove il suo parallelo comincia in β.",
       tip: "Una cella sotto la diagonale sta in β più avanti di quanto il suo luogo in α lascerebbe attendere; una cella sopra di essa, più indietro.",
     },
     meanSimilarity: {

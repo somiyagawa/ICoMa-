@@ -20,6 +20,7 @@ import { apparatusText, entryCiter, formatEntry, passageHeading, superscript, ty
 import { diffTokenRanges, type DiffUnit } from '../services/export/textDiff';
 import { buildIndexLocorum, citeSites, citeSpan, indexRows, indexTSV, parallelsText } from '../services/locorum';
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
+import { placeScale, placeTicks, widestPlace } from '../services/placeTicks';
 import { buildMatchFilter, looksLikePlace } from '../services/matchFilter';
 import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
@@ -743,6 +744,41 @@ const pseudo = (seed: number) => {
   const byWord = apparatusText({ passages: [p], diffs, header: ['H'] }).split('\n');
   eq('app-text-places', [byPlace.includes('§1  α 1:1–2 | β ll. 1–2'), byPlace.includes('  1:1 verbum¹ ] sermo β'), byPlace.includes('  1:1 verbum² ] sermo β')], [true, true, true]);
   eq('app-text-numbers', [byWord.includes(`§1  α 1–19 | β 1–${tokB.length}`), byWord.includes('  4 verbum ] sermo β'), byWord.includes('  6 verbum ] sermo β')], [true, true, true]);
+}
+
+// ── the figures' axes in the witnesses' places (3.14.10) ──
+{
+  const refOf = (text: string) => {
+    const toks = dropLabelTokens(text.normalize('NFC'), tokenize(text)).tokens;
+    return { ref: buildRefIndex(text, toks), n: toks.length };
+  };
+  const ticks = (t: { ticks: { pos: number; text: string }[]; level: string }) => [t.level, t.ticks.map(k => `${k.text}@${k.pos}`).join(' ')];
+  const wide = () => 40; // every pair of marks needs 40 px
+  // three chapters: chapter level over the whole; zoomed into two chapters, the verses
+  const v = refOf('1:1 a b\n1:2 c\n2:1 d e\n2:2 f\n3:1 g h\n3:2 i');
+  const sv = placeScale(v.ref, v.n)!;
+  eq('ticks-scale', [sv.kind, sv.chapters!.map(c => `${c.text}@${c.pos}`), sv.places.length], ['label', ['1@0', '2@3', '3@6'], 6]);
+  eq('ticks-chapters', ticks(placeTicks(sv, 0, v.n, 1000, wide)), ['chapter', '1@0 2@3 3@6']);
+  eq('ticks-zoomed-verses', ticks(placeTicks(sv, 0, 5, 1000, wide)), ['label', '1:1@0 1:2@2 2:1@3 2:2@5']);
+  // thirty chapters of ten words in 600 px: every fifth (and chapter 1) where every second collides
+  const many = Array.from({ length: 30 }, (_, c) => `${c + 1}:1 ${'w '.repeat(10).trim()}`).join('\n');
+  const m = refOf(many);
+  const sm = placeScale(m.ref, m.n)!;
+  eq('ticks-round-step', ticks(placeTicks(sm, 0, m.n, 600, () => 50)), ['chapter', '1@0 5@40 10@90 15@140 20@190 25@240 30@290']);
+  // every second chapter fits; chapter 1 would collide with chapter 2 and is left out
+  eq('ticks-every-second', ticks(placeTicks(sm, 0, m.n, 600, () => 35)), ['chapter', '2@10 4@30 6@50 8@70 10@90 12@110 14@130 16@150 18@170 20@190 22@210 24@230 26@250 28@270 30@290']);
+  // lines: a witness cited by lines is marked by its line numbers (empty lines have no mark)
+  const l = refOf('alpha beta\ngamma\n\ndelta epsilon zeta');
+  const sl = placeScale(l.ref, l.n)!;
+  eq('ticks-lines', [sl.kind, sl.chapters, ticks(placeTicks(sl, 0, l.n, 1000, wide))], ['line', null, ['line', '1@0 2@2 4@3']]);
+  // labels without chapters; labels with a book (Ps 26.4 → Ps 26); no lines → no places
+  const f = refOf('§ 1 a b c\n§ 2 d e\n§ 3 f');
+  eq('ticks-flat-labels', [placeScale(f.ref, f.n)!.chapters, ticks(placeTicks(placeScale(f.ref, f.n)!, 0, f.n, 1000, wide))], [null, ['label', '§ 1@0 § 2@3 § 3@5']]);
+  const ps = refOf('Ps 26.1 a b\nPs 26.2 c\nPs 27.1 d\nPs 28.1 e f');
+  eq('ticks-book-chapters', placeScale(ps.ref, ps.n)!.chapters!.map(c => c.text), ['Ps 26', 'Ps 27', 'Ps 28']);
+  const one = refOf('one line only, no places to cite');
+  eq('ticks-no-places', [one.ref, placeScale(one.ref, one.n)], [null, null]);
+  eq('ticks-widest', widestPlace(sv, s2 => s2.length), 3);
 }
 
 // ── why a collation failed: what the reader is told to do (3.13.2) ──

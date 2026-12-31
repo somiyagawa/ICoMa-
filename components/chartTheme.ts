@@ -202,7 +202,7 @@ export function addSwatchLabel(
 }
 
 /** Truncate a label to roughly fit `maxWidth` px at the given font size. */
-export function clipText(s: string, maxWidth: number, size = TYPE.label): string {
+export function clipText(s: string, maxWidth: number, size: number = TYPE.label): string {
   if (estTextW(s, size * 1.04) <= maxWidth) return s;
   const room = Math.max(size * 4, maxWidth - size);
   let out = '';
@@ -217,7 +217,7 @@ export function clipText(s: string, maxWidth: number, size = TYPE.label): string
 }
 
 /** A witness's name clipped to `maxWidth`, keeping a final siglum: “Witness α” → “Witnes… α”, not “Witnes…”. */
-export function clipWitness(s: string, maxWidth: number, size = TYPE.label): string {
+export function clipWitness(s: string, maxWidth: number, size: number = TYPE.label): string {
   if (estTextW(s, size * 1.04) <= maxWidth) return s;
   const m = /\s([αβ])$/.exec(s);
   if (!m) return clipText(s, maxWidth, size);
