@@ -681,11 +681,43 @@ const App: React.FC = () => {
   }, [scrollToToolbar]);
   // Back-to-top button after a screen of scrolling
   const [showTop, setShowTop] = useState(false);
+  // On phones the two floating buttons stand over the text, the figures' keys and the cards they float above:
+  // they step aside while the page is scrolled down (reading on) and come back when it is scrolled up, at the
+  // end of the page; reached by the keyboard they show themselves (they stay in the tab order).
+  const [floatAside, setFloatAside] = useState(false);
   useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > window.innerHeight * 1.2);
+    const narrow = window.matchMedia('(max-width: 639px)');
+    let lastY = window.scrollY,
+      down = 0,
+      up = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setShowTop(y > window.innerHeight * 1.2);
+      const d = y - lastY;
+      lastY = y;
+      if (!narrow.matches) {
+        down = up = 0;
+        setFloatAside(false);
+        return;
+      }
+      if (d > 0) {
+        down += d;
+        up = 0;
+      } else if (d < 0) {
+        up -= d;
+        down = 0;
+      }
+      const atEnd = y + window.innerHeight >= document.documentElement.scrollHeight - 8;
+      if (atEnd || up > 24) setFloatAside(false);
+      else if (down > 24) setFloatAside(true);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    narrow.addEventListener?.('change', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      narrow.removeEventListener?.('change', onScroll);
+    };
   }, []);
   const findingsRef = useRef<HTMLDivElement>(null);
   const matchTableRef = useRef<HTMLDivElement>(null);
@@ -1947,7 +1979,15 @@ const App: React.FC = () => {
         {result && !isProcessing ? tx(lang, 'ui.resultLive', { n: result.matches.length }) : ''}
       </div>
       {showTop && (
-        <div className="fixed bottom-4 left-4 z-40 flex flex-col gap-2 print:hidden" data-testid="float-nav">
+        <div
+          className={`fixed bottom-4 left-4 z-40 flex flex-col gap-2 print:hidden transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
+            floatAside
+              ? 'opacity-0 translate-y-3 pointer-events-none has-[:focus-visible]:opacity-100 has-[:focus-visible]:translate-y-0 has-[:focus-visible]:pointer-events-auto'
+              : ''
+          }`}
+          data-testid="float-nav"
+          data-aside={floatAside ? 'true' : 'false'}
+        >
           {result && (
             <button
               type="button"
@@ -3196,6 +3236,13 @@ const App: React.FC = () => {
               </div>
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.10 Enterprise (December 2026)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The figures’ axes cite the witnesses’ places</strong>: the two axes of the heatmap and the tracks of the alignment flow are marked by each witness’s chapters (Mark 1–16 across, Matthew 1–28 down) instead of word numbers and percentages; zoomed into the heatmap, by its verses or sections (3:16). A witness cited by lines is marked by its line numbers; only a witness without line breaks keeps word positions or shares. The axis titles and the flow’s keys say what the marks count.</li>
+                  <li>β’s name beside the heatmap now reads downwards, as β runs, and no longer runs over the marks (“10,000”); on phones the similarity key takes a line of its own below α’s name. The help on both axes and on the alignment flow is rewritten in the seven languages.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.9 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

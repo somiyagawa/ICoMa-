@@ -30,65 +30,86 @@ export interface LatestChanges {
 export const LEAD_SEPARATOR: Record<Language, string> = { en: ': ', ja: '：', zh: '：', ko: ': ', de: ': ', la: ': ', it: ': ' };
 
 export const LATEST_CHANGES: LatestChanges = {
-  version: '3.14.10',
+  version: '3.14.11',
   date: {
-    en: 'December 2026',
-    ja: '2026年12月',
-    zh: '2026年12月',
-    ko: '2026년 12월',
-    de: 'Dezember 2026',
-    la: 'mense Decembri 2026',
-    it: 'dicembre 2026',
+    en: 'January 2027',
+    ja: '2027年1月',
+    zh: '2027年1月',
+    ko: '2027년 1월',
+    de: 'Januar 2027',
+    la: 'mense Ianuario 2027',
+    it: 'gennaio 2027',
   },
   items: {
     en: [
       {
-        lead: 'The figures’ axes cite the witnesses’ places',
-        text: 'the two axes of the heatmap and the tracks of the alignment flow are marked by each witness’s chapters (Mark 1–16 across, Matthew 1–28 down) instead of word numbers and percentages; zoomed into the heatmap, by its verses or sections (3:16). A witness cited by lines is marked by its line numbers; only a witness without line breaks keeps word positions or shares. The axis titles and the flow’s keys say what the marks count.',
+        lead: 'The command palette for screen readers and the keyboard',
+        text: 'a screen reader now reads out the highlighted command as ↑ and ↓ move through the list (Page Up and Page Down: eight at a time), names the group it stands in, and says how many commands match what is typed. Tab no longer leaves the search field for the 44 commands, after which the arrow keys had stopped working: the focus stays in the field, also when a command is clicked.',
       },
-      { text: 'β’s name beside the heatmap now reads downwards, as β runs, and no longer runs over the marks (“10,000”); on phones the similarity key takes a line of its own below α’s name. The help on both axes and on the alignment flow is rewritten in the seven languages.' },
+      {
+        lead: 'The floating buttons on phones',
+        text: 'the two round buttons at the bottom left (☰ back to the result toolbar, ↑ back to the top) step aside while the page is scrolled down and come back when it is scrolled up or reaches its end, so that they no longer cover the tabs, the keys of the figures or the match cards being read. Reached with the keyboard, they show themselves. Wide screens are unchanged.',
+      },
     ],
     ja: [
       {
-        lead: '図の軸を証拠文本の箇所で示す',
-        text: 'ヒートマップの両軸とアラインメントフローのトラックに、語番号や割合の代わりに各証拠文本の章を目盛りとして示します（横にマルコ 1〜16 章、縦にマタイ 1〜28 章）。ヒートマップを拡大すると節や段落（3:16）に変わります。行で引用する証拠文本は行番号で、改行のない証拠文本だけが従来どおり語の位置や割合で示されます。軸の題とフローの凡例に、目盛りが何を数えているかを示します。',
+        lead: 'コマンドパレットをスクリーンリーダーとキーボードで使いやすく',
+        text: '↑・↓（Page Up・Page Down では 8 件ずつ）で一覧を移ると、スクリーンリーダーが選ばれたコマンドとそれが属する群の名前を読み上げ、入力に該当するコマンドの数も伝えます。これまでは Tab で入力欄から 44 個のコマンドへ移ってしまい、その後は矢印キーが効かなくなっていましたが、フォーカスは入力欄にとどまり、コマンドをクリックしても入力欄から離れません。',
       },
-      { text: 'ヒートマップの β の名前を β の進む向きに合わせて上から下へ書き、目盛り（「10,000」など）に重ならないようにしました。スマートフォンでは類似度の凡例を α の名前の下の行に置きます。両軸とアラインメントフローのヘルプを 7 言語で書き直しました。' },
+      {
+        lead: 'スマートフォンの浮動ボタン',
+        text: '左下の二つの丸いボタン（☰ 結果のツールバーへ、↑ ページの先頭へ）は、下へスクロールしている間は退き、上へスクロールしたときとページの終わりで戻ります。読んでいるタブ、図の凡例、一致のカードを覆わなくなりました。キーボードで移ると表示されます。広い画面では変わりません。',
+      },
     ],
     zh: [
       {
-        lead: '图的坐标轴以证据文本的出处标注',
-        text: '热力图的两条轴和对齐流的轨道，改以各证据文本的章为刻度（横轴为马可福音 1–16 章，纵轴为马太福音 1–28 章），不再用词序号和百分比；放大热力图时改为节或段（3:16）。按行引用的证据文本以行号标注；只有没有换行的证据文本仍按词的位置或比例标注。轴标题和对齐流的图注说明刻度所计的单位。',
+        lead: '命令面板便于屏幕阅读器和键盘使用',
+        text: '用 ↑ 和 ↓（Page Up 和 Page Down 每次八项）在列表中移动时，屏幕阅读器会读出高亮的命令及其所属的组，并报出与输入相符的命令数。以前按 Tab 会离开输入框进入 44 个命令，之后方向键便失效；现在焦点留在输入框中，点击命令时也是如此。',
       },
-      { text: '热力图中 β 的名称顺着 β 的走向自上而下书写，不再压在刻度（如“10,000”）上；在手机上，相似度图例另起一行，置于 α 的名称下方。两条轴及对齐流的帮助以七种语言重写。' },
+      {
+        lead: '手机上的浮动按钮',
+        text: '左下角的两个圆形按钮（☰ 返回结果工具栏，↑ 返回顶部）在向下滚动时让开，向上滚动或到达页面末尾时重新出现，不再遮住正在阅读的标签页、图例或匹配卡片。用键盘移到它们时会显示。宽屏幕不变。',
+      },
     ],
     ko: [
       {
-        lead: '그림의 축을 증거 텍스트의 위치로 표시',
-        text: '히트맵의 두 축과 정렬 흐름의 트랙에 단어 번호와 백분율 대신 각 증거 텍스트의 장을 눈금으로 표시합니다(가로는 마가복음 1–16장, 세로는 마태복음 1–28장). 히트맵을 확대하면 절이나 단락(3:16)으로 바뀝니다. 행으로 인용하는 증거 텍스트는 행 번호로, 줄바꿈이 없는 증거 텍스트만 전처럼 단어의 자리나 비율로 표시합니다. 축 제목과 흐름의 범례에 눈금이 무엇을 세는지 표시합니다.',
+        lead: '명령 팔레트를 화면 낭독기와 키보드로 쓰기 쉽게',
+        text: '↑·↓(Page Up·Page Down은 여덟 개씩)로 목록을 움직이면 화면 낭독기가 강조된 명령과 그 명령이 속한 그룹의 이름을 읽고, 입력에 맞는 명령의 수를 알려 줍니다. 전에는 Tab을 누르면 입력란을 떠나 44개의 명령으로 옮겨 가 그 뒤로는 화살표 키가 듣지 않았지만, 이제 초점은 입력란에 머물고 명령을 클릭해도 입력란을 떠나지 않습니다.',
       },
-      { text: '히트맵의 β 이름을 β가 나아가는 방향대로 위에서 아래로 쓰고, 눈금(“10,000” 등)과 겹치지 않게 했습니다. 휴대전화에서는 유사도 범례를 α 이름 아래 줄에 둡니다. 두 축과 정렬 흐름의 도움말을 7개 언어로 다시 썼습니다.' },
+      {
+        lead: '휴대전화의 떠 있는 버튼',
+        text: '왼쪽 아래의 두 둥근 버튼(☰ 결과 도구 모음으로, ↑ 맨 위로)이 아래로 스크롤하는 동안 비켜 있다가 위로 스크롤하거나 페이지 끝에 이르면 다시 나타나, 읽고 있는 탭이나 그림의 범례, 일치 카드를 가리지 않습니다. 키보드로 옮겨 가면 나타납니다. 넓은 화면은 그대로입니다.',
+      },
     ],
     de: [
       {
-        lead: 'Die Achsen der Abbildungen zitieren die Stellen der Zeugen',
-        text: 'die beiden Achsen der Wärmekarte und die Spuren des Ausrichtungsflusses sind nach den Kapiteln jedes Zeugen geteilt (waagrecht Markus 1–16, senkrecht Matthäus 1–28) statt nach Wortnummern und Prozenten; in der vergrößerten Wärmekarte nach Versen oder Abschnitten (3:16). Ein Zeuge, der nach Zeilen zitiert wird, ist nach seinen Zeilennummern geteilt; nur ein Zeuge ohne Zeilenumbrüche behält Wortpositionen oder Anteile. Achsentitel und Legenden des Flusses sagen, was die Teilung zählt.',
+        lead: 'Die Befehlspalette für Bildschirmleser und Tastatur',
+        text: 'ein Bildschirmleser liest nun den hervorgehobenen Befehl vor, während ↑ und ↓ (Bild ↑ und Bild ↓: acht auf einmal) durch die Liste gehen, nennt seine Gruppe und sagt, wie viele Befehle zur Eingabe passen. Tab verlässt das Suchfeld nicht mehr zu den 44 Befehlen, nach denen die Pfeiltasten nicht mehr wirkten: der Fokus bleibt im Feld, auch beim Klick auf einen Befehl.',
       },
-      { text: 'Der Name von β neben der Wärmekarte liest sich nun von oben nach unten, wie β läuft, und liegt nicht mehr über den Teilstrichen („10,000“); auf Telefonen steht die Ähnlichkeitslegende in einer eigenen Zeile unter dem Namen von α. Die Hilfe zu beiden Achsen und zum Ausrichtungsfluss ist in den sieben Sprachen neu geschrieben.' },
+      {
+        lead: 'Die schwebenden Knöpfe auf Telefonen',
+        text: 'die beiden runden Knöpfe unten links (☰ zurück zur Ergebnisleiste, ↑ nach oben) weichen aus, solange die Seite nach unten gerollt wird, und kehren zurück, wenn sie nach oben gerollt wird oder ihr Ende erreicht; so verdecken sie nicht mehr die Reiter, die Legenden der Abbildungen oder die Trefferkarten, die man gerade liest. Mit der Tastatur erreicht, zeigen sie sich. Breite Bildschirme bleiben unverändert.',
+      },
     ],
     la: [
       {
-        lead: 'Axes figurarum locos testium citant',
-        text: 'ambo axes picturae caloris et orbitae fluxus capitibus cuiusque testis notantur (transverse Marcus 1–16, recte Matthaeus 1–28), non numeris verborum et partibus centesimis; in pictura caloris amplificata versibus vel sectionibus (3:16). Testis per lineas citatus numeris linearum notatur; solus testis sine lineis loca verborum vel partes servat. Tituli axium et claves fluxus dicunt quid notae numerent.',
+        lead: 'Tabula mandatorum programmatis voce legentibus et claviaturae apta',
+        text: 'programma voce legens (screen reader) nunc mandatum illustratum recitat, dum ↑ et ↓ (Page Up et Page Down: octona) per indicem movent, gregem eius nominat et dicit quot mandata scriptis congruant. Tab campum quaerendi iam non relinquit ad 44 mandata, post quae sagittae non iam agebant: focus in campo manet, etiam mandato presso.',
       },
-      { text: 'Nomen β iuxta picturam caloris nunc desuper deorsum legitur, ut β currit, neque iam notas («10,000») obtegit; in telephonis clavis similitudinis sub nomine α lineam suam habet. Auxilium de ambobus axibus et de fluxu septem linguis rescriptum est.' },
+      {
+        lead: 'Globuli volantes in telephonis',
+        text: 'duo globuli rotundi infra a sinistra (☰ ad instrumenta eventuum, ↑ ad summum) cedunt, dum pagina deorsum volvitur, et redeunt, cum sursum volvitur vel ad finem pervenit, ne iam tabulas, claves figurarum vel schedas congruentiarum quae leguntur obtegant. Claviatura aditi se ostendunt. Lata scrinia non mutantur.',
+      },
     ],
     it: [
       {
-        lead: 'Gli assi delle figure citano i luoghi dei testimoni',
-        text: 'i due assi della mappa di calore e le tracce del flusso di allineamento sono segnati dai capitoli di ciascun testimone (in orizzontale Marco 1–16, in verticale Matteo 1–28) invece che da numeri di parola e percentuali; ingrandendo la mappa di calore, dai versetti o dalle sezioni (3:16). Un testimone citato per righe è segnato dai numeri delle righe; solo un testimone senza a capo conserva le posizioni delle parole o le quote. I titoli degli assi e le legende del flusso dicono che cosa contano le tacche.',
+        lead: 'La tavolozza dei comandi per screen reader e tastiera',
+        text: 'uno screen reader legge ora il comando evidenziato mentre ↑ e ↓ (Pag ↑ e Pag ↓: otto alla volta) percorrono l’elenco, ne nomina il gruppo e dice quanti comandi corrispondono a ciò che si è scritto. Tab non lascia più il campo di ricerca per i 44 comandi, dopo di che i tasti freccia non funzionavano più: il focus resta nel campo, anche quando si fa clic su un comando.',
       },
-      { text: 'Il nome di β accanto alla mappa di calore ora si legge dall’alto in basso, come corre β, e non copre più le tacche («10,000»); sui telefoni la legenda della somiglianza ha una riga sua sotto il nome di α. L’aiuto sui due assi e sul flusso di allineamento è riscritto nelle sette lingue.' },
+      {
+        lead: 'I pulsanti mobili sui telefoni',
+        text: 'i due pulsanti rotondi in basso a sinistra (☰ torna alla barra dei risultati, ↑ torna all’inizio) si scostano mentre si scorre la pagina verso il basso e ritornano quando si scorre verso l’alto o se ne raggiunge la fine, così non coprono più i selettori delle viste, le legende delle figure o le schede delle corrispondenze che si stanno leggendo. Raggiunti con la tastiera, si mostrano. Gli schermi larghi restano invariati.',
+      },
     ],
   },
 };

@@ -20,8 +20,9 @@ the entry's `version` equals `ICOMA_VERSION`.
   and the place drifts from where it was aimed (Mark 16:8 ended above the column); going to a place now jumps and
   settles. Selecting a match far away (gallery, table, figures) and the search's Enter still scroll smoothly: check
   them on the complete Gospels and use the same jump-and-settle if they drift.
-- **Command palette for screen readers**: the input controls a listbox but does not name the highlighted option
-  (`aria-activedescendant`, `role="combobox"`), so ↑ ↓ are silent; the group headings are not grouped (`role="group"`).
+- **Command palette, after 3.14.11** (a combobox with named groups and a spoken count): opened from the keyboard, the
+  field draws the heavy blue focus outline (the global `:focus-visible`), like the dialogs below; the footer names ↑↓ and
+  ↵ but not Page Up / Page Down.
 - **Search**: prepare the folded word forms of long texts in idle time, so the first query on
   a 100,000-word witness does not wait. (Exact form and one witness only: 3.13.5; normalised as
   collated, which without profiles is also the middle way: 3.13.6.) Still open: the options in the
@@ -117,7 +118,6 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - The AI panel's notice for texts that need entering (`ai.needTexts`) still says “source and target texts”
   (ja 底本・対校本): use α and β as elsewhere. The AI analysis is marked as older only after a new collation
   (3.14.1), not when the texts are edited without collating.
-- On phones the floating “↑” (back to top) covers the start of the AI panel's option labels while scrolling past them.
 - AI panel: the tab “Comparative View” is English in every language; the result cards show the categories'
   English labels (`INTERTEXTUALITY_CATEGORIES`) beside localised help; the per-passage AI commentary
   (`AICommentary`) has no help topic of its own.
@@ -152,15 +152,19 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
   thins chapters by a round step, so a short chapter 1 can be left out (“2, 4, 6 …” on a phone); a mark could be
   added at the start of the axis in a lighter weight. The flow is not zoomable: at 390 px Matthew is marked every
   fifth chapter, which is enough for orientation, but a strip of the flow cannot be enlarged.
-- On phones the floating “≡” and “↑” buttons cover the similarity legend at the bottom left of the cluster view
-  (and of other figures); give the figures' legends a margin there or move the buttons while a figure is in view.
+- **Floating buttons, after 3.14.11** (aside on phones while scrolling down): when the reader stops after scrolling up
+  they are back over the bottom left (the cluster view's key, the last card in view). On wide screens they stand at
+  16–56 px and cover the left border and padding of the synopsis cards and the views (about 10 px at 1440 px): give the
+  main column a left margin of 64 px from `lg`, or move them into the margin where there is one.
+- **Summary tiles on phones**: at 390 px the tiles (Mean similarity, Reuse coverage …) stack in one column but keep the
+  vertical rule at the right of each tile, which now stands beside nothing (screenshot of 3.14.11); drop the rule when
+  the tiles stack.
 - Tooltips of the figures that are not drawn per match (density landscape, dispersion strips at many matches,
   histogram bars) give no places; where a tooltip names one match, cite it as the cards do (3.14.4 did so for
   every figure whose elements carry a match).
 - Other lists with fixed columns on phones: check the unique-material view and the History panel with the r15 scan
   (`e2e/ui_r15_findings_phone.py`, `INSIDE`). (The match table is cards on phones since 3.14.7.)
-- **Match cards (3.14.7)**: on phones the floating “≡” and “↑” cover the bottom left of the card list (the α place
-  of the last card in view) until the page is scrolled on; the order chosen with *Sort by* is not remembered between
+- **Match cards (3.14.7)**: the order chosen with *Sort by* is not remembered between
   collations (nor is the table's); the cards' order and the gallery's sort menu (which sets #) are two settings, which
   the help explains but the screen does not.
 - Run the overflow scan (every view × seven languages × five sizes) as an `e2e/` test instead of
@@ -210,6 +214,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.11 (2027-01-01): the command palette a combobox for screen readers (the highlighted command its active descendant,
+  read out by ↑ ↓ and Page Up / Page Down; named groups; the number found said in seven languages); its 44 options no
+  longer tab stops, Tab kept in the field (it left for the options, after which the arrows did nothing); on phones the
+  floating ☰ and ↑ step aside while scrolling down and come back when scrolling up or at the end
+  (`e2e/ui_r36_palette_combobox_float_nav.py`, 42 checks); r31 reads the newest entry's month.
 - 3.14.10 (2026-12-31): the figures' position axes in the witnesses' places — the heatmap's axes and the alignment flow's
   tracks marked by chapters (Mark 1–16, Matthew 1–28), by verses or sections when zoomed in, by lines, and by word
   positions or shares only without line breaks (`services/placeTicks.ts`); β's title reads downwards clear of the

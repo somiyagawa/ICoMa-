@@ -46,9 +46,17 @@ function score(query: string, text: string): number {
   return i === q.length ? s : -1;
 }
 
+/** Options moved by Page Up / Page Down. */
+const PAGE = 8;
+
 /**
  * Every action in one searchable list (⌘K / Ctrl+K, or ?): run, examples, presets,
  * views, exports, history, language … with their keyboard shortcuts.
+ *
+ * For screen readers the input is a combobox whose list is always open (WAI-ARIA 1.2): the highlighted
+ * command is its active descendant, so ↑ ↓ read it out while the focus stays in the input; the groups of the
+ * unfiltered list are named groups; the number of commands found is said after typing. The options are not
+ * tab stops, and Tab stays in the input (the palette's only control).
  */
 const CommandPalette: React.FC<{
   lang: Language;
@@ -80,6 +88,18 @@ const CommandPalette: React.FC<{
     list.current?.querySelector(`[data-idx="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
+  // The number of commands found, said once typing pauses (not on every key)
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!q.trim()) {
+      setSaid('');
+      return;
+    }
+    const n = shown.length;
+    const id = window.setTimeout(() => setSaid(n === 0 ? tx(lang, 'cmd.none') : n === 1 ? tx(lang, 'cmd.count1') : tx(lang, 'cmd.count', { n })), 450);
+    return () => window.clearTimeout(id);
+  }, [q, shown.length, lang]);
+
   const run = (c: Command | undefined) => {
     if (!c) return;
     onClose();
@@ -87,7 +107,45 @@ const CommandPalette: React.FC<{
     requestAnimationFrame(() => c.run());
   };
 
-  let lastGroup = '';
+  // Without a query the commands stand in their groups (consecutive runs of one group), each a named group
+  const grouped = !q.trim();
+  const runs: { group: string; items: { c: Command; i: number }[] }[] = [];
+  shown.forEach((c, i) => {
+    const last = runs[runs.length - 1];
+    if (grouped && last && last.group === c.group) last.items.push({ c, i });
+    else runs.push({ group: c.group, items: [{ c, i }] });
+  });
+  const optionId = (i: number) => `command-opt-${i}`;
+  const active = shown[sel] ? optionId(sel) : undefined;
+
+  const option = (c: Command, i: number) => (
+    <button
+      key={c.id}
+      type="button"
+      role="option"
+      id={optionId(i)}
+      tabIndex={-1}
+      aria-selected={i === sel}
+      data-idx={i}
+      data-cmd={c.id}
+      onMouseMove={() => setSel(i)}
+      onMouseDown={e => e.preventDefault() /* the focus stays in the input */}
+      onClick={() => run(c)}
+      className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[0.84375rem] ${i === sel ? 'bg-academic-blue text-white' : 'text-academic-blue'}`}
+    >
+      <span className="truncate">
+        {!grouped && <span className={`text-[0.71875rem] mr-1.5 ${i === sel ? 'text-white/70' : 'text-gray-500'}`}>{c.group} ›</span>}
+        {c.label}
+      </span>
+      {c.detail && (
+        <span className={`shrink-0 max-w-[45%] truncate text-[0.71875rem] font-mono tabular-nums ${i === sel ? 'text-white/90' : 'text-slate-600'}`} data-testid="command-detail">
+          {c.detail}
+        </span>
+      )}
+      {c.keys && <kbd className={`shrink-0 text-[0.71875rem] font-mono rounded px-1.5 border ${i === sel ? 'border-white/40 text-white/90' : 'border-gray-200 text-gray-500'}`}>{c.keys}</kbd>}
+    </button>
+  );
+
   return (
     <div className="fixed inset-0 z-[90] bg-slate-900/40 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] px-3" onMouseDown={onClose} data-testid="command-palette">
       <div
@@ -106,12 +164,15 @@ const CommandPalette: React.FC<{
             value={q}
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => {
-              if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown' || e.key === 'PageDown') {
                 e.preventDefault();
-                setSel(s => Math.min(shown.length - 1, s + 1));
-              } else if (e.key === 'ArrowUp') {
+                setSel(s => Math.max(0, Math.min(shown.length - 1, s + (e.key === 'PageDown' ? PAGE : 1))));
+              } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
                 e.preventDefault();
-                setSel(s => Math.max(0, s - 1));
+                setSel(s => Math.max(0, s - (e.key === 'PageUp' ? PAGE : 1)));
+              } else if (e.key === 'Tab') {
+                // the palette's only control: Tab does not leave it for the page behind or step into the list
+                e.preventDefault();
               } else if (e.key === 'Enter') {
                 e.preventDefault();
                 run(shown[sel]);
@@ -123,46 +184,39 @@ const CommandPalette: React.FC<{
             placeholder={tx(lang, dynamic ? 'cmd.placeholderPlace' : 'cmd.placeholder')}
             className="flex-1 py-3 text-sm outline-none bg-transparent"
             data-testid="command-input"
+            role="combobox"
+            aria-expanded="true"
+            aria-haspopup="listbox"
+            aria-autocomplete="list"
             aria-controls="command-list"
+            aria-activedescendant={active}
+            aria-label={tx(lang, 'cmd.title')}
             aria-describedby={extra?.note ? 'command-note' : undefined}
+            autoComplete="off"
+            spellCheck={false}
           />
           <kbd className="text-[0.6875rem] font-mono text-gray-500 border border-gray-200 rounded px-1">Esc</kbd>
         </div>
         <div id="command-note" role="status" className={extra?.note ? 'px-3 py-1.5 border-b border-gray-100 text-xs text-slate-700 bg-amber-50' : 'sr-only'} data-testid="command-note">
           {extra?.note ?? ''}
         </div>
-        <div ref={list} id="command-list" role="listbox" aria-label={tx(lang, 'cmd.title')} className="max-h-[52vh] overflow-auto py-1">
-          {shown.length === 0 && !extra?.note && <div className="px-4 py-6 text-center text-xs text-gray-500">{tx(lang, 'cmd.none')}</div>}
-          {shown.map((c, i) => {
-            const head = !q.trim() && c.group !== lastGroup ? c.group : null;
-            lastGroup = c.group;
-            return (
-              <React.Fragment key={c.id}>
-                {head && <div className="px-3 pt-2 pb-0.5 text-[0.6875rem] font-bold uppercase tracking-widest text-gray-500">{head}</div>}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={i === sel}
-                  data-idx={i}
-                  data-cmd={c.id}
-                  onMouseMove={() => setSel(i)}
-                  onClick={() => run(c)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[0.84375rem] ${i === sel ? 'bg-academic-blue text-white' : 'text-academic-blue'}`}
-                >
-                  <span className="truncate">
-                    {q.trim() && <span className={`text-[0.71875rem] mr-1.5 ${i === sel ? 'text-white/70' : 'text-gray-500'}`}>{c.group} ›</span>}
-                    {c.label}
-                  </span>
-                  {c.detail && (
-                    <span className={`shrink-0 max-w-[45%] truncate text-[0.71875rem] font-mono tabular-nums ${i === sel ? 'text-white/90' : 'text-slate-600'}`} data-testid="command-detail">
-                      {c.detail}
-                    </span>
-                  )}
-                  {c.keys && <kbd className={`shrink-0 text-[0.71875rem] font-mono rounded px-1.5 border ${i === sel ? 'border-white/40 text-white/90' : 'border-gray-200 text-gray-500'}`}>{c.keys}</kbd>}
-                </button>
-              </React.Fragment>
-            );
-          })}
+        <div role="status" className="sr-only" data-testid="command-count">
+          {said}
+        </div>
+        {shown.length === 0 && !extra?.note && <div className="px-4 py-6 text-center text-xs text-gray-500" data-testid="command-none">{tx(lang, 'cmd.none')}</div>}
+        <div ref={list} id="command-list" role="listbox" aria-label={tx(lang, 'cmd.title')} className={shown.length ? 'max-h-[52vh] overflow-auto py-1' : ''}>
+          {runs.map((r, k) =>
+            grouped ? (
+              <div key={`g${k}`} role="group" aria-labelledby={`command-grp-${k}`} data-testid="command-group">
+                <div id={`command-grp-${k}`} aria-hidden="true" className="px-3 pt-2 pb-0.5 text-[0.6875rem] font-bold uppercase tracking-widest text-gray-500">
+                  {r.group}
+                </div>
+                {r.items.map(({ c, i }) => option(c, i))}
+              </div>
+            ) : (
+              <React.Fragment key={`r${k}`}>{r.items.map(({ c, i }) => option(c, i))}</React.Fragment>
+            ),
+          )}
         </div>
         <div className="px-3 py-1.5 border-t border-gray-100 text-[0.71875rem] text-gray-500 flex flex-wrap gap-x-3">
           <span>↑↓ {tx(lang, 'cmd.move')}</span>

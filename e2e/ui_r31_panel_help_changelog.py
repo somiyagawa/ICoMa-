@@ -39,6 +39,9 @@ def _latest(lang):
 
 
 LATEST = {lg: _latest(lg) for lg in ('en', 'ja', 'zh', 'ko', 'de', 'la', 'it')}
+# its month in each language ("December 2026", "2027年1月" …), also read from the entry
+_DATES = open(os.path.join(HERE, '..', 'services', 'changelogLatest.ts'), encoding='utf-8').read().split('date: {', 1)[1].split('},', 1)[0]
+DATES = dict(re.findall(r"\b(en|ja|zh|ko|de|la|it): '([^']*)'", _DATES))
 _VERSIONS = re.findall(r'^## \[([\d.]+)\]', open(os.path.join(HERE, '..', 'CHANGELOG.md'), encoding='utf-8').read(), re.M)
 PREV = _VERSIONS[1] if _VERSIONS and _VERSIONS[0] == VERSION else None
 
@@ -257,7 +260,7 @@ def main():
                   latest: latest ? latest.textContent : '', note: !!d.querySelector('[data-testid=changelog-earlier-note]'),
                   earlierLang: earlier && earlier.getAttribute('lang'), earlierFirst: earlier && earlier.querySelector('h3').textContent.trim(),
                   title: document.getElementById(d.getAttribute('aria-labelledby')).textContent.trim()}; }""")
-        check('changelog_latest_is_current_version', c['first'] == f'v{VERSION} Enterprise (December 2026)', c['first'])
+        check('changelog_latest_is_current_version', c['first'] == f"v{VERSION} Enterprise ({DATES['en']})", c['first'])
         check('changelog_latest_english', c['items'] == LATEST['en'][1] and LATEST['en'][0] in c['latest'] and not c['note'] and c['earlierLang'] is None, c)
         check('changelog_earlier_follow', PREV is not None and (c['earlierFirst'] or '').startswith(f'v{PREV} '), {'earlier': c['earlierFirst'], 'prev': PREV})
         pg.keyboard.press('Escape')
@@ -302,7 +305,7 @@ def main():
                       note: note && note.textContent.trim(), earlierLang: earlier.getAttribute('lang'),
                       title: document.getElementById(d.getAttribute('aria-labelledby')).textContent.trim(),
                       close: d.querySelector('[data-testid=changelog-close]').getAttribute('aria-label'), footer: document.querySelector('[data-testid=changelog-open]').textContent.trim()}; }""")
-            res['changelog'] = (c['first'] == f"v{VERSION} Enterprise ({exp['date']})" and LATEST[lang][0] in c['latest'] and c['items'] == LATEST[lang][1]
+            res['changelog'] = (c['first'] == f"v{VERSION} Enterprise ({DATES[lang]})" and LATEST[lang][0] in c['latest'] and c['items'] == LATEST[lang][1]
                                 and c['note'] == exp['note'] and c['earlierLang'] == (None if lang == 'en' else 'en')
                                 and c['title'] == exp['title'] and c['close'] == exp['close'] and exp['title'] in c['footer'])
             if not res['changelog']:
