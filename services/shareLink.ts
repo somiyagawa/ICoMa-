@@ -23,6 +23,8 @@ export interface SharedState {
   r?: Reviews;
   /** 1: the spans of the review count tokens without the reference labels of the witnesses. */
   x?: 1;
+  /** 1: … and without the paragraph marks ○ at the start or end of lines (3.14.12). */
+  o?: 1;
   /** The texts are those of this long example, fetched from ICoMa when the link is opened: the link
    *  carries no text then (`a` and `b` are empty). */
   e?: string;
@@ -119,6 +121,7 @@ export function decodeShare(param: string): SharedState | null {
       c: o.c && typeof o.c === 'object' ? (o.c as Partial<AnalysisConfig>) : undefined,
       r: cleanReviews(o.r),
       ...(o.x === 1 ? { x: 1 as const } : {}),
+      ...(o.o === 1 ? { o: 1 as const } : {}),
     };
   } catch {
     return null;

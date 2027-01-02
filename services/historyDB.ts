@@ -26,6 +26,9 @@ export interface HistorySession {
   reviews?: Reviews;
   /** The review counts tokens without the reference labels of the witnesses (since 3.10). */
   reviewsLabelFree?: boolean;
+  /** … and without the paragraph marks ○ at the start or end of lines (since 3.14.12; only where the
+   *  witnesses have such marks). */
+  reviewsMarkFree?: boolean;
   /** Saved by the reader (Save), not after every collation: its result is never given up (3.13.1). */
   kept?: boolean;
   /** The result was given up to keep the history small; loading collates again (3.13.1). */
@@ -201,6 +204,7 @@ export function withoutResult(s: HistorySession): HistorySession {
     summary: s.summary ?? { matches: r.matches.length, meanSimilarity: r.stats.meanSimilarity, tokensA: r.tokensA.length, tokensB: r.tokensB.length },
     // a review counts tokens as the collation it was made on did: keep how that was
     ...(s.reviews && r.stats.engine?.labels ? { reviewsLabelFree: true } : {}),
+    ...(s.reviews && r.stats.engine?.marks ? { reviewsMarkFree: true } : {}),
     resultDropped: true,
   };
 }

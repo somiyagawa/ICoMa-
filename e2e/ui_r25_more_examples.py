@@ -120,7 +120,7 @@ with sync_playwright() as p:
         pick(pg, 'chinese_union')
         collate(pg)
         pills = [pg.locator('[data-testid=tokens-a]').inner_text(), pg.locator('[data-testid=tokens-b]').inner_text()]
-        check('chinese_counts', pills == ['α 11,597', 'β 17,707'], pills)
+        check('chinese_counts', pills == ['α 11,512', 'β 17,707'], pills)
         pg.locator('[data-testid=sia-learned-toggle]').click()
         pg.wait_for_timeout(300)
         learned = pg.locator('[data-testid=sia-learned]').inner_text()

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { AnalysisConfig, AnalysisResult, Match } from './types';
 import { runCollation, CollationProgress, classifyRunError, type RunErrorKind } from './services/collationClient';
-import { tokenize } from './services/collationEngine';
+import { paragraphMarkMask, tokenize } from './services/collationEngine';
 import { Language, LANGUAGES, t } from './services/i18n';
 import Heatmap from './components/Heatmap';
 import NetworkGraph from './components/NetworkGraph';
@@ -52,7 +52,7 @@ import { LangContext, LANG_KEY, initialLanguage, useLang, useTx } from './servic
 import { setChartLang } from './components/chartTheme';
 import { buildRefIndex, labelTokenMask } from './services/refs';
 import { buildMatchFilter, looksLikePlace, type MatchFilter } from './services/matchFilter';
-import { countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
+import { carryReviews, countReviews, loadReviews, matchKey, passesReview, remapReviews, reviewStoreKey, saveReviews, unionMask, VERDICT_STYLE, type Review, type ReviewFilter, type Reviews, type Verdict } from './services/review';
 import { WorkspaceProvider, type Workspace } from './services/workspace';
 import { ownName, witnessName } from './services/witnessName';
 import { useToasts, ToastStack } from './components/Toasts';
@@ -944,7 +944,9 @@ const App: React.FC = () => {
         ...(result.tokensA.length + result.tokensB.length > HISTORY_FULL_LIMIT
           ? { summary: { matches: result.matches.length, meanSimilarity: result.stats.meanSimilarity, tokensA: result.tokensA.length, tokensB: result.tokensB.length } }
           : { result: compactForHistory(result) }),
-        ...(Object.keys(reviews).length ? { reviews, ...(result.stats.engine?.labels ? { reviewsLabelFree: true } : {}) } : {}),
+        ...(Object.keys(reviews).length
+          ? { reviews, ...(result.stats.engine?.labels ? { reviewsLabelFree: true } : {}), ...(result.stats.engine?.marks ? { reviewsMarkFree: true } : {}) }
+          : {}),
       });
       notify(t(lang, 'Session saved to history'), { label: t(lang, 'History'), run: () => setIsHistoryOpen(true) });
     } catch (err) {
@@ -957,7 +959,8 @@ const App: React.FC = () => {
     if (session.reviews && Object.keys(session.reviews).length) {
       // the review counts tokens as the collation it was made on did
       const labelFree = session.result ? !!session.result.stats.engine?.labels : !!session.reviewsLabelFree;
-      saveReviews(reviewStoreKey(session.sourceText, session.targetText, labelFree), session.reviews);
+      const markFree = session.result ? !!session.result.stats.engine?.marks : !!session.reviewsMarkFree;
+      saveReviews(reviewStoreKey(session.sourceText, session.targetText, labelFree, markFree), session.reviews);
     }
     reviewHashRef.current = null; // load the reviews of the restored pair
     setAiHold(false);
@@ -1039,11 +1042,46 @@ const App: React.FC = () => {
     // Reviews are keyed by token positions: those of results that leave the reference labels
     // out are kept apart from those that count the labels as words.
     const labels = result.stats.engine?.labels;
-    const h = reviewStoreKey(a, b, !!labels);
+    // … and those that leave the paragraph marks ○ at line edges out (3.14.12) from those that counted them
+    const marks = result.stats.engine?.marks;
+    const h = reviewStoreKey(a, b, !!labels, !!marks);
     if (h !== reviewHashRef.current) {
       reviewHashRef.current = h;
       let loaded = loadReviews(h);
-      if (Object.keys(loaded).length === 0) {
+      if (Object.keys(loaded).length === 0 && marks) {
+        // Nothing reviewed without the marks yet: carry over what was reviewed while ICoMa (≤ 3.14.11)
+        // counted them as words, in this way of counting the labels or the other, or without the marks
+        // in the other way of counting the labels.
+        try {
+          const cfg = latestConfig.current;
+          const side = (text: string, engineTokens: number) => {
+            const nfc = text.normalize('NFC');
+            const all = tokenize(text, cfg.scriptMode, cfg.normalize, { keepMarks: true });
+            const lab = labelTokenMask(nfc, all);
+            const mk = paragraphMarkMask(nfc, all);
+            const count = (m: Uint8Array | null) => (m ? m.reduce((n, v) => n + v, 0) : 0);
+            const out = (withLabels: boolean, withMarks: boolean) => unionMask(withLabels ? null : lab, withMarks ? null : mk);
+            // only where the present tokens are found exactly as the engine made them
+            const ok = all.length - count(out(!labels, false)) === engineTokens;
+            return { out, ok };
+          };
+          const sa = side(a, result.tokensA.length);
+          const sb = side(b, result.tokensB.length);
+          if (sa.ok && sb.ok) {
+            const toA = sa.out(!labels, false);
+            const toB = sb.out(!labels, false);
+            for (const [labelFree, markFree] of [[!!labels, false], [!labels, true], [!labels, false]] as const) {
+              const stored = loadReviews(reviewStoreKey(a, b, labelFree, markFree));
+              if (!Object.keys(stored).length) continue;
+              loaded = carryReviews(stored, sa.out(!labelFree, !markFree), sb.out(!labelFree, !markFree), toA, toB);
+              if (Object.keys(loaded).length) break;
+            }
+          }
+        } catch {
+          /* the reviews stay where they are */
+        }
+      }
+      if (Object.keys(loaded).length === 0 && !marks) {
         // Nothing reviewed in this way of counting yet: carry over what was reviewed in the
         // other (ICoMa ≤ 3.9 counted the labels; so does "collate labels as text").
         const other = loadReviews(reviewStoreKey(a, b, !labels));
@@ -1293,7 +1331,7 @@ const App: React.FC = () => {
       setEditFull({ A: false, B: false });
       if (s.config) setConfig(prev => sanitizeConfig(prev, s.config));
       if (s.reviews && Object.keys(s.reviews).length) {
-        saveReviews(reviewStoreKey(s.witnessA.text, s.witnessB.text, !!s.reviewsLabelFree), s.reviews);
+        saveReviews(reviewStoreKey(s.witnessA.text, s.witnessB.text, !!s.reviewsLabelFree, !!s.reviewsMarkFree), s.reviews);
         reviewHashRef.current = null; // reload them when the collation has run
       }
       setActiveExampleKey(null);
@@ -1359,7 +1397,7 @@ const App: React.FC = () => {
       }
       setEditFull({ A: false, B: false });
       if (st.r) {
-        saveReviews(reviewStoreKey(st.a, st.b, st.x === 1), st.r);
+        saveReviews(reviewStoreKey(st.a, st.b, st.x === 1, st.o === 1), st.r);
         reviewHashRef.current = null; // load them when the collation has run
       }
       setActiveExampleKey(null);
@@ -1461,7 +1499,9 @@ const App: React.FC = () => {
     if (!isExample && sourceText.length + targetText.length > SHARE_TEXT_MAX) return tooLong(sourceText.length + targetText.length);
     // the review belongs in the link only while it is that of these very texts
     const labelFree = !!result?.stats.engine?.labels;
-    const mine = reviewHashRef.current !== null && reviewHashRef.current === reviewStoreKey(sourceText, targetText, labelFree) && Object.keys(reviews).length > 0;
+    const markFree = !!result?.stats.engine?.marks;
+    const mine =
+      reviewHashRef.current !== null && reviewHashRef.current === reviewStoreKey(sourceText, targetText, labelFree, markFree) && Object.keys(reviews).length > 0;
     // the texts of a long example need not travel: the link names the example
     const example = longExample && sourceText === longExample.a && targetText === longExample.b ? longExample.id : null;
     const url = shareUrl({
@@ -1471,7 +1511,7 @@ const App: React.FC = () => {
       an: witnessAlphaName,
       bn: witnessBetaName,
       c: config,
-      ...(mine ? { r: reviews, ...(labelFree ? { x: 1 as const } : {}) } : {}),
+      ...(mine ? { r: reviews, ...(labelFree ? { x: 1 as const } : {}), ...(markFree ? { o: 1 as const } : {}) } : {}),
     });
     if (url.length > SHARE_MAX) return tooLong(url.length);
     return { ok: true, url, text: tx(lang, url.length > SHARE_LONG ? 'share.long' : 'share.copied', { n: fmtInt(lang, url.length) }) };
@@ -2712,6 +2752,18 @@ const App: React.FC = () => {
               );
             })()}
 
+            {result.stats.engine?.marks && (
+              // Paragraph marks ○ at the start or end of lines: punctuation, not words (3.14.12)
+              <div className="-mt-3 px-4 py-2 rounded-md border border-slate-200 bg-slate-50/80 text-[0.78125rem] leading-relaxed text-slate-700 font-sans flex gap-2.5" role="note" data-testid="marks-note">
+                <span className="shrink-0 mt-0.5 w-4 h-4 rounded bg-slate-300/70 text-slate-800 text-[0.6875rem] font-bold flex items-center justify-center" aria-hidden="true">
+                  ○
+                </span>
+                <div className="min-w-0">
+                  {tx(lang, 'marks.note', { a: fmtInt(lang, result.stats.engine.marks.a), b: fmtInt(lang, result.stats.engine.marks.b) })}
+                </div>
+              </div>
+            )}
+
             {/* Sticky Workspace Toolbar: View Switcher + Filter Bar + Match Stepper */}
             <div ref={toolbarAnchorRef} aria-hidden="true" className="h-0 -mt-6" />
             <div data-testid="result-toolbar" className="md:sticky md:top-2 z-30 bg-white/95 backdrop-blur-md px-3 sm:px-4 py-3 rounded-md border border-gray-200 shadow-md flex flex-col gap-2.5 scroll-mt-2">
@@ -3236,6 +3288,13 @@ const App: React.FC = () => {
               </div>
               {/* the earlier versions, in English (marked as such for screen readers in the other languages) */}
               <div lang={lang === 'en' ? undefined : 'en'} className="space-y-6" data-testid="changelog-earlier">
+              <div>
+                <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.11 Enterprise (January 2027)</h3>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>The command palette for screen readers and the keyboard</strong>: a screen reader now reads out the highlighted command as ↑ and ↓ move through the list (Page Up and Page Down: eight at a time), names the group it stands in, and says how many commands match what is typed. Tab no longer leaves the search field for the 44 commands, after which the arrow keys had stopped working: the focus stays in the field, also when a command is clicked.</li>
+                  <li><strong>The floating buttons on phones</strong>: the two round buttons at the bottom left (☰ back to the result toolbar, ↑ back to the top) step aside while the page is scrolled down and come back when it is scrolled up or reaches its end, so that they no longer cover the tabs, the keys of the figures or the match cards being read. Reached with the keyboard, they show themselves. Wide screens are unchanged.</li>
+                </ul>
+              </div>
               <div>
                 <h3 className="font-bold text-academic-blue text-base border-b border-gray-100 pb-2 mb-2">v3.14.10 Enterprise (December 2026)</h3>
                 <ul className="list-disc pl-5 space-y-1">

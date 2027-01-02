@@ -105,7 +105,7 @@ export const LONG_EXAMPLES: readonly LongExampleMeta[] = [
     label: 'Chinese Bibles (Mark: Wenli & Mandarin Union Version, complete)',
     alphaName: 'Mark, Wenli Union (文理和合)',
     betaName: 'Mark, Mandarin Union (官話和合)',
-    words: [11597, 17707],
+    words: [11512, 17707],
     unit: 'chars',
     verses: [678, 678],
     license: 'Public domain',

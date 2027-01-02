@@ -244,6 +244,8 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
         // the review of every match (not only those in scope), so that re-opening the package restores it
         // `labels: excluded` — the positions count tokens without the line-initial reference labels
         const labelFree = !!m.result.stats.engine?.labels;
+        // `marks: excluded` (3.14.12) — nor the paragraph marks ○ at the start or end of lines
+        const markFree = !!m.result.stats.engine?.marks;
         put(
           'review.json',
           strToU8(
@@ -251,8 +253,11 @@ export async function produce(format: ExportFormat, ctx: ExportContext): Promise
               {
                 format: 'icoma-review',
                 version: 1,
-                key: `alphaStart+alphaLength:betaStart+betaLength (0-based tokens${labelFree ? '; the reference labels at the start of lines are not tokens' : ''})`,
+                key: `alphaStart+alphaLength:betaStart+betaLength (0-based tokens${labelFree ? '; the reference labels at the start of lines are not tokens' : ''}${
+                  markFree ? '; the paragraph marks ○ at the start or end of lines are not tokens' : ''
+                })`,
                 ...(labelFree ? { labels: 'excluded' } : {}),
+                ...(markFree ? { marks: 'excluded' } : {}),
                 reviews: m.reviews,
               },
               null,

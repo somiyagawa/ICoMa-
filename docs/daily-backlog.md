@@ -12,6 +12,20 @@ the entry's `version` equals `ICOMA_VERSION`.
 
 ## Open
 
+### The author's answers of 2027-01-01, still to be applied (decision form, status “answered”)
+Apply one or two a run, then mark the item “applied” in the form with what was done.
+- **Palette, the β parallel of a place** (`icoma-20261229-01`): add a third command “Go to α 1:4 and its β parallel in
+  the reader” (only where a match overlaps α's place; β's column to the β side of the strongest such match), keeping
+  the two commands of 3.14.8 as they are; the help on the reader in seven languages. (A Tuesday item.)
+- **The apparatus as printed editions set it** (`icoma-20261230-02`): a switch in the synopsis panel between “one entry
+  a line” (default, as now) and the layout of an edition (the verse once, entries separated by “|”, verses by “‖”) for
+  *Copy apparatus*, *Download .txt* and the package's `data/apparatus.txt`. (A Wednesday item.)
+- **The three remaining figures in places** (`icoma-20261231-01`): the witness dispersion with a row of chapter marks per
+  track (above α, below β), the circos ring marked by chapters, the density landscape's α and β axes by chapters (verses,
+  lines; shares only without line breaks), with `placeTicks`; the coverage stays in the dispersion's figures. (A
+  Thursday item.)
+- The raised numeral of a lemma repeated in its verse (`et²`) stays as it is (`icoma-20261230-01`, applied 2027-01-02).
+
 ### Reading and finding
 - **Places in the reader** (going to a place from the palette: 3.14.8): a small table of contents of the labels of
   each witness beside the reader. The reader's own search box still goes to verse labels only (not to lines, word
@@ -78,10 +92,12 @@ the entry's `version` equals `ICOMA_VERSION`.
   re-record it when the interface changes visibly. The capture and assembly scripts are not in the repository yet
   (Playwright screenshots + ffmpeg; narration by ElevenLabs per chapter). The translated captions have not been
   read by a native speaker of each language.
+- **Paragraph marks, after 3.14.12** (○ at line edges is punctuation): the reader shows words only, so it shows
+  neither 、。 nor these marks nor the paragraphs they mark; a light rendering of the punctuation between the words
+  (greyed, not selectable as a word) would let a reader see the text as written. Other marks used so — ◯ (U+25EF),
+  〇 used as a mark at the end of a verse — are still characters; look for them in new Chinese and Japanese examples.
 - **Japanese pair**: every character is a token, so learned pairs mix spelling (學 ~ 学) with endings (ふ ~ た);
   a morphological segmentation would be closer to words, at the cost of a dependency.
-- **Wenli Union text** carries ○ paragraph marks from its source (Wikisource), counted as tokens; consider
-  treating ○ (U+25CB) as punctuation in CJK texts.
 - **Examples with a recommended setting**: the Latin Vulgate pair is best read with Latin u/v · i/j; a button
   “apply the suggested normalisation” beside the note would save a step.
 The complete texts are built by `scripts/examples/build_long_examples.py` from openly licensed
@@ -105,8 +121,6 @@ and `e2e/unit_services.ts` keep the menu's figures and the files in step.
 - **History, a lighter list**: since 3.13.1 the list reads every session's texts (not results beyond the
   budget). Entries in a store of their own would spare even that, but need a new database version; a tab
   still open with an older version would block the upgrade (handle `blocked`/`blocking` first).
-- `e2e/__pycache__/icoma_helpers.cpython-313.pyc` is tracked by git and changes whenever the tests run;
-  run the tests with `PYTHONDONTWRITEBYTECODE=1`, or remove it from the repository and ignore `__pycache__/`.
 
 ### Help texts written before SIA
 - Still n-gram-centred: *Similarity threshold*, *N-size*, *Unique N-grams* (shown for the window methods
@@ -214,6 +228,11 @@ sets and the commentary set; `docs/SIA.md`, section 7) and passes the engine che
   the hover cross-links to the words inside matched passages (less noise in long texts).
 
 ## Done
+- 3.14.12 (2027-01-02): the author's answer of 2027-01-01 — the paragraph mark ○ at the start or end of a line is
+  punctuation in Chinese and Japanese texts (a ○ inside a line or beside a numeral stays a character); the Chinese
+  example's α 11,597 → 11,512; a note above the results and a row in the reports; reviews of the earlier count carried
+  over (key `~O`, `carryReviews`), History, package and link flagged; the `.pyc` of the tests untracked
+  (`e2e/ui_r37_paragraph_marks.py`, 24 checks; unit 179).
 - 3.14.11 (2027-01-01): the command palette a combobox for screen readers (the highlighted command its active descendant,
   read out by ↑ ↓ and Page Up / Page Down; named groups; the number found said in seven languages); its 44 options no
   longer tab stops, Tab kept in the field (it left for the options, after which the arrows did nothing); on phones the

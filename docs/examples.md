@@ -19,10 +19,10 @@ Every line of both witnesses opens with its reference (`1:1 …`). ICoMa reads s
 | Syriac Gospels | Mark, Peshitta | Matthew, Peshitta | 9,490 + 15,071 | 677 + 1,071 | Public domain |
 | Latin Vulgate | John, Sistine Vulgate (1590) | John, Clementine Vulgate (1592) | 14,119 + 14,092 | 880 + 879 | Public domain |
 | French Bibles | John, Geneva (1669) | John, Martin (1744) | 18,632 + 19,111 | 879 + 879 | Public domain |
-| Chinese Bibles | Mark, Wenli Union (文理和合) | Mark, Mandarin Union (官話和合) | 11,597 + 17,707 characters | 678 + 678 | Public domain |
+| Chinese Bibles | Mark, Wenli Union (文理和合) | Mark, Mandarin Union (官話和合) | 11,512 + 17,707 characters | 678 + 678 | Public domain |
 | Japanese Bibles | Mark, Taishō (文語訳 1917) | Mark, Colloquial (口語訳 1954) | 24,191 + 31,800 characters | 678 + 678 | Public domain |
 
-Words are counted as separated by spaces; the Chinese and Japanese texts in characters, without punctuation, as ICoMa tokenises them (every character a word).
+Words are counted as separated by spaces; the Chinese and Japanese texts in characters, without punctuation, as ICoMa tokenises them (every character a word; since 3.14.12 the paragraph marks ○ that close 85 verses of the Wenli text count as punctuation).
 
 ### Coptic Psalter (Sahidic and Bohairic)
 

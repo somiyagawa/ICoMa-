@@ -93,9 +93,46 @@ def unspaced(verses):
     return [(c, v, [CJK_SPACE.sub('', ' '.join(ws))]) for c, v, ws in verses]
 
 
+PARAGRAPH_MARK = '\u25cb'  # ○
+NUMERALS = set('0123456789\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\u3007零一二三四五六七八九十百千萬万億亿兩两')
+
+
+def _quiet(ch):
+    return ch == PARAGRAPH_MARK or ch.isspace() or unicodedata.category(ch).startswith('P')
+
+
+def edge_marks(line):
+    """Paragraph marks ○ at the start or end of a verse, which ICoMa (3.14.12) counts as punctuation; a ○
+    inside the verse, or right beside a numeral at its edge (the zero of 一九○○), is a character
+    (services/collationEngine.ts, edgeParagraphMarks)."""
+    n = len(line)
+    i = 0
+    while i < n and _quiet(line[i]):
+        i += 1
+    if i == n:
+        return line.count(PARAGRAPH_MARK)
+    s = i
+    if line[i] in NUMERALS:
+        while s > 0 and line[s - 1] == PARAGRAPH_MARK:
+            s -= 1
+    j = n - 1
+    while j > i and _quiet(line[j]):
+        j -= 1
+    e = j + 1
+    if line[j] in NUMERALS:
+        while e < n and line[e] == PARAGRAPH_MARK:
+            e += 1
+    return line[:s].count(PARAGRAPH_MARK) + line[e:].count(PARAGRAPH_MARK)
+
+
 def chars_of(verses):
-    """Characters of a text in Chinese characters or kana, without spaces and punctuation (ICoMa's tokens)."""
-    return sum(1 for _, _, ws in verses for ch in ''.join(ws) if not ch.isspace() and not unicodedata.category(ch).startswith('P'))
+    """Characters of a text in Chinese characters or kana, without spaces, punctuation and the paragraph
+    marks ○ at the edges of verses (ICoMa's tokens)."""
+    total = 0
+    for _, _, ws in verses:
+        line = ' '.join(ws)
+        total += sum(1 for ch in line if not ch.isspace() and not unicodedata.category(ch).startswith('P')) - edge_marks(line)
+    return total
 
 
 def text_of(verses):

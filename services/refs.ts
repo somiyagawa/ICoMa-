@@ -56,6 +56,13 @@ function splitSpan(place: string): [string, string?] {
 
 const LABEL = /^\s*(?:§\s*)?[[(]?(?:[A-Za-z]{1,6}\.?\s?)?\d+[a-z]?(?:[.:,]\d+[a-z]?){0,3}[\])]?(?=[\s.)\]]|$)/;
 
+/** Characters taken by the reference label that opens `line` ("1:3", "§ 5", "Ps 26.4"; 0: none). Only
+ *  the first 40 characters are looked at, as by `scanLines`. */
+export function lineLabelLength(line: string): number {
+  const m = LABEL.exec(line.length > 40 ? line.slice(0, 40) : line);
+  return m ? m[0].length : 0;
+}
+
 /** The lines of a witness and the reference labels that open them. */
 export interface LineScan {
   /** Offset of each line's first character. */

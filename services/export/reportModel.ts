@@ -17,7 +17,7 @@ import type { RefIndex } from '../refs';
 import { countReviews, matchKey, type Review, type ReviewCounts, type Reviews, type Verdict } from '../review';
 import { buildIndexLocorum, citeSites, citeSpan, type LocusEntry } from '../locorum';
 
-export const ICOMA_VERSION = '3.14.11';
+export const ICOMA_VERSION = '3.14.12';
 export const ICOMA_URL = 'https://i-co-ma.vercel.app';
 export const ICOMA_REPO = 'https://github.com/somiyagawa/ICoMa-';
 
@@ -251,6 +251,8 @@ export function buildReportModel(input: ReportInput): ReportModel {
       : config.labelsAsText && (input.refA?.kind === 'label' || input.refB?.kind === 'label')
         ? [{ label: t('lbl.labels'), value: t('labels.text') }]
         : []),
+    // paragraph marks ○ at line edges, treated as punctuation (3.14.12) — only where a witness has them
+    ...(engine?.marks ? [{ label: t('lbl.marks'), value: t('marks.cited', { a: fmtInt(engine.marks.a), b: fmtInt(engine.marks.b) }) }] : []),
   ];
   if (engine) {
     settings.push({ label: t('lbl.engine'), value: engine.mode === 'indexed' ? t('eng.indexed') : t('eng.exhaustive') });

@@ -42,6 +42,8 @@ export interface ImportedSession {
   reviews?: Reviews;
   /** The review counts tokens without the reference labels of the witnesses (packages since 3.10). */
   reviewsLabelFree?: boolean;
+  /** … and without the paragraph marks ○ at the start or end of lines (packages since 3.14.12). */
+  reviewsMarkFree?: boolean;
 }
 
 export type ImportResult = ImportedText | ImportedSession;
@@ -359,6 +361,7 @@ function packageFromZip(zip: Record<string, Uint8Array>): ImportedSession | null
       if (j && typeof j.reviews === 'object') {
         session.reviews = j.reviews as Reviews;
         if (j.labels === 'excluded') session.reviewsLabelFree = true;
+        if (j.marks === 'excluded') session.reviewsMarkFree = true;
       }
     } catch {
       /* a damaged review file does not stop the package from opening */

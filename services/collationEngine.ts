@@ -27,7 +27,7 @@
 import { hasNormalization, normalizeKey, type NormalizeOptions } from './normalize';
 import { BitEdit, bitEditSimilarity } from './bitEdit';
 import { runSia, runSiaParallel, SIA_DEFAULTS as SIA_LEVEL, type SiaHit, type SiaParams, type SiaPool, type SiaStats } from './sia';
-import { dropLabelTokens } from './refs';
+import { dropLabelTokens, lineLabelLength } from './refs';
 import { matchPath, pathLinks } from './alignPath';
 import { Alignment, AlgorithmType, Match, ScriptMode, Token } from '../types';
 
@@ -89,6 +89,8 @@ export interface EngineInfo {
   sia?: SiaStats & { eValue: number };
   /** Tokens of line-initial reference labels left out of the collation (absent: none). */
   labels?: { a: number; b: number };
+  /** Paragraph marks ○ at the start or end of lines left out of the collation (3.14.12; absent: none). */
+  marks?: { a: number; b: number };
 }
 
 export class CollationCancelled extends Error {
@@ -124,17 +126,82 @@ const isCJK = (ch: string) => inRange(ch, RANGES.cjk);
  *  kana and kanji between punctuation marks became one "word". */
 const isKana = (ch: string) => inRange(ch, RANGES.kana);
 
-export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: NormalizeOptions | null): Token[] => {
+/** ○ (U+25CB WHITE CIRCLE): the paragraph mark of Chinese texts (the Wenli Union Version of Wikisource
+ *  closes 85 verses of Mark with one); inside a line it also stands for the zero of numerals (二○○八). */
+export const PARAGRAPH_MARK = '\u25cb';
+/** A numeral that a ○ directly beside it continues as a zero (一九○○, 2○○8). */
+const NUMERAL = /[0-9\uff10-\uff19\u3007零一二三四五六七八九十百千萬万億亿兩两]/;
+const quietChar = (ch: string) => ch === PARAGRAPH_MARK || /\s/.test(ch) || /\p{P}/u.test(ch);
+
+/**
+ * Which characters of `text` (NFC) are paragraph marks ○ at the edge of a line (the author's answer of
+ * 2027-01-01): those with only spaces, punctuation or other ○ between them and the line's end, or between
+ * them and its start or the reference label that opens it ("1:3 ○ …"). A ○ directly beside a numeral at
+ * that edge is read as a zero of the numeral (“一九○○” at the end of a line) and stays a character;
+ * so does every ○ inside a line. Null: none.
+ */
+export function edgeParagraphMarks(text: string): Uint8Array | null {
+  if (text.indexOf(PARAGRAPH_MARK) === -1) return null;
+  const out = new Uint8Array(text.length);
+  let any = false;
+  const mark = (from: number, to: number) => {
+    for (let k = from; k < to; k++)
+      if (text[k] === PARAGRAPH_MARK) {
+        out[k] = 1;
+        any = true;
+      }
+  };
+  for (let ls = 0; ls <= text.length; ) {
+    let le = text.indexOf('\n', ls);
+    if (le === -1) le = text.length;
+    if (text.slice(ls, le).indexOf(PARAGRAPH_MARK) !== -1) {
+      const from = ls + lineLabelLength(text.slice(ls, Math.min(le, ls + 40)));
+      let i = from;
+      while (i < le && quietChar(text[i])) i++;
+      if (i === le) mark(from, le); // nothing but spaces, punctuation and ○ after the label
+      else {
+        // at the start: a ○ right before a numeral is its zero
+        let s = i;
+        if (NUMERAL.test(text[i])) while (s > from && text[s - 1] === PARAGRAPH_MARK) s--;
+        mark(from, s);
+        let j = le - 1;
+        while (j > i && quietChar(text[j])) j--;
+        // at the end: a ○ right after a numeral is its zero
+        let e = j + 1;
+        if (NUMERAL.test(text[j])) while (e < le && text[e] === PARAGRAPH_MARK) e++;
+        mark(e, le);
+      }
+    }
+    ls = le + 1;
+  }
+  return any ? out : null;
+}
+
+export interface TokenizeOptions {
+  /** Count the paragraph marks ○ at line edges as characters, as ICoMa ≤ 3.14.11 did (to carry reviews over). */
+  keepMarks?: boolean;
+  /** Filled with the number of paragraph marks left out. */
+  stats?: { marks: number };
+}
+
+export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: NormalizeOptions | null, opts?: TokenizeOptions): Token[] => {
   const normalizedText = text.normalize('NFC');
   let cjkCount = 0;
   for (const char of normalizedText) if (isCJK(char) || isKana(char)) cjkCount++;
   const isPredominantlyCJK = cjkCount > normalizedText.length * 0.3;
   const tokens: Token[] = [];
+  let marks = 0;
 
   if (isPredominantlyCJK) {
+    // the paragraph marks ○ at the start or end of lines are no words (3.14.12); a ○ inside a line is
+    const edge = opts?.keepMarks ? null : edgeParagraphMarks(normalizedText);
     let index = 0;
     for (let i = 0; i < normalizedText.length; i++) {
       const char = normalizedText[i];
+      if (edge && edge[i]) {
+        marks++;
+        continue;
+      }
       // punctuation is no word (3.14.0: every mark, not only 、。，：；「」 — ？ ！ 《》 『』 （） ・ were tokens)
       if (!/\s/.test(char) && !/\p{P}/u.test(char)) {
         tokens.push({ text: char, normalized: normalizeKey(char, norm), start: i, end: i + 1, type: 'mixed', index: index++ });
@@ -162,8 +229,24 @@ export const tokenize = (text: string, _mode: ScriptMode = 'auto', norm?: Normal
       tokens.push({ text: txt, normalized: normalizeKey(txt.toLowerCase(), norm), start: match.index, end: match.index + txt.length, type, index: index++ });
     }
   }
+  if (opts?.stats) opts.stats.marks = marks;
   return tokens;
 };
+
+/** Which of `tokens` (made with `keepMarks` from the NFC `text`) the present tokeniser leaves out as
+ *  paragraph marks (1 = mark). Null: none. */
+export function paragraphMarkMask(text: string, tokens: readonly Token[]): Uint8Array | null {
+  const edge = edgeParagraphMarks(text);
+  if (!edge) return null;
+  const mask = new Uint8Array(tokens.length);
+  let any = false;
+  for (let i = 0; i < tokens.length; i++)
+    if (edge[tokens[i].start] && tokens[i].end - tokens[i].start === 1) {
+      mask[i] = 1;
+      any = true;
+    }
+  return any ? mask : null;
+}
 
 // ─── String similarity primitives ───────────────────────────────────────────
 /** Levenshtein distance with early exit once the distance must exceed maxDist. */
@@ -1165,6 +1248,8 @@ export interface PreparedCollation {
   t0: number;
   /** Tokens of line-initial reference labels left out of each witness. */
   labels?: { a: number; b: number };
+  /** Paragraph marks ○ at line edges left out of each witness. */
+  marks?: { a: number; b: number };
   /** α tokens followed by a sentence/verse/line end (SIA cuts long alignments there). */
   breaksA?: Uint8Array;
 }
@@ -1190,8 +1275,10 @@ export function prepareCollation(textA: string, textB: string, cfg: EngineConfig
   const t0 = Date.now();
   opts.onProgress?.(0, 'Tokenising');
   const nfcA = textA.normalize('NFC');
-  let tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize);
-  let tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize);
+  const marksA = { marks: 0 };
+  const marksB = { marks: 0 };
+  let tokensA = tokenize(textA, cfg.scriptMode, cfg.normalize, { stats: marksA });
+  let tokensB = tokenize(textB, cfg.scriptMode, cfg.normalize, { stats: marksB });
   // line-initial reference labels ("1:3", "§ 5") are citations, not text
   const a = cfg.labelsAsText ? { tokens: tokensA, dropped: 0 } : dropLabelTokens(nfcA, tokensA);
   const b = cfg.labelsAsText ? { tokens: tokensB, dropped: 0 } : dropLabelTokens(textB.normalize('NFC'), tokensB);
@@ -1201,7 +1288,15 @@ export function prepareCollation(textA: string, textB: string, cfg: EngineConfig
   const I = intern(tokensA, tokensB);
   opts.onProgress?.(0.04, 'Indexing');
   const breaksA = cfg.algorithm === 'sia' ? sentenceBreaks(nfcA, tokensA) : undefined;
-  return { tokensA, tokensB, I, t0, breaksA, labels: a.dropped || b.dropped ? { a: a.dropped, b: b.dropped } : undefined };
+  return {
+    tokensA,
+    tokensB,
+    I,
+    t0,
+    breaksA,
+    labels: a.dropped || b.dropped ? { a: a.dropped, b: b.dropped } : undefined,
+    marks: marksA.marks || marksB.marks ? { a: marksA.marks, b: marksB.marks } : undefined,
+  };
 }
 
 /** SIA's parameters for this configuration (every worker of one comparison works them out alike). */
@@ -1335,6 +1430,7 @@ export function finishCollation(prep: PreparedCollation, cfg: EngineConfig, part
   };
   if (part.sia) engine.sia = part.sia;
   if (prep.labels) engine.labels = prep.labels;
+  if (prep.marks) engine.marks = prep.marks;
   opts.onProgress?.(1, 'Done');
 
   return {

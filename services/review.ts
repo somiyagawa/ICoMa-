@@ -46,7 +46,10 @@ export function witnessesHash(a: string, b: string): string {
  * or with the labels counted as words (earlier versions; "collate labels as text"). The two
  * are stored apart, so a verdict can never land on another stretch of text.
  */
-export const reviewStoreKey = (a: string, b: string, labelFree: boolean): string => witnessesHash(a, b) + (labelFree ? '~L' : '');
+export const reviewStoreKey = (a: string, b: string, labelFree: boolean, markFree = false): string =>
+  witnessesHash(a, b) + (labelFree ? '~L' : '') + (markFree ? '~O' : '');
+// `markFree` (3.14.12): the paragraph marks ○ at the start or end of lines of Chinese and Japanese texts are
+// not tokens. Only results that left such marks out are stored under this key; every other pair keeps its key.
 
 /**
  * Carry reviews from one way of counting to the other. `maskA`/`maskB` mark the label tokens
@@ -85,6 +88,30 @@ export function remapReviews(reviews: Reviews, maskA: Uint8Array | null, maskB: 
     const k = `${a[0]}+${a[1]}:${b[0]}+${b[1]}`;
     if (!out[k] || out[k].t < r.t) out[k] = r;
   }
+  return out;
+}
+
+/**
+ * Carry reviews between two ways of counting the same tokens. `from*` and `to*` mark, among all tokens of
+ * a witness counted in the fullest way, those each way leaves out (null: none): positions are restored
+ * to the full count, then the tokens the target way leaves out are dropped.
+ */
+export function carryReviews(
+  reviews: Reviews,
+  fromA: Uint8Array | null,
+  fromB: Uint8Array | null,
+  toA: Uint8Array | null,
+  toB: Uint8Array | null
+): Reviews {
+  return remapReviews(remapReviews(reviews, fromA, fromB, 'restore'), toA, toB, 'drop');
+}
+
+/** Either mask (1 where `x` or `y` is 1); null when both are null. */
+export function unionMask(x: Uint8Array | null, y: Uint8Array | null): Uint8Array | null {
+  if (!x) return y;
+  if (!y) return x;
+  const out = new Uint8Array(Math.max(x.length, y.length));
+  for (let i = 0; i < out.length; i++) out[i] = (x[i] || 0) | (y[i] || 0);
   return out;
 }
 

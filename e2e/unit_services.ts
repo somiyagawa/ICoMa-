@@ -8,7 +8,7 @@
  */
 import { deflateSync } from 'fflate';
 import { countKinds, matchPath, pathLinks, pathMaps } from '../services/alignPath';
-import { collate, collateParallel, tokenize } from '../services/collationEngine';
+import { collate, collateParallel, edgeParagraphMarks, paragraphMarkMask, tokenize } from '../services/collationEngine';
 import { classifyRunError } from '../services/collationClient';
 import { LONG_EXAMPLES, isLongExampleId } from '../services/longExamples';
 import { collatedForms, findOccurrences, isRtl, kwic, parseQuery } from '../services/concordance';
@@ -22,10 +22,11 @@ import { buildIndexLocorum, citeSites, citeSpan, indexRows, indexTSV, parallelsT
 import { buildRefIndex, dropLabelTokens, labelTokenMask, placeOfMatch, scanLines } from '../services/refs';
 import { placeScale, placeTicks, widestPlace } from '../services/placeTicks';
 import { buildMatchFilter, looksLikePlace } from '../services/matchFilter';
-import { remapReviews, reviewStoreKey, type Reviews } from '../services/review';
+import { carryReviews, remapReviews, reviewStoreKey, unionMask, type Reviews } from '../services/review';
 import { decodeShare, encodeShare, readShareParam, shareUrl } from '../services/shareLink';
 import { execSiaJob, orderByStartDiagonal, siaContext, siaContextData, siaContextFrom, type SiaContext, type SiaJob, type SiaJobResult, type SiaPool } from '../services/sia';
 import type { AnalysisConfig, Match } from '../types';
+import { withoutResult, type HistorySession } from '../services/historyDB';
 
 const ok: Record<string, unknown> = {};
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -64,6 +65,25 @@ eq('cjk-kwic', kwic(zh, 3, 2, 3), { left: '道可道', keyword: '非常', right:
 eq('kana-by-character', tokenize('アハブが死んだ後、モアブはイスラエルにそむいた。').map(t => t.text).join('|'), 'ア|ハ|ブ|が|死|ん|だ|後|モ|ア|ブ|は|イ|ス|ラ|エ|ル|に|そ|む|い|た');
 eq('cjk-no-punctuation', tokenize('彼等問曰：「何也？」耶穌曰、《經》云！').map(t => t.text).join(''), '彼等問曰何也耶穌曰經云');
 eq('latin-not-cjk', tokenize('Amen dico vobis 阿們').map(t => t.text), ['Amen', 'dico', 'vobis', '阿們']);
+// paragraph marks ○ at the edges of lines are punctuation (3.14.12, the author's answer of 2027-01-01); a ○
+// inside a line, or right beside a numeral at its edge (a zero), is a character
+{
+  const chars = (t: string) => tokenize(t).map(x => x.text).join('');
+  eq('para-mark-edges', [
+    chars('我洗爾以水、彼將洗爾以聖神焉、○\n自天有聲云、爾乃我之愛子○'),
+    chars('○上帝子耶穌\n1:3 ○ 有呼於野者、○'),
+    chars('於二○○八年立碑\n其數一九○○\n其數一九○○、○'),
+    chars('上帝○子\n○八年事'),
+    chars('○\n上帝子 ○ \r\n耶穌○'),
+  ], ['我洗爾以水彼將洗爾以聖神焉自天有聲云爾乃我之愛子', '上帝子耶穌13有呼於野者', '於二○○八年立碑其數一九○○其數一九○○', '上帝○子○八年事', '上帝子耶穌']);
+  const st = { marks: 0 };
+  const kept = tokenize('上帝子耶穌、○\n於二○○八年', 'auto', null, { stats: st });
+  const old = tokenize('上帝子耶穌、○\n於二○○八年', 'auto', null, { keepMarks: true });
+  eq('para-mark-count', [st.marks, kept.length, old.length, kept.map(t => t.index).join(','), kept[5].start], [1, 11, 12, '0,1,2,3,4,5,6,7,8,9,10', 8]);
+  eq('para-mark-mask', Array.from(paragraphMarkMask('上帝子耶穌、○\n於二○○八年', old) ?? []).join(''), '000001000000');
+  // not in texts of letters (○ was never a word there) and none without marks
+  eq('para-mark-latin', [tokenize('In principio ○ erat verbum ○').length, edgeParagraphMarks('上帝子耶穌'), paragraphMarkMask('In ○', tokenize('In ○'))], [4, null, null]);
+}
 
 const ar = tokenize('اعلم أن فن التاريخ فن عزيز المذهب جم الفوائد');
 eq('arabic', Array.from(findOccurrences(ar, 'فن').starts), [2, 4]);
@@ -364,6 +384,21 @@ eq('reviews-no-labels', remapReviews({ '1+2:3+4': { v: 'yes', t: 1 } }, null, nu
 // two spans that become one: the later verdict stays
 eq('reviews-collision', remapReviews({ '0+6:3+4': { v: 'no', t: 1 }, '2+4:3+4': { v: 'yes', t: 9 } }, maskG, maskK, 'drop'), { '0+4:2+4': { v: 'yes', t: 9 } });
 eq('reviews-store-key', [reviewStoreKey('a', 'b', true) === reviewStoreKey('a', 'b', false) + '~L', reviewStoreKey('a', 'b', false) === reviewStoreKey('a', 'c', false)], [true, false]);
+// 3.14.12: results without the paragraph marks ○ at line edges keep their reviews under their own key; reviews
+// made while the marks were words are carried over (restore the way they counted, drop the present one's)
+eq('reviews-store-key-marks', [reviewStoreKey('a', 'b', true, true) === reviewStoreKey('a', 'b', true) + '~O', reviewStoreKey('a', 'b', false, false) === reviewStoreKey('a', 'b', false)], [true, true]);
+{
+  // α "1:1 上帝、○\n1:2 耶穌、○\n1:3 ○ 施洗" counted in full: 1 1 上 帝 ○ 1 2 耶 穌 ○ 1 3 ○ 施 洗
+  const lab = Uint8Array.from([1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0]);
+  const mk = Uint8Array.from([0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0]);
+  // a review made without labels, with marks (≤ 3.14.11): 耶穌○○施洗 = positions 3..8 of 上帝○耶穌○○施洗; a review
+  // of a mark alone (○ = position 2) is left behind
+  const old: Reviews = { '3+6:0+2': { v: 'yes', t: 1 }, '2+1:0+1': { v: 'no', t: 2 } };
+  eq('reviews-carry-marks', carryReviews(old, lab, null, unionMask(lab, mk), null), { '2+4:0+2': { v: 'yes', t: 1 } });
+  // a review that counted labels and marks alike (collate labels as text, ≤ 3.14.11)
+  eq('reviews-carry-both', carryReviews({ '5+4:0+2': { v: 'maybe', t: 3 } }, null, null, unionMask(lab, mk), null), { '2+2:0+2': { v: 'maybe', t: 3 } });
+  eq('reviews-union-mask', [Array.from(unionMask(lab, mk)!).join(''), unionMask(null, mk) === mk, unionMask(null, null)], ['110011100111100', true, null]);
+}
 // the link says which way its review counts
 eq('link-label-free', [decodeShare(encodeShare({ ...st, x: 1 }))!.x, decodeShare(enc)!.x, decodeShare(encodeShare({ ...st, x: 2 as never }))!.x], [1, undefined, undefined]);
 
@@ -553,8 +588,10 @@ const pseudo = (seed: number) => {
   const path = await import('node:path');
   const LINE = /^\d+:\d+ \S/;
   const words = (text: string) => text.split('\n').reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length - 1, 0);
-  // texts in Chinese characters and kana: characters after the reference, without spaces and punctuation (ICoMa's tokens)
-  const chars = (text: string) => text.split('\n').reduce((n, l) => n + Array.from(l.replace(/^\S+\s/, '')).filter(c => !/[\s\p{P}]/u.test(c)).length, 0);
+  // texts in Chinese characters and kana: characters after the reference, without spaces and punctuation
+  // (ICoMa's own tokens, so that the menu's figures are what a collation counts: since 3.14.12 the paragraph
+  // marks ○ at the edges of verses are not among them)
+  const chars = (text: string) => dropLabelTokens(text.normalize('NFC'), tokenize(text)).tokens.length;
   const report: Record<string, unknown> = {};
   for (const ex of LONG_EXAMPLES) {
     const file = path.join(process.cwd(), 'public', 'examples', `${ex.id}.json`);
@@ -578,6 +615,19 @@ const pseudo = (seed: number) => {
   // a link to a long example names it and carries no text
   const link = decodeShare(encodeShare({ e: 'greek_gospels', a: '', b: '', an: 'Mark (Nestle 1904)', bn: 'Matthew (Nestle 1904)' }));
   eq('share-example', link && [link.e, link.a, link.b, link.an], ['greek_gospels', '', '', 'Mark (Nestle 1904)']);
+  // 3.14.12: a link says whether its review counts the paragraph marks ○ at line edges (o: 1) — as a package's
+  // review.json (marks: excluded) and a History session (reviewsMarkFree) do
+  const withMarks = decodeShare(encodeShare({ a: '上帝、○', b: '神的', an: '', bn: '', r: { '0+2:0+2': { v: 'yes', t: 1 } }, x: 1, o: 1 }));
+  const without = decodeShare(encodeShare({ a: '上帝、○', b: '神的', an: '', bn: '', r: { '0+2:0+2': { v: 'yes', t: 1 } }, x: 1 }));
+  const engineOf = (marks?: { a: number; b: number }) => ({ mode: 'exhaustive' as const, totalFound: 1, kept: 1, truncated: false, maxMatches: 1, elapsedMs: 1, tokensA: 2, tokensB: 2, ...(marks ? { marks } : {}) });
+  const sessionOf = (marks?: { a: number; b: number }) =>
+    withoutResult({
+      timestamp: 1, label: '', witnessAlphaName: '', witnessBetaName: '', sourceText: '上帝、○', targetText: '神的',
+      config: { windowSize: 4, threshold: 60, algorithm: 'sia', scriptMode: 'auto' } as AnalysisConfig,
+      result: { tokensA: [], tokensB: [], matches: [], alignments: [], stats: { meanSimilarity: 0, engine: engineOf(marks) } } as unknown as NonNullable<HistorySession['result']>,
+      reviews: { '0+2:0+2': { v: 'yes', t: 1 } },
+    });
+  eq('marks-flag-link-history', [withMarks?.o, withMarks?.x, without?.o, sessionOf({ a: 1, b: 0 }).reviewsMarkFree, sessionOf().reviewsMarkFree], [1, 1, undefined, true, undefined]);
   // texts sent along with an example name are ignored; an example this version does not know spoils the link
   eq('share-example-texts-ignored', decodeShare(encodeShare({ e: 'coptic_gospels', a: 'x', b: 'y', an: 'a', bn: 'b' }))?.a, '');
   eq('share-example-unknown', decodeShare(encodeShare({ e: 'no_such_example', a: '', b: '', an: 'a', bn: 'b' })), null);

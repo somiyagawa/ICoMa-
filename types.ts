@@ -83,6 +83,9 @@ export interface AnalysisStats {
     workers?: number;
     /** Tokens of line-initial reference labels ("1:3", "§ 5") left out of the collation. */
     labels?: { a: number; b: number };
+    /** Paragraph marks ○ at the start or end of lines (Chinese and Japanese texts) left out of the
+     *  collation (3.14.12; absent: none, or a result of an earlier version, which counted them). */
+    marks?: { a: number; b: number };
     /** SIA: significance model and search statistics. */
     sia?: {
       eValue: number;
